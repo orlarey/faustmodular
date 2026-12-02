@@ -103,8 +103,8 @@ const constant = (v: number) => () => v;
 describe("modular library: ports and settings", () => {
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".dsp"));
 
-    it("has the twelve modules of the first voice, the SineVCO, the MIDI to CV, the MIDI Clock and the Sync Clock", () => {
-        expect(files.sort()).toEqual(["ADSR", "Clock", "LFO", "MidiCV", "MidiClock", "Mixer", "Noise", "Offset", "Quantizer", "SampleHold", "Sequencer", "SineVCO", "SyncClock", "VCA", "VCF", "VCO"].map((n) => n + ".dsp"));
+    it("has the twelve modules of the first voice, the SineVCO, the MIDI to CV, the MIDI Clock, the Sync Clock and the utilities", () => {
+        expect(files.sort()).toEqual(["AD", "ADSR", "Clock", "Compare", "Divider", "Fade", "Gates", "LFO", "Logic", "MidiCV", "MidiClock", "Mixer", "Noise", "Offset", "Push", "Quantizer", "RandomValues", "SampleHold", "Sequencer", "SineVCO", "Slew", "Switch1to4", "Switch4to1", "SyncClock", "VCA", "VCF", "VCO"].map((n) => n + ".dsp"));
     });
 
     // The hidden widgets of the MIDI to CV, set by the application from MIDI messages by steps of 1/127 (the
@@ -117,7 +117,8 @@ describe("modular library: ports and settings", () => {
         }
     });
 
-    // the reserved inputs of the shared timeline (declare sync) are not ports
+    // the reserved inputs of the shared timeline (declare sync) are not ports; the gates and clocks that a utility
+    // transforms (Logic, Compare, Gates, Divider) are its signal, so ports, while what drives it stays a setting
     it("ports only for the signals a module transforms; gates, triggers and pitches are settings", async () => {
         const arity: Record<string, [number, number]> = {};
         for (const f of files) {
@@ -128,6 +129,8 @@ describe("modular library: ports and settings", () => {
         expect(arity).toEqual({
             ADSR: [0, 1], Clock: [0, 1], LFO: [0, 1], MidiCV: [0, 5], MidiClock: [0, 3], Mixer: [4, 1], Noise: [0, 2], Offset: [1, 1],
             Quantizer: [1, 1], SampleHold: [1, 1], Sequencer: [0, 2], SineVCO: [0, 1], SyncClock: [0, 3], VCA: [1, 1], VCF: [1, 1], VCO: [0, 4],
+            AD: [0, 2], Compare: [2, 4], Divider: [1, 4], Fade: [2, 1], Gates: [1, 3], Logic: [2, 4], Push: [0, 2], RandomValues: [0, 4],
+            Slew: [1, 1], Switch1to4: [1, 4], Switch4to1: [4, 1],
         });
     }, 120_000);
 

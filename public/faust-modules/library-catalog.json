@@ -142,6 +142,22 @@
    ]
   },
   {
+   "path": "faust-modules/modular/AD.dsp",
+   "name": "AD",
+   "functions": [
+    "Envelope Generator",
+    "Function Generator"
+   ],
+   "family": "Control",
+   "summary": "Attack and decay envelope, started by a trigger, with a trigger at its end",
+   "description": "- Envelope in [0, 1]: rises in Attack seconds, then falls back to 0 in Decay seconds, whatever the\nlength of the trigger; a new trigger starts it again from 0\n- Curve: 1 for straight segments; above 1, a sharper attack and a faster fall (percussive); below 1,\nrounder\n- end: a trigger (1 for 1 ms) when the envelope is back to 0, to start something else",
+   "inlets": [],
+   "outlets": [
+    "envelope",
+    "end"
+   ]
+  },
+  {
    "path": "faust-modules/modular/LFO.dsp",
    "name": "LFO",
    "functions": [
@@ -153,6 +169,22 @@
    "inlets": [],
    "outlets": [
     "LFO"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Slew.dsp",
+   "name": "Slew",
+   "functions": [
+    "Slew Limiter"
+   ],
+   "family": "Control",
+   "summary": "Slew limiter and glide: limits how fast a signal rises and falls",
+   "description": "- Limits how fast the input rises and falls: a glide (portamento) on a pitch, a smoothed CV, a rounded square\n- Rise and Fall in seconds; Shape linear: the time to travel a whole unit (from 0 to 1: ten octaves of pitch),\nthe output moving at a constant rate; Shape exponential: a time constant, the output approaching the input\never more slowly\n- A pitch dropped through it glides to its next note",
+   "inlets": [
+    "in"
+   ],
+   "outlets": [
+    "out"
    ]
   },
   {
@@ -172,6 +204,23 @@
    ],
    "outlets": [
     "mix"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Fade.dsp",
+   "name": "Fade",
+   "functions": [
+    "Mixer"
+   ],
+   "family": "Level",
+   "summary": "Crossfade between two signals",
+   "description": "- Crossfade: A alone at 0, B alone at 1; an LFO dropped on Crossfade sweeps from one to the other\n- Law linear: the gains add up to 1, for CVs and signals that are alike; equal power: their squares add\nup to 1, for two different sounds, with no dip in loudness halfway",
+   "inlets": [
+    "A",
+    "B"
+   ],
+   "outlets": [
+    "out"
    ]
   },
   {
@@ -257,6 +306,41 @@
    ]
   },
   {
+   "path": "faust-modules/modular/Push.dsp",
+   "name": "Push",
+   "functions": [
+    "Switch"
+   ],
+   "family": "Time",
+   "summary": "Push button: a gate while held, and a trigger when pressed",
+   "description": "- gate: 1 while Press is held; with Latch, each press turns it on or off\n- trigger: 1 for 1 ms at each press\n- To start an envelope, step a sequencer or reset a clock by hand, from anywhere in the patch",
+   "inlets": [],
+   "outlets": [
+    "gate",
+    "trigger"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Divider.dsp",
+   "name": "Divider",
+   "functions": [
+    "Frequency Divider",
+    "Clock Modulator"
+   ],
+   "family": "Time",
+   "summary": "Clock divider: every second, third, fourth and eighth gate of a clock",
+   "description": "- Each output lets through one gate of the clock out of 2, 3, 4 or 8, with its length; the first gate\nof the clock goes through on all of them\n- Reset: the next gate of the clock counts as the first\n- The input is high above 0.6 and low below 0.4",
+   "inlets": [
+    "clock"
+   ],
+   "outlets": [
+    "/2",
+    "/3",
+    "/4",
+    "/8"
+   ]
+  },
+  {
    "path": "faust-modules/modular/Sequencer.dsp",
    "name": "Sequencer",
    "functions": [
@@ -269,6 +353,103 @@
    "outlets": [
     "pitch",
     "gate"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Switch1to4.dsp",
+   "name": "Switch 1 to 4",
+   "functions": [
+    "Switch"
+   ],
+   "family": "Time",
+   "summary": "Sequential switch: sends its input to one of four outputs, the next at each clock",
+   "description": "- Sends the input to one output, the others silent; each rising edge of the Clock moves to the next\nof the Steps outputs, then back to the first\n- Clock: a button to step by hand; a clock dropped on it drives the switch\n- Reset: back to the first output",
+   "inlets": [
+    "in"
+   ],
+   "outlets": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Switch4to1.dsp",
+   "name": "Switch 4 to 1",
+   "functions": [
+    "Switch"
+   ],
+   "family": "Time",
+   "summary": "Sequential switch: passes one of four inputs, the next at each clock",
+   "description": "- Passes one of the inputs to the output; each rising edge of the Clock moves to the next of the Steps\ninputs, then back to the first\n- Clock: a button to step by hand; a clock dropped on it drives the switch\n- Reset: back to the first input",
+   "inlets": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "outlets": [
+    "out"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Logic.dsp",
+   "name": "Logic",
+   "functions": [
+    "Logic"
+   ],
+   "family": "Time",
+   "summary": "Logic: and, or, exclusive or of two gates, and the inverse of the first",
+   "description": "- Boolean operations on two gates: and, or, exclusive or, and the inverse of A, each 0 or 1\n- An input is high above 0.6 and low below 0.4 (between the two, it keeps its state): a noisy gate\ndoes not chatter\n- An input left unconnected is low: and is then 0, or follows the other input",
+   "inlets": [
+    "A",
+    "B"
+   ],
+   "outlets": [
+    "and",
+    "or",
+    "xor",
+    "not A"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Compare.dsp",
+   "name": "Compare",
+   "functions": [
+    "Comparator"
+   ],
+   "family": "Time",
+   "summary": "Compare two signals: the larger, the smaller, and which one is above",
+   "description": "- max and min: the larger and the smaller of A and B, at each sample\n- A>B and A<B: gates, 1 while A is above B, or below it\n- With B left unconnected (0): max is A rectified upward, min downward, A>B is 1 while A is positive",
+   "inlets": [
+    "A",
+    "B"
+   ],
+   "outlets": [
+    "max",
+    "min",
+    "A>B",
+    "A<B"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Gates.dsp",
+   "name": "Gates",
+   "functions": [
+    "Clock Modulator",
+    "Logic"
+   ],
+   "family": "Time",
+   "summary": "Gate processor: delays and lengthens a gate, and triggers on its edges",
+   "description": "- gate: the input gate, delayed by Delay; with a Length, a gate of that length at each rising edge,\nwhatever the length of the input (0: the length of the input)\n- rise and fall: a trigger (1 for 1 ms) at each rising and falling edge of the gate output\n- The input is high above 0.6 and low below 0.4; Delay up to 2 seconds",
+   "inlets": [
+    "in"
+   ],
+   "outlets": [
+    "gate",
+    "rise",
+    "fall"
    ]
   },
   {
@@ -302,6 +483,23 @@
    ],
    "outlets": [
     "out"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/RandomValues.dsp",
+   "name": "Random Values",
+   "functions": [
+    "Random"
+   ],
+   "family": "Random and pitch",
+   "summary": "Four random values, held until the next Randomize",
+   "description": "- Four constant random values, drawn at the start and again at each rising edge of Randomize\n- Randomize: a button to draw by hand; a clock dropped on it draws at each step\n- Range: bipolar, in [-1, 1]; unipolar, in [0, 1]",
+   "inlets": [],
+   "outlets": [
+    "1",
+    "2",
+    "3",
+    "4"
    ]
   },
   {

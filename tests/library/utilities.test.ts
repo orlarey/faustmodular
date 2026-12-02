@@ -1,0 +1,185 @@
+// The utility modules of the modular library (public/faust-modules/modular, Documentation/MODULAR-LIBRARY.md,
+// "Les utilitaires"), written after the functions of VCV Fundamental: rendered offline with the compiler and
+// options of the application, the buttons driven by widget modulation as in the application.
+import fs from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+import * as fw from "@grame/faustwasm/dist/esm/index.js";
+import { FAUST_COMPILE_OPTIONS } from "../../src/FaustOptions";
+import { allowedModes, listWidgets, modulatedCode, modulationSpec, ModulationSpec, WidgetDescription } from "../../src/model/Modulation";
+import { getCompiler } from "../helpers/faust";
+
+const dir = path.resolve(__dirname, "../../public/faust-modules/modular");
+const SR = 48000;
+type Signal = (t: number) => number;
+
+async function compiled(code: string) {
+    const generator = new fw.FaustMonoDspGenerator();
+    await generator.compile(await getCompiler(), "m", code, FAUST_COMPILE_OPTIONS);
+    const json = JSON.parse(generator.factory!.json);
+    return { generator, json, widgets: listWidgets(json.ui) };
+}
+
+function widgetOf(widgets: WidgetDescription[], file: string, label: string): WidgetDescription {
+    const widget = widgets.find((w) => w.label.startsWith(label));
+    if (!widget) throw new Error(`${file}: no widget ${label}`);
+    return widget;
+}
+
+// Renders a module for `samples` samples: inputs as functions of the sample index, parameters by label, and
+// signals dropped on widgets (the buttons are driven: the signal replaces the button).
+async function render(file: string, samples: number, inputs: Signal[] = [], params: Record<string, number> = {}, modulations: Record<string, Signal> = {}): Promise<Float32Array[]> {
+    const code = fs.readFileSync(path.join(dir, file), "utf8");
+    const base = await compiled(code);
+    const specs: ModulationSpec[] = [];
+    const signals: Signal[] = [];
+    for (const [label, signal] of Object.entries(modulations)) {
+        const widget = widgetOf(base.widgets, file, label);
+        specs.push(modulationSpec(widget, base.widgets, allowedModes(widget)[0]));
+        signals.push(signal);
+    }
+    const { generator, json, widgets } = specs.length ? await compiled(modulatedCode(code, base.json.inputs, specs)) : base;
+    const processor = (await generator.createOfflineProcessor(SR, 512))!;
+    for (const [label, value] of Object.entries(params)) processor.setParamValue(widgetOf(widgets, file, label).address, value);
+    const all = [...Array.from({ length: base.json.inputs }, (_, i) => inputs[i] ?? (() => 0)), ...signals];
+    expect(all).toHaveLength(json.inputs);
+    return processor.render(all.map((f) => Float32Array.from({ length: samples }, (_, t) => f(t))), samples);
+}
+
+// Gates of `width` samples every `period` samples, the first at `from`.
+const pulses = (period: number, width: number, from = 0): Signal => (t) => (t >= from && (t - from) % period < width ? 1 : 0);
+// The samples where a 0/1 signal rises.
+const rises = (x: Float32Array) => Array.from(x.keys()).filter((t) => x[t] > 0.5 && (t == 0 || x[t - 1] <= 0.5));
+// The samples where a 0/1 signal is high, as [start, end) runs.
+function runs(x: Float32Array): Array<[number, number]> {
+    const result: Array<[number, number]> = [];
+    for (let t = 0; t < x.length; t++) {
+        if (x[t] > 0.5 && (t == 0 || x[t - 1] <= 0.5)) result.push([t, t]);
+        if (x[t] > 0.5) result[result.length - 1][1] = t + 1;
+    }
+    return result;
+}
+
+describe("utility modules", () => {
+    it("Slew: a linear glide at a constant rate, or an exponential approach", async () => {
+        const step: Signal = (t) => (t < 24000 ? 1 : 0);
+        const [lin] = await render("Slew.dsp", 48000, [step], { Rise: 0.1, Fall: 0.2, Shape: 0 });
+        expect(lin[2399]).toBeCloseTo(0.5, 3);                   // a unit in 0.1 s: half of it in 50 ms
+        expect(lin[6000]).toBeCloseTo(1, 6);
+        expect(lin[24000 + 4799]).toBeCloseTo(0.5, 3);           // falling: a unit in 0.2 s
+        const [exp] = await render("Slew.dsp", 48000, [step], { Rise: 0.1, Fall: 0.1, Shape: 1 });
+        expect(exp[4799]).toBeCloseTo(1 - Math.exp(-1), 3);      // a time constant: 1 - 1/e
+    });
+
+    it("Logic: and, or, xor of two gates, and not A", async () => {
+        const a = pulses(4800, 2400), b = pulses(9600, 4800);
+        const [and, or, xor, notA] = await render("Logic.dsp", 19200, [a, b]);
+        for (let t = 0; t < 19200; t += 100) {
+            const x = a(t), y = b(t);
+            expect([and[t], or[t], xor[t], notA[t]], `sample ${t}`).toEqual([x & y, x | y, x ^ y, 1 - x]);
+        }
+    });
+
+    it("Compare: max, min, and the gates A>B and A<B", async () => {
+        const a: Signal = (t) => Math.sin((2 * Math.PI * t) / 4800), b: Signal = () => 0.2;
+        const [mx, mn, above, below] = await render("Compare.dsp", 4800, [a, b]);
+        for (let t = 0; t < 4800; t += 37) {
+            expect(mx[t]).toBeCloseTo(Math.max(a(t), 0.2), 5);
+            expect(mn[t]).toBeCloseTo(Math.min(a(t), 0.2), 5);
+            expect(above[t]).toBe(Math.fround(a(t)) > Math.fround(0.2) ? 1 : 0);
+            expect(below[t]).toBe(Math.fround(a(t)) < Math.fround(0.2) ? 1 : 0);
+        }
+    });
+
+    it("Gates: delays and lengthens a gate, with triggers on its edges", async () => {
+        const input = pulses(1e9, 480, 4800);                    // 10 ms at 0.1 s
+        const [gate, rise, fall] = await render("Gates.dsp", 24000, [input], { Delay: 0.05, Length: 0.2 });
+        expect(runs(gate)).toEqual([[7200, 16800]]);             // delayed by 50 ms, 200 ms long
+        expect(runs(rise)).toEqual([[7200, 7248]]);              // 1 ms
+        expect(runs(fall)).toEqual([[16800, 16848]]);
+        const [follow] = await render("Gates.dsp", 24000, [input], { Delay: 0.05, Length: 0 });
+        expect(runs(follow)).toEqual([[7200, 7680]]);            // the length of the input
+    });
+
+    it("Switch 1 to 4: the input goes to the next output at each clock, Steps wraps", async () => {
+        const clock = pulses(4800, 480, 2400);
+        const outs = await render("Switch1to4.dsp", 26400, [() => 1], {}, { Clock: clock });
+        const active = (t: number) => outs.findIndex((o) => o[t] == 1);
+        expect([1200, 4000, 8800, 13600, 18400, 23200].map(active)).toEqual([0, 1, 2, 3, 0, 1]);
+        expect(outs.every((o) => o[4000] + 0 <= 1)).toBe(true);
+        const two = await render("Switch1to4.dsp", 26400, [() => 1], { Steps: 2 }, { Clock: clock });
+        expect([1200, 4000, 8800, 13600].map((t) => two.findIndex((o) => o[t] == 1))).toEqual([0, 1, 0, 1]);
+    });
+
+    it("Switch 4 to 1: passes the next input at each clock", async () => {
+        const [out] = await render("Switch4to1.dsp", 26400, [() => 0.1, () => 0.2, () => 0.3, () => 0.4], {}, { Clock: pulses(4800, 480, 2400) });
+        expect([1200, 4000, 8800, 13600, 18400].map((t) => out[t])).toEqual([0.1, 0.2, 0.3, 0.4, 0.1].map(Math.fround));
+    });
+
+    it("Fade: a linear or an equal power crossfade", async () => {
+        const [half] = await render("Fade.dsp", 64, [() => 1, () => 0], { Crossfade: 0.5, Law: 0 });
+        expect(half[10]).toBeCloseTo(0.5, 6);
+        const [quarter] = await render("Fade.dsp", 64, [() => 1, () => 0], { Crossfade: 0.25, Law: 0 });
+        expect(quarter[10]).toBeCloseTo(0.75, 6);
+        const [power] = await render("Fade.dsp", 64, [() => 1, () => 0], { Crossfade: 0.5, Law: 1 });
+        expect(power[10]).toBeCloseTo(Math.SQRT1_2, 6);
+    });
+
+    it("Push: a gate while held, a trigger at each press, and Latch", async () => {
+        const [gate, trigger] = await render("Push.dsp", 4800, [], { Press: 1 });
+        expect(runs(gate)).toEqual([[0, 4800]]);
+        expect(runs(trigger)).toEqual([[0, 48]]);
+        const [latched] = await render("Push.dsp", 24000, [], { Latch: 1 }, { Press: pulses(9600, 480, 2400) });
+        expect(runs(latched)).toEqual([[2400, 12000], [21600, 24000]]);  // on at the first press, off at the second
+    });
+
+    it("Random Values: four values held until Randomize, in the chosen range", async () => {
+        const held = await render("RandomValues.dsp", 9600, [], { Range: 0 });
+        const first = held.map((o) => o[100]);
+        held.forEach((o, i) => expect(o.every((v) => v == first[i])).toBe(true));
+        expect(new Set(first).size).toBe(4);
+        expect(first.every((v) => v >= -1 && v <= 1)).toBe(true);
+        const unipolar = await render("RandomValues.dsp", 9600, [], { Range: 1 });
+        expect(unipolar.every((o) => o[100] >= 0 && o[100] <= 1)).toBe(true);
+        const drawn = await render("RandomValues.dsp", 9600, [], {}, { Randomize: pulses(1e9, 48, 4800) });
+        expect(drawn.every((o) => o[4900] != o[100])).toBe(true);
+    });
+
+    it("Divider: every second, third, fourth and eighth gate, with its length", async () => {
+        const clock = pulses(4800, 480, 240);                     // ten gates in 0.5 s
+        const outs = await render("Divider.dsp", 48000, [clock]);
+        expect(outs.map((o) => rises(o).length)).toEqual([5, 4, 3, 2]);
+        expect(runs(outs[1])).toEqual([0, 3, 6, 9].map((k) => [240 + k * 4800, 240 + k * 4800 + 480]));
+    });
+
+    it("AD: attack, decay, the curve, and a trigger at the end", async () => {
+        const [env, end] = await render("AD.dsp", 24000, [], { Trigger: 1, Attack: 0.1, Decay: 0.2, Curve: 1 });
+        expect(env[2400]).toBeCloseTo(0.5, 4);
+        expect(env[4800]).toBeCloseTo(1, 4);
+        expect(env[9600]).toBeCloseTo(0.5, 4);
+        expect(env[15000]).toBe(0);
+        expect(runs(end)).toEqual([[14400, 14448]]);
+        const [curved] = await render("AD.dsp", 4800, [], { Trigger: 1, Attack: 0.1, Decay: 0.2, Curve: 2 });
+        expect(curved[2400]).toBeCloseTo(0.25, 4);
+    });
+});
+
+// Faust's widget modulation ["X" -> e] also reaches every widget of a group labelled X: a widget must not have
+// the label of a group of its module, or modulating it would modulate its neighbours too.
+describe("widget and group labels", () => {
+    const KNOWN = ["modular/Offset.dsp"];   // to fix in the application (Modulation.ts), not by renaming a shipped module
+    const root = path.resolve(__dirname, "../../public/faust-modules");
+    const label = (s: string) => s.replace(/\[[^\]]*\]/g, "").trim();
+    it("no module of the library has a widget labelled as one of its groups", () => {
+        const clashes: string[] = [];
+        for (const file of fs.readdirSync(root, { recursive: true }) as string[]) {
+            if (!file.endsWith(".dsp") || KNOWN.includes(file)) continue;
+            const code = fs.readFileSync(path.join(root, file), "utf8");
+            const groups = new Set([...code.matchAll(/[hvt]group\("([^"]*)"/g)].map((m) => label(m[1])));
+            for (const m of code.matchAll(/(?:hslider|vslider|nentry|button|checkbox)\("([^"]*)"/g)) {
+                if (groups.has(label(m[1]))) clashes.push(`${file}: ${label(m[1])}`);
+            }
+        }
+        expect(clashes).toEqual([]);
+    });
+});

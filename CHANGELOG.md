@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.64.0 (2026-12-02)
+
+- **Eleven utility modules** in the Modular family, after the functions of VCV Fundamental, rewritten in Faust in the
+  conventions of the library (`Documentation/MODULAR-LIBRARY.md`, "Les utilitaires", with the table of what VCV
+  Fundamental offers and what faustmodular has): **Slew** (glide, linear or exponential), **AD** (attack and decay
+  from a trigger, with a curve and an end trigger), **Fade** (crossfade, linear or equal power), **Push** (a gate
+  while held or latched, a trigger at each press), **Divider** (/2, /3, /4, /8 of a clock), **Switch 1 to 4** and
+  **Switch 4 to 1** (sequential switches), **Logic** (and, or, xor, not), **Compare** (max, min, A>B, A<B),
+  **Gates** (delays and lengthens a gate, triggers on its edges) and **Random Values** (four values held until the
+  next Randomize). Their tests render them offline, their buttons driven by modulation
+  (`tests/library/utilities.test.ts`).
+- A test checks that no module of the library has a widget labelled as one of its groups: Faust's widget
+  modulation `["X" -> e]` reaches every widget of a group labelled X. The Offset module has this defect (modulating
+  its Offset also modulates its Gain and Transpose); it is listed as known, to be fixed in the application.
+
 ## 3.63.0 (2026-11-17)
 
 - **DSP n %, the load of the audio thread** (`src/audio/DspMeter.ts`): in the toolbar, after the transport, the time

@@ -14,9 +14,10 @@ language: fr
 - **Les conventions de signal** — audio, CV, hauteur, portes et déclencheurs.
 - **Un module, des réglages modulables** — les entrées de CV sont les modulations de widgets.
 - **Le premier ensemble de modules** — une vingtaine, de quoi faire une voix et la séquencer.
+- **Les utilitaires** — ce que VCV Fundamental offre, ce que faustmodular a, et la série de 3.64.0.
 - **L'organisation dans l'application** — où ranger une bibliothèque de plus.
 - **Les tests** — ce qui est vérifié pour chaque module.
-- **Décisions à prendre.**
+- **Décisions** — ce qui a été décidé, et quand.
 :::
 
 # Objet
@@ -120,6 +121,69 @@ Reverb,Reverb,audio → audio,taille · amortissement · mélange
 Ce tableau est la proposition initiale. Depuis 3.9.0, les portes, déclencheurs, horloges et hauteurs des modules sont des réglages (section précédente) : les ports des douze premiers modules sont dans le tableau \ref{tab:etat}, et les modules suivants suivront la même règle.
 
 Les sources de modulation actuelles (LFO, QuadLFO, Random, Clock, ADSR, EnvelopeFollower) sont reprises dans cette bibliothèque et alignées sur ces conventions.
+
+# Les utilitaires
+
+Les modules de base d'un rack (oscillateur, filtre, amplificateur, enveloppe, LFO, séquenceur) ne suffisent pas : un patch emploie aussi de petits modules, qui glissent une hauteur, combinent des portes, divisent une horloge ou aiguillent un signal. Pour savoir lesquels, on prend pour référence les modules gratuits de VCV Rack, l'extension **VCV Fundamental** (https://vcvrack.com/Fundamental), que la plupart des utilisateurs de rack virtuels connaissent.
+
+On en reprend **les fonctions, pas le code** : chaque module est réécrit en Faust, d'après ce qu'il fait, dans les conventions de faustmodular (section *Les conventions de signal* : la tension divisée par 10, des portes à 0 ou 1, la hauteur à 0.1 par octave), et sous un nom générique. Ni le code de VCV Fundamental, ni ses façades, ni ses noms propres ne sont repris.
+
+```tsv "VCV Fundamental et faustmodular" \label{tab:vcv}
+Module VCV	Fonction	Dans faustmodular
+VCO	oscillateur	VCO, SineVCO ; Virtual Analog Oscillator (Faust libraries)
+Wavetable VCO, Wavetable LFO	oscillateur et LFO à table d'ondes	à faire : le service soundfile charge une table ; pas dans cette série
+LFO	oscillateur basse fréquence	LFO, QuadLFO
+Noise	bruit de sept couleurs	Noise (blanc, rose), Colored Noise, Velvet Noise ; les autres couleurs à ajouter
+Random	tension aléatoire, échantillonnée	Random (modulation), SampleHold
+Pulses, Push	déclencheurs et portes à la main	Push (3.64.0)
+VCF	filtre ladder passe-bas et passe-haut	VCF ; Moog Ladder, Diode Ladder, Korg 35 (Faust libraries)
+VCA	amplificateur linéaire ou exponentiel	VCA
+Delay	délai avec réinjection	Delay, Echo
+ADSR	enveloppe	ADSR ; AD (3.64.0)
+Mix	mélangeur	Mixer
+VCA Mix	mélangeur à VCA par voie	Mixer, dont chaque niveau se module
+CV Mix	somme de CV et d'un décalage	inutile : une modulation accepte plusieurs sources, qui s'additionnent, et Offset ajoute un décalage
+Fade	fondu entre deux signaux	Fade (3.64.0)
+SEQ 3	séquenceur 8 pas	Sequencer
+Sequential Switch 1 to 4, 4 to 1	aiguillage commandé par une horloge	Switch 1 to 4, Switch 4 to 1 (3.64.0)
+Logic	opérations booléennes sur des portes	Logic (3.64.0)
+Compare	maximum, minimum, A > B	Compare (3.64.0)
+Gates	retarder, allonger une porte, déclencheurs de fronts	Gates (3.64.0)
+Random Values	valeurs aléatoires fixes	Random Values (3.64.0)
+Process	glissement, track and hold	Slew (3.64.0) ; SampleHold
+Rescale, Octave	gain, décalage, transposition	Offset
+8vert	atténuateurs-inverseurs	inutile : la profondeur d'une modulation est un atténuateur-inverseur, et Offset en est un
+Mult	multiple	inutile : une sortie alimente autant d'entrées qu'on veut
+Mutes	interrupteurs	inutile : un module VCA ou Mixer à 0 coupe un signal
+S&H ASR	échantillonneur et registre à décalage	à faire : un Shift Register
+Quantizer	quantificateur de hauteur	Quantizer
+Split, Merge, Sum, Viz	câbles polyphoniques	sans objet : faustmodular n'a pas de câbles polyphoniques
+Mid/Side	codage milieu et côtés	StereoWidth (multicanal) ; un codeur M/S à faire si besoin
+Scope	oscilloscope, mode X-Y	Scope (forme d'onde ou spectre) ; le mode X-Y serait un affichage de plus (declare display "xy")
+```
+
+**La série de 3.64.0** ajoute onze modules à `public/faust-modules/modular/` :
+
+```tsv "Les utilitaires de 3.64.0" \label{tab:utilitaires}
+Module	Ports (entrées → sorties)	Réglages	Ce qu'il fait
+Slew	in → out	Rise, Fall, Shape	limite la vitesse de montée et de descente : un glissement de hauteur, un CV adouci ; linéaire (une unité en Rise secondes) ou exponentiel (une constante de temps)
+AD	→ envelope, end	Trigger (bouton), Attack, Decay, Curve	enveloppe attaque-déclin lancée par un déclencheur, et un déclencheur à sa fin
+Fade	A, B → out	Crossfade, Law	fondu de A vers B, linéaire ou à puissance constante
+Push	→ gate, trigger	Press (bouton), Latch	une porte tant qu'on appuie (ou basculée à chaque appui) et un déclencheur à chaque appui
+Divider	clock → /2, /3, /4, /8	Reset (bouton)	une porte de l'horloge sur 2, 3, 4 ou 8, avec sa longueur
+Switch 1 to 4	in → 1, 2, 3, 4	Clock (bouton), Reset (bouton), Steps	envoie l'entrée vers la sortie suivante à chaque pas
+Switch 4 to 1	1, 2, 3, 4 → out	Clock (bouton), Reset (bouton), Steps	laisse passer l'entrée suivante à chaque pas
+Logic	A, B → and, or, xor, not A	—	opérations booléennes sur deux portes
+Compare	A, B → max, min, A>B, A<B	—	le plus grand, le plus petit, et des portes de comparaison
+Gates	in → gate, rise, fall	Delay, Length	retarde et allonge une porte ; des déclencheurs à ses fronts
+Random Values	→ 1, 2, 3, 4	Randomize (bouton), Range	quatre valeurs tirées au départ et à chaque Randomize, bipolaires ou unipolaires
+```
+
+La règle de la section *Un module, des réglages modulables* s'applique : un port pour le signal que le module transforme, un réglage pour ce qui le commande. Les portes et les horloges que Logic, Compare, Gates et Divider transforment sont leur signal, donc des ports ; ce qui les pilote (Clock, Reset, Trigger, Randomize) reste un bouton, qu'une horloge ou une porte pilote par la modulation. Un déclencheur dure 1 ms, arrondi à un nombre entier d'échantillons (48 à 48 kHz).
+
+**Une règle de plus pour les auteurs de modules.** La modulation de widgets de Faust, `["X" -> e]`, atteint aussi tous les widgets d'un groupe de label X : un widget ne doit pas porter le label d'un groupe de son module, sans quoi le moduler module ses voisins. C'est pourquoi le bouton de Push s'appelle *Press* et le curseur de Fade *Crossfade*. Le module Offset, antérieur, a ce défaut (son curseur *Offset* dans le groupe *Offset*) : sa correction relève de l'application. Un test le vérifie pour toute la bibliothèque.
+
+Les tests (`tests/library/utilities.test.ts`) rendent chaque module hors ligne, ses boutons pilotés par la modulation comme dans l'application : le glissement linéaire et exponentiel, la table de vérité de Logic, les portes de Compare, le retard et la longueur de Gates à l'échantillon près, les aiguillages et leur bouclage, les lois de Fade, la porte basculée de Push, les valeurs tenues de Random Values, les comptes de Divider, et l'enveloppe d'AD avec sa courbe et son déclencheur de fin.
 
 # L'organisation dans l'application
 
