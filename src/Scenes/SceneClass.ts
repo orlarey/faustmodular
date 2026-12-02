@@ -19,7 +19,7 @@ import { syncInputs } from "../sync/SyncInputs";
 import { VolumeControl } from "../view/VolumeControl";
 import { faustWasmEnv } from "../Main";
 import { Confirm, Message } from "../Messages";
-import { allowedModes, defaultDepthAt, depthWidget, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulatedCode, modulationSpec, WidgetDescription } from "../model/Modulation";
+import { allowedModes, defaultDepthAt, depthWidget, designatesGroup, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulatedCode, modulationSpec, WidgetDescription } from "../model/Modulation";
 import { AccMapping, Connection, MAX_CHANNELS, ModuleId, ModuleViewSettings, Patch, PortRef, PrecompiledFactory, totalInputs } from "../model/Patch";
 import { ORBIT_SIZE } from "../Modules/OrbitPanel";
 import { encodeFactoryCode, isPatchFileV2, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parsePatchV2, serializePatch } from "../model/PatchFormat";
@@ -1944,7 +1944,32 @@ export class Scene {
             this.patch.updateModule(module.moduleId, { view: { orbit: { width: orbit.width, height: orbit.height } } });
             this.patchView.refreshModule(module.moduleId);
         }
+        await this.retargetModulations(module);
         return module;
+    }
+
+    // Modulations saved before 3.65.0 may have a target that also designates a group (a widget labelled as
+    // one of its groups, as the Offset slider of modular/Offset.dsp): Faust then modulates every widget of the
+    // group. Their targets are computed again, and the module recompiled; the depth set is kept.
+    private async retargetModulations(module: ModuleClass): Promise<void> {
+        var state = this.patch.getModule(module.moduleId);
+        var widgets = this.widgetsOf(module);
+        if (!state || !state.modulations.some((m) => designatesGroup(widgets, m.spec.target))) return;
+        var depths: Array<{ modulationId: string; value: number }> = [];
+        for (var modulation of state.modulations.slice()) {
+            var widget = widgets.find((w) => w.address == modulation.widget);
+            if (!widget || !designatesGroup(widgets, modulation.spec.target)) continue;
+            try {
+                var spec = modulationSpec(widget, widgets, modulation.spec.mode);
+            } catch (e) {
+                continue;       // kept as it is
+            }
+            var depth = hasDepth(spec.mode) ? this.getDepth(state.id, modulation.id) : undefined;
+            if (depth !== undefined) depths.push({ modulationId: modulation.id, value: depth });
+            this.patch.setModulationSpec(state.id, modulation.id, spec);
+        }
+        if (!(await this.recompileModulations(module))) return;
+        for (var d of depths) this.setDepth(state.id, d.modulationId, d.value);
     }
 
     //recall of the accelerometer mapping parameters for each FaustInterfaceControler of the Module

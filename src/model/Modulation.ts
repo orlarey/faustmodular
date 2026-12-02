@@ -177,21 +177,41 @@ export function isExponential(widget: WidgetDescription): boolean {
     return widget.meta["scale"]?.toLowerCase() == "log" || widget.meta["unit"]?.toLowerCase() == "hz";
 }
 
-// Shortest suffix of the label path that designates this widget only, without generated group labels.
+const endsWith = (path: string[], suffix: string[]) =>
+    path.length >= suffix.length && suffix.every((label, i) => path[path.length - suffix.length + i] == label);
+
+// The label paths of the groups of a module: the proper prefixes of the paths of its widgets.
+function groupPaths(widgets: WidgetDescription[]): string[][] {
+    const paths = new Map<string, string[]>();
+    for (const w of widgets) {
+        for (let n = 1; n < w.path.length; n++) paths.set(JSON.stringify(w.path.slice(0, n)), w.path.slice(0, n));
+    }
+    return [...paths.values()];
+}
+
+// Whether Faust would also match a group with this target: it then modulates every widget of the group
+// (["Offset" -> vgroup("Offset", ... hslider("Offset") ...)] modulates the gain and the transposition too).
+// The root group counts: the application wraps every module in a group of its name (ModuleCode.ts).
+export function designatesGroup(widgets: WidgetDescription[], target: string): boolean {
+    const suffix = target.split("/");
+    return groupPaths(widgets).some((path) => endsWith(path, suffix));
+}
+
+// Shortest suffix of the label path that designates this widget only, without generated group labels: no
+// other widget and no group (Faust matches groups too) has a path that ends with it.
 export function widgetTarget(widgets: WidgetDescription[], address: string): string {
     const widget = widgets.find((w) => w.address == address);
     if (!widget) {
         throw new ModulationError(`no widget ${address}`);
     }
     const others = widgets.filter((w) => w !== widget);
-    const endsWith = (path: string[], suffix: string[]) =>
-        path.length >= suffix.length && suffix.every((label, i) => path[path.length - suffix.length + i] == label);
+    const groups = groupPaths(widgets);
     for (let length = 1; length <= widget.path.length; length++) {
         const suffix = widget.path.slice(-length);
         if (suffix.slice(0, -1).some((label) => GENERATED_GROUP.test(label))) {
             break;          // would go through a group without label: not expressible
         }
-        if (!others.some((w) => endsWith(w.path, suffix))) {
+        if (!others.some((w) => endsWith(w.path, suffix)) && !groups.some((path) => endsWith(path, suffix))) {
             return suffix.join("/");
         }
     }

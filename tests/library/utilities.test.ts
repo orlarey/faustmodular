@@ -6,8 +6,9 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import * as fw from "@grame/faustwasm/dist/esm/index.js";
 import { FAUST_COMPILE_OPTIONS } from "../../src/FaustOptions";
-import { allowedModes, listWidgets, modulatedCode, modulationSpec, ModulationSpec, WidgetDescription } from "../../src/model/Modulation";
-import { getCompiler } from "../helpers/faust";
+import { allowedModes, designatesGroup, isModulable, listWidgets, modulatedCode, modulationSpec, ModulationSpec, WidgetDescription, widgetTarget } from "../../src/model/Modulation";
+import { wrapModuleCode } from "../../src/model/ModuleCode";
+import { compileJson, getCompiler } from "../helpers/faust";
 
 const dir = path.resolve(__dirname, "../../public/faust-modules/modular");
 const SR = 48000;
@@ -164,22 +165,35 @@ describe("utility modules", () => {
     });
 });
 
-// Faust's widget modulation ["X" -> e] also reaches every widget of a group labelled X: a widget must not have
-// the label of a group of its module, or modulating it would modulate its neighbours too.
+// Faust's widget modulation ["X" -> e] also reaches every widget of a group labelled X. A widget may have the
+// label of a group of its module (Offset): the application then designates it by a longer path suffix
+// (Modulation.widgetTarget), so that modulating it does not modulate its neighbours.
 describe("widget and group labels", () => {
-    const KNOWN = ["modular/Offset.dsp"];   // to fix in the application (Modulation.ts), not by renaming a shipped module
-    const root = path.resolve(__dirname, "../../public/faust-modules");
-    const label = (s: string) => s.replace(/\[[^\]]*\]/g, "").trim();
-    it("no module of the library has a widget labelled as one of its groups", () => {
-        const clashes: string[] = [];
-        for (const file of fs.readdirSync(root, { recursive: true }) as string[]) {
-            if (!file.endsWith(".dsp") || KNOWN.includes(file)) continue;
-            const code = fs.readFileSync(path.join(root, file), "utf8");
-            const groups = new Set([...code.matchAll(/[hvt]group\("([^"]*)"/g)].map((m) => label(m[1])));
-            for (const m of code.matchAll(/(?:hslider|vslider|nentry|button|checkbox)\("([^"]*)"/g)) {
-                if (groups.has(label(m[1]))) clashes.push(`${file}: ${label(m[1])}`);
+    it("Offset: modulating the Offset slider leaves Gain and Transpose as they are", async () => {
+        const at = (x: Float32Array) => x[x.length - 1];
+        // in = 0.3, Gain 0.5, Transpose 12 st (0.1); m = 0.5 with the depth 1 brings Offset from 0 to 0.5
+        const params = { Gain: 0.5, Transpose: 12, depth: 1 };
+        const [out] = await render("Offset.dsp", 48000, [() => 0.3], params, { Offset: () => 0.5 });
+        expect(at(out)).toBeCloseTo(0.3 * 0.5 + 0.5 + 0.1, 4);
+        // without signal, the values of the sliders
+        const [rest] = await render("Offset.dsp", 48000, [() => 0.3], params, { Offset: () => 0 });
+        expect(at(rest)).toBeCloseTo(0.3 * 0.5 + 0.1, 4);
+    });
+
+    it("no modulable widget of the library is designated by a target that also designates a group", async () => {
+        const root = path.resolve(__dirname, "../../public/faust-modules");
+        const index: Record<string, string[]> = JSON.parse(fs.readFileSync(path.join(root, "index.json"), "utf8"));
+        const wrong: string[] = [];
+        for (const file of Object.values(index).flat()) {
+            const name = path.basename(file, ".dsp");
+            const code = wrapModuleCode(name, fs.readFileSync(path.join(root, "..", file), "utf8"));
+            const widgets = listWidgets((await compileJson(name, code)).ui);
+            for (const widget of widgets.filter(isModulable)) {
+                let target: string;
+                try { target = widgetTarget(widgets, widget.address); } catch (e) { continue; }   // groups without label
+                if (designatesGroup(widgets, target)) wrong.push(`${file}: ${widget.address} as ${target}`);
             }
         }
-        expect(clashes).toEqual([]);
-    });
+        expect(wrong).toEqual([]);
+    }, 300_000);
 });

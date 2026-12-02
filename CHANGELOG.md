@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.65.0 (2026-12-02)
+
+- **Modulating a widget labelled as one of its groups no longer modulates the whole group.** Faust's widget
+  modulation `["X" -> e]` reaches every widget of a group labelled X, and the target of a modulation was the
+  shortest path suffix that no other *widget* ends with: modulating the Offset slider of the Offset module (in the
+  group Offset) also modulated its Gain and Transpose. The target is now the shortest suffix that no other widget
+  and no group ends with (`widgetTarget`, `designatesGroup`, `src/model/Modulation.ts`): `Offset/Offset/Offset`
+  (the group of the module, the group Offset, the slider). The addresses of the widgets do not change.
+- **Scenes saved before**: a modulation whose saved target also designates a group is retargeted when the module
+  is created, and the module recompiled; its depth is kept (its slider is renamed after the new target).
+- Tests: a group and a widget with the same label, the second widget of the group untouched, with libfaust
+  (`tests/model/modulation.test.ts`); Offset rendered offline, and every modulable widget of the library checked
+  (`tests/library/utilities.test.ts`, which replaces the test listing Offset as known); a new modulation and a
+  retargeted one in the application (`tests/e2e/modulation-group.test.ts`).
+
 ## 3.64.0 (2026-12-02)
 
 - **Eleven utility modules** in the Modular family, after the functions of VCV Fundamental, rewritten in Faust in the

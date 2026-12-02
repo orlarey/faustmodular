@@ -135,7 +135,7 @@ Mode,Icône,Curseur de profondeur,Plage,Défaut,Glisser vertical (Maj : fin)
 - L'anneau du port montre |D| rapporté à la plage, dans le sens horaire pour une valeur positive. Un double-clic remet la valeur par défaut.
 - La profondeur se règle **en direct, sans recompilation** : c'est un curseur Faust du circuit (`[modulation:<cible>]`, caché dans l'interface), lissé par `si.smoo` (constante de temps de 23 ms). Le lissage porte sur D, pas sur m.
 - Elle est enregistrée avec le module, et **mémorisée** quand la modulation est retirée : remodulé, par la même source ou une autre, le widget retrouve sa profondeur. Une profondeur mémorisée égale à sa valeur par défaut n'est pas conservée.
-- `<cible>` est le nom du widget (le plus court suffixe de son chemin qui le désigne sans ambiguïté) ; la profondeur garde son nom quand d'autres modulations du module sont ajoutées ou retirées.
+- `<cible>` est le nom du widget : le plus court suffixe de son chemin qui le désigne sans ambiguïté, c'est-à-dire par lequel ne finit le chemin d'aucun autre widget ni d'aucun groupe (Faust module tous les widgets d'un groupe désigné, 3.65.0). La profondeur garde son nom quand d'autres modulations du module sont ajoutées ou retirées. Les modulations enregistrées avant 3.65.0 dont la cible désigne aussi un groupe sont recalculées au chargement, leur profondeur conservée.
 
 # La mise en œuvre
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as fw from "@grame/faustwasm/dist/esm/index.js";
 import {
-    allowedModes, defaultDepthAt, depthWidget, isDepthAddress, isModulable, supportedModes, listWidgets, ModulationError, ModulationMode, modulatedCode, modulationSpec, WidgetDescription, widgetTarget,
+    allowedModes, defaultDepthAt, depthWidget, designatesGroup, isDepthAddress, isModulable, supportedModes, listWidgets, ModulationError, ModulationMode, modulatedCode, modulationSpec, WidgetDescription, widgetTarget,
 } from "../../src/model/Modulation";
 import { FAUST_COMPILE_OPTIONS } from "../../src/FaustOptions";
 import { compileJson, getCompiler } from "../helpers/faust";
@@ -63,6 +63,28 @@ describe("widget descriptions and Faust targets", () => {
         expect(widgetTarget(widgets, address("/Hand"))).toBe("Hand");          // unique: no need of its unnamed group
         // homonyms told apart only by groups above an unnamed group: not designated (conservative)
         expect(() => widgetTarget(widgets, address("/D/0x00/Twin"))).toThrow(ModulationError);
+    });
+
+    it("does not designate a widget by a suffix that also designates a group: Faust would modulate the whole group", async () => {
+        // a group and a widget with the same label X; Y in the group must not be modulated
+        const code = wrap("M", 'process = vgroup("X", hslider("X", 1, 0, 10, 0.01) + hslider("Y", 2, 0, 10, 0.01) * 10);');
+        const widgets = await widgetsOf(code);
+        const x = widgets.find((w) => w.label == "X")!;
+        expect(designatesGroup(widgets, "X")).toBe(true);
+        expect(designatesGroup(widgets, "X/X")).toBe(false);
+        expect(widgetTarget(widgets, x.address)).toBe("X/X");
+        expect(widgetTarget(widgets, widgets.find((w) => w.label == "Y")!.address)).toBe("Y");
+        // m = 1, depth 1: X at its maximum (10), Y at its value (2)
+        const modulatedX = modulatedCode(code, 0, [modulationSpec(x, widgets, "modulate")]);
+        close((await run(modulatedX, [1], { "depth X_X": 1 })).out[0], 10 + 2 * 10);
+        // the group of the module (wrapModuleCode) counts too: a widget labelled as its module
+        const named = wrap("X", 'process = hslider("X", 1, 0, 10, 0.01) + hslider("Y", 2, 0, 10, 0.01) * 10;');
+        const namedWidgets = await widgetsOf(named);
+        const namedX = namedWidgets.find((w) => w.label == "X")!;
+        expect(widgetTarget(namedWidgets, namedX.address)).toBe("X/X");
+        close((await run(modulatedCode(named, 0, [modulationSpec(namedX, namedWidgets, "modulate")]), [1], { "depth X_X": 1 })).out[0], 10 + 2 * 10);
+        // the addresses of the widgets do not change
+        expect((await run(modulatedX, [0])).widgets.filter((w) => !w.meta.modulation).map((w) => w.address).sort()).toEqual(widgets.map((w) => w.address).sort());
     });
 
     it("offers one mode per kind of widget (modulate for sliders, drive for buttons), still accepts the others", async () => {
