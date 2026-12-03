@@ -165,6 +165,104 @@ describe("utility modules", () => {
     });
 });
 
+// Power spectral density at f (Hann-windowed periodograms of 4096 samples, averaged, five bins around f), in dB.
+function psd(x: Float32Array, f: number, from = 4800): number {
+    const N = 4096, k0 = Math.round((f * N) / SR);
+    let power = 0, count = 0;
+    for (let start = from; start + N <= x.length; start += N) {
+        for (let k = k0 - 2; k <= k0 + 2; k++) {
+            let re = 0, im = 0;
+            for (let i = 0; i < N; i++) {
+                const v = x[start + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)));
+                re += v * Math.cos((2 * Math.PI * k * i) / N);
+                im -= v * Math.sin((2 * Math.PI * k * i) / N);
+            }
+            power += re * re + im * im;
+            count++;
+        }
+    }
+    return 10 * Math.log10(power / count);
+}
+
+// Slope of the power spectrum in dB per octave, least squares over octaves from 125 Hz to 4 kHz.
+function slope(x: Float32Array): number {
+    const octaves = [0, 1, 2, 3, 4, 5], db = octaves.map((o) => psd(x, 125 * 2 ** o));
+    const mo = 2.5, md = db.reduce((a, v) => a + v, 0) / db.length;
+    return octaves.reduce((a, o, i) => a + (o - mo) * (db[i] - md), 0) / octaves.reduce((a, o) => a + (o - mo) ** 2, 0);
+}
+
+const rms = (x: Float32Array, from = 4800) => Math.sqrt(x.slice(from).reduce((a, v) => a + v * v, 0) / (x.length - from));
+
+describe("utility modules, second series", () => {
+    it("Noise Colors: white, pink, red, violet and blue, by the slope of their spectrum", async () => {
+        const outs = await render("NoiseColors.dsp", 48000 * 4, [], { Level: 1 });
+        // 0, -3, -6, +6, +3 dB per octave
+        [0, -3.01, -6.02, 6.02, 3.01].forEach((expected, i) => expect(Math.abs(slope(outs[i]) - expected), `output ${i}`).toBeLessThan(0.6));
+        // white as in Noise (uniform in [-1, 1]); the others with the RMS of the pink
+        expect(rms(outs[0])).toBeCloseTo(1 / Math.sqrt(3), 2);
+        outs.slice(1).forEach((o, i) => expect(Math.abs(rms(o) / 0.2 - 1), `output ${i + 1}`).toBeLessThan(0.05));
+        outs.forEach((o) => expect(o.reduce((a, v) => Math.max(a, Math.abs(v)), 0)).toBeLessThanOrEqual(1));
+    }, 120_000);
+
+    it("Shift Register: four successive values of the input, the most recent on 1", async () => {
+        const clock = pulses(4800, 480, 240);                     // rising edges at 240, 5040, 9840...
+        const ramp: Signal = (t) => t / 48000;
+        const outs = await render("ShiftRegister.dsp", 4800 * 5 + 1000, [ramp], {}, { Clock: clock });
+        const edges = [0, 1, 2, 3, 4].map((k) => 240 + k * 4800);
+        const at = edges[4] + 100;                                 // after the fifth clock
+        expect(outs.map((o) => o[at])).toEqual([4, 3, 2, 1].map((k) => Math.fround(edges[k] / 48000)));
+        // before the first clock, all at 0; after the first, only 1 is set
+        expect(outs.map((o) => o[100])).toEqual([0, 0, 0, 0]);
+        expect(outs.map((o) => o[edges[0] + 100])).toEqual([Math.fround(edges[0] / 48000), 0, 0, 0]);
+    });
+
+    it("Mid Side: encodes left and right, decodes mid and side, and the width", async () => {
+        const [l, r] = [(t: number) => Math.sin(t / 30), (t: number) => 0.5 * Math.cos(t / 17)];
+        const t = 2000;
+        const [m, s] = await render("MidSide.dsp", t + 1, [l, r]);
+        expect(m[t]).toBeCloseTo((l(t) + r(t)) / 2, 6);
+        expect(s[t]).toBeCloseTo((l(t) - r(t)) / 2, 6);
+        // decoding what was encoded gives left and right back (width 1)
+        const mid: Signal = (u) => (l(u) + r(u)) / 2, side: Signal = (u) => (l(u) - r(u)) / 2;
+        const [, , left, right] = await render("MidSide.dsp", t + 1, [() => 0, () => 0, mid, side]);
+        expect(left[t]).toBeCloseTo(l(t), 6);
+        expect(right[t]).toBeCloseTo(r(t), 6);
+        // width 0: mono, the mid on both sides; width 2: the side doubled
+        const [, , mono] = await render("MidSide.dsp", 24000, [() => 0, () => 0, () => 0.3, () => 0.2], { Width: 0 });
+        expect(mono[23999]).toBeCloseTo(0.3, 4);
+        const [, , , wide] = await render("MidSide.dsp", 24000, [() => 0, () => 0, () => 0.3, () => 0.2], { Width: 2 });
+        expect(wide[23999]).toBeCloseTo(0.3 - 2 * 0.2, 4);
+    });
+
+    it("Range: clips, folds or wraps between Min and Max", async () => {
+        const values = [-0.9, -0.5, 0, 0.3, 0.5, 0.7, 1.2, 1.9];
+        const run = async (mode: number, min = -0.5, max = 0.5) =>
+            Array.from((await render("Range.dsp", values.length, [(t) => values[t]], { Min: min, Max: max, Mode: mode }))[0]);
+        const close = (actual: number[], expected: number[]) => actual.forEach((v, i) => expect(v, `value ${values[i]}`).toBeCloseTo(expected[i], 5));
+        close(await run(0), [-0.5, -0.5, 0, 0.3, 0.5, 0.5, 0.5, 0.5]);
+        // fold: reflected at the bounds (period 2)
+        close(await run(1), [-0.1, -0.5, 0, 0.3, 0.5, 0.3, -0.2, -0.1]);
+        // wrap: back to the other bound (period 1)
+        close(await run(2), [0.1, -0.5, 0, 0.3, -0.5, -0.3, 0.2, -0.1]);
+        // Min above Max: exchanged
+        close(await run(0, 0.5, -0.5), [-0.5, -0.5, 0, 0.3, 0.5, 0.5, 0.5, 0.5]);
+        // Min = Max: the bound
+        close(await run(1, 0.2, 0.2), values.map(() => 0.2));
+    });
+
+    it("SampleHold, track mode: follows the input while the Trigger is high, holds it while it is low", async () => {
+        const ramp: Signal = (t) => t / 48000;
+        const [held] = await render("SampleHold.dsp", 9600, [ramp], { Mode: 1 }, { Trigger: pulses(4800, 2400, 1000) });
+        expect(held[500]).toBe(0);                                             // low from the start: holds 0
+        expect(held[2000]).toBeCloseTo(2000 / 48000, 6);                      // high from 1000 to 3400: follows
+        expect(held[4000]).toBeCloseTo(3399 / 48000, 6);                      // low: holds the last value
+        expect(held[6000]).toBeCloseTo(6000 / 48000, 6);                      // high again from 5800
+        // sample mode, unchanged: the value at the rising edge
+        const [sampled] = await render("SampleHold.dsp", 9600, [ramp], {}, { Trigger: pulses(4800, 2400, 1000) });
+        expect(sampled[2000]).toBeCloseTo(1000 / 48000, 6);
+    });
+});
+
 // Faust's widget modulation ["X" -> e] also reaches every widget of a group labelled X. A widget may have the
 // label of a group of its module (Offset): the application then designates it by a longer path suffix
 // (Modulation.widgetTarget), so that modulating it does not modulate its neighbours.

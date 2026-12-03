@@ -96,6 +96,24 @@
    ]
   },
   {
+   "path": "faust-modules/modular/NoiseColors.dsp",
+   "name": "Noise Colors",
+   "functions": [
+    "Noise"
+   ],
+   "family": "Sources",
+   "summary": "Five colors of noise: white, pink, red, violet, blue",
+   "description": "- Five noises, by the slope of their power spectrum: white (flat), pink (-3 dB per octave), red or\nbrown (-6 dB per octave, from 5 Hz), violet (+6 dB per octave), blue (+3 dB per octave)\n- White and pink as in the Noise module; red, violet and blue have the loudness of the pink (its RMS)\n- Level: the level of the five outputs",
+   "inlets": [],
+   "outlets": [
+    "white",
+    "pink",
+    "red",
+    "violet",
+    "blue"
+   ]
+  },
+  {
    "path": "faust-modules/modular/VCF.dsp",
    "name": "VCF",
    "functions": [
@@ -224,6 +242,29 @@
    ]
   },
   {
+   "path": "faust-modules/modular/MidSide.dsp",
+   "name": "Mid Side",
+   "functions": [
+    "Mixer",
+    "Panning"
+   ],
+   "family": "Level",
+   "summary": "Mid/side encoder and decoder, with the width of the decoded stereo",
+   "description": "- Encoder: left and right to mid = (left + right) / 2 and side = (left - right) / 2\n- Decoder: mid and side to left = mid + width * side and right = mid - width * side\n- Width: 0 gives mono, 1 the stereo as encoded, 2 a stereo twice as wide; the decoder undoes the encoder\nat width 1, so that a mid or a side can be processed apart in between",
+   "inlets": [
+    "left",
+    "right",
+    "mid",
+    "side"
+   ],
+   "outlets": [
+    "mid",
+    "side",
+    "left",
+    "right"
+   ]
+  },
+  {
    "path": "faust-modules/modular/Offset.dsp",
    "name": "Offset",
    "functions": [
@@ -233,6 +274,23 @@
    "family": "Level",
    "summary": "Attenuverter and offset; transposes a pitch in semitones",
    "description": "- Attenuverter, offset and precision adder: out = in * Gain + Offset + Transpose\n- Gain from -1 (inverted) to 1; Offset from -1 to 1\n- Transpose in semitones, for a pitch (0.1 per octave): 12 semitones add 0.1",
+   "inlets": [
+    "in"
+   ],
+   "outlets": [
+    "out"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Range.dsp",
+   "name": "Range",
+   "functions": [
+    "Waveshaper",
+    "Attenuator"
+   ],
+   "family": "Timbre",
+   "summary": "Keeps a signal between a minimum and a maximum: clipped, folded or wrapped",
+   "description": "- Keeps the input between Min and Max (exchanged if Min is above Max)\n- Mode: clip (held at the bound), fold (reflected at the bound, as a wavefolder), wrap (back to the\nother bound, as a phase)\n- With a CV: a range for a modulation; with audio: a clipper, a wavefolder or a wrapper",
    "inlets": [
     "in"
    ],
@@ -476,13 +534,33 @@
     "Random"
    ],
    "family": "Random and pitch",
-   "summary": "Sample and hold of an input or of noise, at each trigger",
-   "description": "- Samples a signal at each rising edge of the Trigger and holds it until the next one\n- Trigger: a button to sample by hand; a clock dropped on it drives it\n- Source: the input, or internal noise (random values in [-1, 1], with a clock: stepped random)",
+   "summary": "Sample and hold, or track and hold, of an input or of noise",
+   "description": "- Samples a signal at each rising edge of the Trigger and holds it until the next one\n- Trigger: a button to sample by hand; a clock dropped on it drives it\n- Source: the input, or internal noise (random values in [-1, 1], with a clock: stepped random)\n- Mode: sample (at each rising edge), or track (follows the source while the Trigger is high, holds it\nwhile it is low: a track and hold)",
    "inlets": [
     "in"
    ],
    "outlets": [
     "out"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/ShiftRegister.dsp",
+   "name": "Shift Register",
+   "functions": [
+    "Shift Register",
+    "Sample and Hold"
+   ],
+   "family": "Time",
+   "summary": "Shift register: four sample and holds in a chain, shifted at each clock",
+   "description": "- At each rising edge of the Clock, output 1 samples the source, and each other output takes the value\nthe previous one held: four successive values of the source, the most recent on 1\n- Clock: a button to shift by hand; a clock dropped on it drives the register\n- Source: the input, or internal noise (random values in [-1, 1]: four related random voltages)",
+   "inlets": [
+    "in"
+   ],
+   "outlets": [
+    "1",
+    "2",
+    "3",
+    "4"
    ]
   },
   {

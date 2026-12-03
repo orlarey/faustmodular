@@ -103,8 +103,8 @@ const constant = (v: number) => () => v;
 describe("modular library: ports and settings", () => {
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".dsp"));
 
-    it("has the twelve modules of the first voice, the SineVCO, the MIDI to CV, the MIDI Clock, the Sync Clock and the utilities", () => {
-        expect(files.sort()).toEqual(["AD", "ADSR", "Clock", "Compare", "Divider", "Fade", "Gates", "LFO", "Logic", "MidiCV", "MidiClock", "Mixer", "Noise", "Offset", "Push", "Quantizer", "RandomValues", "SampleHold", "Sequencer", "SineVCO", "Slew", "Switch1to4", "Switch4to1", "SyncClock", "VCA", "VCF", "VCO"].map((n) => n + ".dsp"));
+    it("has the twelve modules of the first voice, the SineVCO, the MIDI to CV, the MIDI Clock, the Sync Clock and the utilities of the two series", () => {
+        expect(files.sort()).toEqual(["AD", "ADSR", "Clock", "Compare", "Divider", "Fade", "Gates", "LFO", "Logic", "MidSide", "MidiCV", "MidiClock", "Mixer", "Noise", "NoiseColors", "Offset", "Push", "Quantizer", "RandomValues", "Range", "SampleHold", "Sequencer", "ShiftRegister", "SineVCO", "Slew", "Switch1to4", "Switch4to1", "SyncClock", "VCA", "VCF", "VCO"].map((n) => n + ".dsp"));
     });
 
     // The hidden widgets of the MIDI to CV, set by the application from MIDI messages by steps of 1/127 (the
@@ -131,6 +131,7 @@ describe("modular library: ports and settings", () => {
             Quantizer: [1, 1], SampleHold: [1, 1], Sequencer: [0, 2], SineVCO: [0, 1], SyncClock: [0, 3], VCA: [1, 1], VCF: [1, 1], VCO: [0, 4],
             AD: [0, 2], Compare: [2, 4], Divider: [1, 4], Fade: [2, 1], Gates: [1, 3], Logic: [2, 4], Push: [0, 2], RandomValues: [0, 4],
             Slew: [1, 1], Switch1to4: [1, 4], Switch4to1: [4, 1],
+            MidSide: [4, 4], NoiseColors: [0, 5], Range: [1, 1], ShiftRegister: [1, 4],
         });
     }, 120_000);
 

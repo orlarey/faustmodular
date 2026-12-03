@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.66.0 (2026-12-03)
+
+- **A second series of utility modules** in the Modular family, after VCV Fundamental (`Documentation/MODULAR-LIBRARY.md`,
+  "Les utilitaires", table of the series of 3.66.0): **Noise Colors** (white, pink, red, violet and blue noise: 0, −3,
+  −6, +6 and +3 dB per octave, the last three at the RMS of the pink), **Shift Register** (four sample and holds in a
+  chain, shifted at each clock, from the input or from noise), **Mid Side** (encoder and decoder, with the width of the
+  decoded stereo) and **Range** (keeps a signal between a minimum and a maximum: clipped, folded or wrapped).
+- **SampleHold has a track mode**: it follows its source while the Trigger is high and holds it while it is low. The
+  sample mode, the default, is unchanged; the previous version of the module stays recognised (`library-index.json`).
+- Tests (`tests/library/utilities.test.ts`): the spectral slopes of the noises (averaged periodograms, least squares
+  over the octaves from 125 Hz to 4 kHz, within 0.6 dB), their RMS and peaks; the successive values of the register;
+  the mid/side round trip and the width; the three modes of Range; tracking and holding.
+
 ## 3.65.0 (2026-12-02)
 
 - **Modulating a widget labelled as one of its groups no longer modulates the whole group.** Faust's widget

@@ -14,7 +14,7 @@ language: fr
 - **Les conventions de signal** — audio, CV, hauteur, portes et déclencheurs.
 - **Un module, des réglages modulables** — les entrées de CV sont les modulations de widgets.
 - **Le premier ensemble de modules** — une vingtaine, de quoi faire une voix et la séquencer.
-- **Les utilitaires** — ce que VCV Fundamental offre, ce que faustmodular a, et la série de 3.64.0.
+- **Les utilitaires** — ce que VCV Fundamental offre, ce que faustmodular a, et les séries de 3.64.0 et 3.66.0.
 - **L'organisation dans l'application** — où ranger une bibliothèque de plus.
 - **Les tests** — ce qui est vérifié pour chaque module.
 - **Décisions** — ce qui a été décidé, et quand.
@@ -133,7 +133,7 @@ Module VCV	Fonction	Dans faustmodular
 VCO	oscillateur	VCO, SineVCO ; Virtual Analog Oscillator (Faust libraries)
 Wavetable VCO, Wavetable LFO	oscillateur et LFO à table d'ondes	à faire : le service soundfile charge une table ; pas dans cette série
 LFO	oscillateur basse fréquence	LFO, QuadLFO
-Noise	bruit de sept couleurs	Noise (blanc, rose), Colored Noise, Velvet Noise ; les autres couleurs à ajouter
+Noise	bruit de sept couleurs	Noise (blanc, rose) ; Noise Colors (blanc, rose, rouge, violet, bleu, 3.66.0) ; Colored Noise, Velvet Noise ; ni gris ni noir (définitions moins établies)
 Random	tension aléatoire, échantillonnée	Random (modulation), SampleHold
 Pulses, Push	déclencheurs et portes à la main	Push (3.64.0)
 VCF	filtre ladder passe-bas et passe-haut	VCF ; Moog Ladder, Diode Ladder, Korg 35 (Faust libraries)
@@ -150,15 +150,15 @@ Logic	opérations booléennes sur des portes	Logic (3.64.0)
 Compare	maximum, minimum, A > B	Compare (3.64.0)
 Gates	retarder, allonger une porte, déclencheurs de fronts	Gates (3.64.0)
 Random Values	valeurs aléatoires fixes	Random Values (3.64.0)
-Process	glissement, track and hold	Slew (3.64.0) ; SampleHold
-Rescale, Octave	gain, décalage, transposition	Offset
+Process	glissement, track and hold	Slew (3.64.0) ; SampleHold, mode track (3.66.0)
+Rescale, Octave	gain, décalage, transposition, bornes	Offset ; Range (écrêter, replier, boucler entre deux bornes, 3.66.0)
 8vert	atténuateurs-inverseurs	inutile : la profondeur d'une modulation est un atténuateur-inverseur, et Offset en est un
 Mult	multiple	inutile : une sortie alimente autant d'entrées qu'on veut
 Mutes	interrupteurs	inutile : un module VCA ou Mixer à 0 coupe un signal
-S&H ASR	échantillonneur et registre à décalage	à faire : un Shift Register
+S&H ASR	échantillonneur et registre à décalage	Shift Register (3.66.0)
 Quantizer	quantificateur de hauteur	Quantizer
 Split, Merge, Sum, Viz	câbles polyphoniques	sans objet : faustmodular n'a pas de câbles polyphoniques
-Mid/Side	codage milieu et côtés	StereoWidth (multicanal) ; un codeur M/S à faire si besoin
+Mid/Side	codage milieu et côtés	Mid Side (3.66.0) ; StereoWidth (multicanal)
 Scope	oscilloscope, mode X-Y	Scope (forme d'onde ou spectre) ; le mode X-Y serait un affichage de plus (declare display "xy")
 ```
 
@@ -184,6 +184,28 @@ La règle de la section *Un module, des réglages modulables* s'applique : un po
 **Les widgets homonymes d'un groupe.** La modulation de widgets de Faust, `["X" -> e]`, atteint aussi tous les widgets d'un groupe de label X. L'application désigne donc un widget par le plus court suffixe de son chemin qui ne désigne ni un autre widget ni un groupe (3.65.0) : le curseur *Offset* du module Offset, dans le groupe *Offset* lui-même dans le groupe du module, est désigné par `Offset/Offset/Offset`, et le moduler ne module plus *Gain* ni *Transpose*. Un auteur de module peut donc donner à un widget le label d'un groupe ; des labels distincts restent plus lisibles (le bouton de Push s'appelle *Press*, le curseur de Fade *Crossfade*). Un test le vérifie pour toute la bibliothèque.
 
 Les tests (`tests/library/utilities.test.ts`) rendent chaque module hors ligne, ses boutons pilotés par la modulation comme dans l'application : le glissement linéaire et exponentiel, la table de vérité de Logic, les portes de Compare, le retard et la longueur de Gates à l'échantillon près, les aiguillages et leur bouclage, les lois de Fade, la porte basculée de Push, les valeurs tenues de Random Values, les comptes de Divider, et l'enveloppe d'AD avec sa courbe et son déclencheur de fin.
+
+**La série de 3.66.0** reprend ce qui restait à faire dans la table \ref{tab:vcv}, hormis les tables d'ondes :
+
+```tsv "Les utilitaires de 3.66.0" \label{tab:utilitaires2}
+Module	Ports (entrées → sorties)	Réglages	Ce qu'il fait
+Noise Colors	→ white, pink, red, violet, blue	Level	cinq bruits, par la pente de leur spectre de puissance : 0, −3, −6, +6 et +3 dB par octave ; le blanc et le rose comme dans Noise, les trois autres au RMS du rose (0.2)
+Shift Register	in → 1, 2, 3, 4	Clock (bouton), Source	quatre échantillonneurs en chaîne : à chaque front de Clock, 1 prend la source et chaque sortie la valeur que tenait la précédente ; la source est l'entrée ou un bruit interne
+Mid Side	left, right, mid, side → mid, side, left, right	Width	codeur (milieu = (G + D)/2, côtés = (G − D)/2) et décodeur (G = M + w·S, D = M − w·S) ; à la largeur 1, le décodeur défait le codeur, de 0 (mono) à 2 (deux fois plus large)
+Range	in → out	Min, Max, Mode	garde le signal entre Min et Max (échangés si Min dépasse Max) : écrêté, replié (un repliement d'onde) ou bouclé (comme une phase)
+SampleHold	in → out	Mode (nouveau)	en mode track, suit la source tant que Trigger est haut et la tient tant qu'il est bas ; le mode sample, par défaut, est inchangé
+```
+
+Les couleurs suivent leurs définitions par la pente du spectre. Le rouge (ou brun) est un intégrateur à fuite, un pôle à 5 Hz, normalisé par sa bande de bruit, √(SR/(π·5)). Le violet est la différence du blanc, x − x′, et le bleu celle du rose : dériver multiplie la densité spectrale par (2 sin(πf/SR))², soit +6 dB par octave aux fréquences basses devant SR. Deux couleurs de VCV ne sont pas reprises : le gris, dont la définition (l'inverse d'une courbe d'isosonie) demande de borner un gain de plus de 50 dB à 20 Hz, et le noir, sans définition admise.
+
+Les tests de la série mesurent :
+- les pentes des cinq bruits, par moindres carrés sur des périodogrammes moyennés, d'octave en octave de 125 Hz à 4 kHz, à 0.6 dB près, ainsi que leurs RMS et leurs crêtes, dans [−1, 1] ;
+- les quatre valeurs successives du registre ;
+- l'aller-retour milieu/côtés et la largeur ;
+- les trois modes de Range, valeur par valeur ;
+- le suivi et la tenue de SampleHold.
+
+Les tables d'ondes (Wavetable VCO et LFO) restent à faire : elles demandent de choisir entre des tables calculées par le module et des fichiers chargés par le service soundfile.
 
 # L'organisation dans l'application
 
@@ -234,7 +256,7 @@ Offset,in → out,Gain · Offset · Transpose
 Clock,→ clock,Tempo · Division · Width · Reset (bouton)
 Sequencer,→ pitch · gate,Clock (bouton) · Reset (bouton) · Step 1 à 8 · Length
 Quantizer,pitch → pitch,Scale · Tonic
-SampleHold,in → out,Trigger (bouton) · Source
+SampleHold,in → out,Trigger (bouton) · Source · Mode (sample / track)
 MidiCV,→ pitch · gate · velocity · mod · aftertouch,Channel · Priority · Legato · Bend
 MidiClock,→ clock · reset · run,Division · Width
 SyncClock,→ clock · reset · run,Division · Width

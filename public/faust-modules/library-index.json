@@ -1,6 +1,6 @@
 {
  "format": "faustmodular-library-index",
- "version": "3.65.0",
+ "version": "3.66.0",
  "modules": {
   "faust-modules/combined/AtonalSoftHarp.dsp": "59b720b0182dcb8620051f144b53fdff18413e8b",
   "faust-modules/combined/Birds.dsp": "6258c885677f1c2ebb6396c48aa4ff536927f279",
@@ -202,14 +202,18 @@
   "faust-modules/modular/Logic.dsp": "9dff86c1832275e4926dc0f56e56f8189c5ffca3",
   "faust-modules/modular/MidiClock.dsp": "4588c554e3d25832d5f60d79219de8dabadf6d43",
   "faust-modules/modular/MidiCV.dsp": "09d81aa998e6b8c7595c6e618ef51d358c7b5ba0",
+  "faust-modules/modular/MidSide.dsp": "11ea042311423d9440af406b2806cd298e38f13e",
   "faust-modules/modular/Mixer.dsp": "c6c7dae465b409fbe0d2abc49e71e00a5d4a3063",
   "faust-modules/modular/Noise.dsp": "4b5a8ebd19c76731846541bf7bcc065ddaade7bf",
+  "faust-modules/modular/NoiseColors.dsp": "ec69d3690d5101f6668a327d027720cdb09055cd",
   "faust-modules/modular/Offset.dsp": "bbc672d995915564f2e8c873af943f50af77cfb2",
   "faust-modules/modular/Push.dsp": "13d0a22f6f52de20326e40071201df78fbdfaa8e",
   "faust-modules/modular/Quantizer.dsp": "fa559feaff36b759463dfd0f7ca186d60770aeac",
   "faust-modules/modular/RandomValues.dsp": "8c0bd73ab0a575a3dbcbe4f9598a89ffae7afd1e",
-  "faust-modules/modular/SampleHold.dsp": "56e8a4776d37c64f5f472237ed864bd5b4d0b3be",
+  "faust-modules/modular/Range.dsp": "afa5abf19c34377b368d9a9eff08aeaa0c8734cb",
+  "faust-modules/modular/SampleHold.dsp": "803e7dea8147c4a48cb8db2a6e1f17ff2feed6f1",
   "faust-modules/modular/Sequencer.dsp": "9461db8f918f0395f29c006e3570eeb2e3229938",
+  "faust-modules/modular/ShiftRegister.dsp": "0211e1df22fa808dcab36165008c87257c6d68ad",
   "faust-modules/modular/SineVCO.dsp": "8f22aa96883b8e877786d948acb9cc673cd52ce2",
   "faust-modules/modular/Slew.dsp": "1993b72779cb413d2d26e5919837754b3279466c",
   "faust-modules/modular/Switch1to4.dsp": "3405c51674d19b26d93e7736eb6e365c0d891b16",
@@ -302,6 +306,10 @@
   "53d931590fc471582c563be46235c37944d70d7a": {
    "path": "faust-modules/generators/SNoiseS.dsp",
    "until": "3.6.0"
+  },
+  "56e8a4776d37c64f5f472237ed864bd5b4d0b3be": {
+   "path": "faust-modules/modular/SampleHold.dsp",
+   "until": "3.65.0"
   },
   "57f5436a5ced9774c67a91639dc1674b41e84938": {
    "path": "faust-modules/faustlib/FormantVoice.dsp",
