@@ -97,6 +97,8 @@ export interface DisplayHost {
     output?(address: string, value: number): void;
     param?(address: string): number | undefined;
     setParam?(address: string, value: number): void;
+    // what is shown (the view, the size of the canvas), at each frame: the interface is laid out again when it changes
+    shown?(state: string): void;
 }
 
 // The widgets of the Scope module read by the display (by label, case ignored).
@@ -383,7 +385,7 @@ export class ModuleDisplays {
         for (const bar of this.fBars) {
             const v = this.fValues.get(bar.item.address);
             if (v === undefined) continue;
-            bar.fill.style.width = (100 * barFraction(v, bar.item.min ?? 0, bar.item.max ?? 1)) + "%";
+            bar.fill.style[bar.item.type == "vbargraph" ? "height" : "width"] = (100 * barFraction(v, bar.item.min ?? 0, bar.item.max ?? 1)) + "%";
             bar.value.textContent = (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + (bar.unit ? " " + bar.unit : "");
         }
         if (this.fCanvas && this.fAnalyser) {
@@ -392,6 +394,7 @@ export class ModuleDisplays {
             if (g) {
                 if (this.view() == "spectrum") this.drawSpectrumView(g); else this.drawScope(g);
             }
+            this.fHost.shown?.(`${this.fView} ${this.fCanvas.style.width} ${this.fCanvas.style.height}`);
         }
         this.fFrame = requestAnimationFrame(() => this.draw());
     }

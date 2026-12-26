@@ -460,9 +460,8 @@ export class PatchView {
         this.placeModulationPorts(id);
     }
 
-    // Each port astride the left edge of the module, at the height of its widget (of the title when
-    // the widget is hidden: module minimized, code being edited, another tab); on the corner of its
-    // widget when the widget is in a row.
+    // Each port astride the left edge of its widget, or of the title bar when the widget is hidden: module
+    // minimized, code being edited, another tab.
     private placeModulationPorts(id: ModuleId): void {
         const view = this.fLookup(id)?.moduleView;
         const state = this.fPatch.getModule(id);
@@ -487,14 +486,14 @@ export class PatchView {
             const widget = this.widgetElement(id, modulation.widget);
             const rect = widget?.getBoundingClientRect();
             const shown = rect && rect.width > 0 && rect.height > 0;
-            if (shown && widget!.closest(".ui-row")) {
-                // a widget in a row (hgroup): its port on its top left corner (on the edge, the ports of
-                // the widgets of a row would be on top of one another)
-                port.style.left = ((rect!.left - box.left) / scale - MODULATION_PORT_SIZE / 4) + "px";
-                port.style.top = ((rect!.top - box.top) / scale - MODULATION_PORT_SIZE / 4) + "px";
+            if (shown) {
+                // astride the left edge of what its widget was given, at the height of its axis: it covers no control
+                // (view/InterfaceLayout.ts); in a column, this edge is that of the module
+                port.style.left = ((rect!.left - box.left) / scale - 1 - MODULATION_PORT_SIZE / 2) + "px";
+                port.style.top = ((rect!.top - box.top) / scale + parseFloat(widget!.dataset.axis ?? "0") - 1 - MODULATION_PORT_SIZE / 2) + "px";
                 continue;
             }
-            const anchor = shown ? rect! : view.fTitle.getBoundingClientRect();
+            const anchor = view.fTitle.getBoundingClientRect();
             port.style.left = (-MODULATION_PORT_SIZE / 2 - 1) + "px";
             port.style.top = ((anchor.top + anchor.height / 2 - box.top) / scale - MODULATION_PORT_SIZE / 2) + "px";
         }

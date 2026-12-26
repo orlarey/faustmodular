@@ -6,6 +6,7 @@ import type { FaustDspFactory } from "@grame/faustwasm";
 
 import { sliderRange, valueAt } from "../model/SliderScale";
 import { ModuleDisplays } from "./Displays";
+import { InterfaceLayout, LayoutItem } from "../view/InterfaceLayout";
 import { LayoutNode, uiLayout } from "../model/UILayout";
 import { ElementCodeFaustParser, FaustInterfaceControler, FaustInterfaceView, setControlerValue } from "./FaustInterface";
 import { Message } from "../Messages";
@@ -24,6 +25,22 @@ interface DSPCallback { (): void; }
 
 // The delays (ms) of the new attempts to start a silent module, after a module was removed.
 const RETRY_DELAYS = [300, 1000, 3000];
+
+// The widest text the value of a slider or a knob can have: one of its bounds.
+function longestValue(controler: FaustInterfaceControler): string {
+    var digits = parseFloat(controler.precision);
+    var texts = [controler.itemParam.min, controler.itemParam.max].map((v) => parseFloat(v).toFixed(isNaN(digits) ? 0 : digits) + " " + (controler.unit ?? ""));
+    return texts[0].length > texts[1].length ? texts[0] : texts[1];
+}
+
+// That of a bargraph (Displays.ts): two decimals under 100.
+function longestLevel(item: { min?: number; max?: number; meta?: Array<Record<string, string>> }): string {
+    var min = Number(item.min ?? 0), max = Number(item.max ?? 1);
+    var unit = (item.meta ?? []).find((m) => m.unit)?.unit;
+    var bounds = [Math.min(Math.max(min, -99.99), max), Math.max(Math.min(max, 99.99), min), min, max];
+    var texts = bounds.map((v) => Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2));
+    return texts.reduce((a, b) => b.length > a.length ? b : a) + (unit ? " " + unit : "");
+}
 
 export class ModuleClass {
     //id of the module in the patch model (set when the module is added to the scene)
@@ -279,7 +296,7 @@ export class ModuleClass {
                 this.orbit.destroy();
                 this.orbit = null;
                 this.moduleView.fModuleContainer.classList.remove("orbit-mode");
-                this.redrawCables();
+                this.layoutInterface();
             }
             return true;
         }
@@ -418,29 +435,38 @@ export class ModuleClass {
         // the sections and the widgets, in the order of the code; a place for each bargraph
         var container = this.moduleView.getInterfaceContainer();
         var bars = new Map<string, HTMLElement>();
+        var layout: LayoutItem[] = [];
+        var later = new Map<string, { items: LayoutItem[]; at: number; vertical: boolean; longest: string }>();
         // an hgroup: a row of its children (wrapped); a tgroup: a tab per child, the one chosen remembered
-        var build = (nodes: LayoutNode[], parent: HTMLElement, path: string) => {
+        // items: the same tree, for the placement (view/InterfaceLayout.ts)
+        var build = (nodes: LayoutNode[], parent: HTMLElement, path: string, items: LayoutItem[]) => {
             for (var node of nodes) {
                 if (node.kind == "group") {
                     var section = document.createElement("div");
                     section.className = "ui-group ui-" + node.type + (node.label ? " ui-section ui-level-" + Math.min(node.level, 3) : "");
+                    var title: HTMLElement | null = null;
                     if (node.label) {
                         var heading = document.createElement("div");
                         heading.className = "ui-group-label";
                         heading.textContent = node.label;
                         if (node.tooltip) heading.title = node.tooltip;
                         section.appendChild(heading);
+                        title = heading;
                     }
                     var key = path + "/" + node.title;
                     if (node.type == "hgroup") {
                         var row = document.createElement("div");
                         row.className = "ui-row";
                         section.appendChild(row);
-                        build(node.children, row, key);
+                        const elements: LayoutItem[] = [];
+                        items.push({ kind: "row", section, heading: title, items: elements });
+                        build(node.children, row, key, elements);
                     } else if (node.type == "tgroup") {
-                        this.buildTabs(node.children, section, key, build);
+                        items.push(this.buildTabs(node.children, section, key, build));
                     } else {
-                        build(node.children, section, key);
+                        const elements: LayoutItem[] = [];
+                        items.push({ kind: "column", section, heading: title, items: elements });
+                        build(node.children, section, key, elements);
                     }
                     parent.appendChild(section);
                 } else if (node.item.type == "hbargraph" || node.item.type == "vbargraph") {
@@ -448,6 +474,8 @@ export class ModuleClass {
                     place.className = "display-place";
                     bars.set(node.item.address!, place);
                     parent.appendChild(place);
+                    if (!node.hidden) later.set(node.item.address!, { items, at: items.length, vertical: node.item.type == "vbargraph", longest: longestLevel(node.item as any) });
+                    if (!node.hidden) items.push(null as any);          // the bar is made by the displays, below
                 } else {
                     var widget = elements.get(node.item.address!);
                     if (!widget) continue;
@@ -455,10 +483,12 @@ export class ModuleClass {
                     if (node.hidden) widget.classList.add("ui-hidden");
                     if (node.tooltip) widget.title = node.tooltip;
                     parent.appendChild(widget);
+                    var controler = this.moduleControles.find((c) => c.itemParam.address == (node as any).item.address)!;
+                    items.push({ kind: "control", element: widget, vertical: node.item.type == "vslider", longest: longestValue(controler) });
                 }
             }
         };
-        build(uiLayout(JSON.parse(this.moduleFaust.getDSP().getJSON()).ui, this.moduleFaust.getName()), container, "");
+        build(uiLayout(JSON.parse(this.moduleFaust.getDSP().getJSON()).ui, this.moduleFaust.getName()), container, "", layout);
         elements.forEach((widget) => container.appendChild(widget));     // none expected
         // bargraphs, oscilloscope or spectrum (Displays.ts)
         this.displays?.dispose();
@@ -492,9 +522,27 @@ export class ModuleClass {
                 setControlerValue(controler, value, (a, v) => this.moduleFaust.getDSP().setParamValue(a, v));
                 Utilitary.currentScene.markModified();
             },
+            // the size of the display, or the widgets shown, may have changed
+            shown: (state) => this.interfaceLayout?.check(state),
         });
+        later.forEach((bar, address) => {
+            bar.items[bar.at] = { kind: "control", element: bars.get(address)!.querySelector<HTMLElement>(".display-bar")!, vertical: bar.vertical, longest: bar.longest };
+        });
+        var frame = container.querySelector<HTMLElement>(":scope > .display-frame");
+        if (frame) layout.push({ kind: "control", element: frame, vertical: false, longest: "" });
+        this.interfaceLayout = new InterfaceLayout(container, this.moduleView.fTitle, layout);
+        this.layoutInterface();
+        document.fonts?.ready.then(() => this.layoutInterface());
         // ◎ for the modules whose settings the Orbit can show
         if (this.moduleView.fOrbitToggle) this.moduleView.fOrbitToggle.style.display = this.canShowOrbit() ? "" : "none";
+    }
+
+    private interfaceLayout: InterfaceLayout | null = null;
+
+    // Places the settings: the interface is new, its title has changed, or it is shown again.
+    layoutInterface(): void {
+        this.interfaceLayout?.update();
+        this.redrawCables();
     }
 
     // The tab chosen in each tgroup of the module (by the path of its labels): kept when the interface is
@@ -502,7 +550,7 @@ export class ModuleClass {
     private fTabs = new Map<string, number>();
 
     // The children of a tgroup as tabs: a bar of their titles, one page shown.
-    private buildTabs(children: LayoutNode[], section: HTMLElement, key: string, build: (nodes: LayoutNode[], parent: HTMLElement, path: string) => void): void {
+    private buildTabs(children: LayoutNode[], section: HTMLElement, key: string, build: (nodes: LayoutNode[], parent: HTMLElement, path: string, items: LayoutItem[]) => void): LayoutItem {
         var bar = document.createElement("div");
         bar.className = "ui-tabs";
         var pages = document.createElement("div");
@@ -510,6 +558,7 @@ export class ModuleClass {
         section.append(bar, pages);
         var shown = children.filter((c) => c.kind == "widget" ? !c.hidden : true);
         var buttons: HTMLElement[] = [], contents: HTMLElement[] = [];
+        var items: LayoutItem[] = [];
         var select = (i: number, redraw: boolean) => {
             buttons.forEach((b, j) => b.classList.toggle("selected", j == i));
             contents.forEach((p, j) => p.classList.toggle("selected", j == i));
@@ -528,11 +577,12 @@ export class ModuleClass {
             var page = document.createElement("div");
             page.className = "ui-page";
             // the title of the child is that of its tab: not repeated as a section
-            build([child.kind == "group" ? { ...child, label: null } : child], page, key);
+            build([child.kind == "group" ? { ...child, label: null } : child], page, key, items);
             pages.appendChild(page);
             contents.push(page);
         });
         select(Math.min(this.fTabs.get(key) ?? 0, Math.max(0, shown.length - 1)), false);
+        return { kind: "tabs", section, bar, pages: items };
     }
 
     // Delete all FaustInterfaceControler

@@ -1841,3 +1841,138 @@ a.storeLink:hover {
 .publishDialog .storeDialogHelp {
 	margin-top: 6px;
 }
+
+/*	---------------------------------------------------------------------------
+ *	:: The settings of a module, placed (view/InterfaceLayout.ts, model/Placement.ts)
+ *
+ *	The elements are nested as the groups of the code, but none has a place of its own: the parts of the
+ *	controls, the titles, the bars of the tabs and the tinted areas are absolute, in the container.
+ *	-------------------------------------------------------------------------*/
+.moduleFaust .content.placed {
+	position: relative;
+	display: block;
+	box-sizing: content-box;
+	min-width: 0;
+	padding: 0;
+	overflow: visible;
+}
+.placed .ui-section, .placed .ui-section .ui-section, .placed .ui-row, .placed .ui-page, .placed .ui-pages, .placed .display-place {
+	display: contents;
+	margin: 0;
+}
+.placed .ui-page {
+	display: none;
+}
+.placed .ui-page.selected {
+	display: contents;
+}
+.placed .slider-info {
+	display: contents;
+}
+.placed .control-group, .placed .ui-row > .control-group:not(.control-knob):not(.control-button),
+.placed .control-group .label, .placed .control-group .value, .placed .control-group svg.knob,
+.placed .control-group input[type="range"], .placed .control-group input[type="button"],
+.placed .control-group .pill, .placed .control-group .entry-box, .placed .control-group select.choice-menu,
+.placed .control-group .choice-radios, .placed .control-group .bar-track, .placed > .display-frame,
+.placed .ui-group-label, .placed .ui-tabs, .placed .ui-plate {
+	position: absolute;
+	box-sizing: border-box;
+	min-width: 0;
+	max-width: none;
+	margin: 0;
+}
+.placed .control-checkbox .pill .label {
+	position: static;
+}
+/* the texts */
+.placed .control-group > .label, .placed .slider-info .label {
+	overflow: visible;
+	color: var(--fp-text-quiet);
+	font: 11px/17px var(--fp-sans);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	text-align: center;
+	white-space: nowrap;
+}
+.placed .control-group > .value, .placed .slider-info .value {
+	padding: 0 5px;
+	color: var(--fp-value);
+	font: 11px/17px var(--fp-mono);
+	text-align: center;
+	white-space: nowrap;
+}
+.placed .control-button input[type="button"], .placed .control-checkbox .pill {
+	min-width: 72px;
+	white-space: nowrap;
+}
+.placed .control-entry input.entry {
+	width: 84px;
+}
+.placed .choice-radios {
+	flex-wrap: nowrap;
+	white-space: nowrap;
+}
+.placed .control-vertical .choice-radios {
+	flex-direction: column;
+}
+/* a vertical slider, its value growing upwards */
+.placed .control-vertical input[type="range"] {
+	writing-mode: vertical-lr;
+	direction: rtl;
+}
+.placed .hbargraph .bar-track, .placed .vbargraph .bar-track {
+	border-radius: 5px;
+}
+.placed .vbargraph .bar-fill {
+	position: absolute;
+	bottom: 0;
+	width: 100%;
+	height: 0;
+	background: linear-gradient(0deg, var(--fp-in), var(--fp-accent) 70%, var(--fp-mod) 90%, var(--fp-out));
+}
+/* the groups: areas a little lighter than what is around them, 5 % of the way to white for each level */
+.placed .ui-plate {
+	border-radius: 6px;
+	background: #20252d;
+}
+.placed .ui-plate-2 { background: #2b2f38; }
+.placed .ui-plate-3 { background: #363a42; }
+.placed .ui-plate-4 { background: #40444c; }
+.placed .ui-group-label, .placed .ui-section .ui-section > .ui-group-label {
+	display: block;
+	color: var(--fp-title);
+	font: 600 11px/17px var(--fp-sans);
+	letter-spacing: 0.1em;
+	text-align: center;
+}
+.placed .ui-group-label::before, .placed .ui-group-label::after {
+	content: none;
+}
+.placed .ui-tabs {
+	flex-wrap: nowrap;
+	border-bottom: none;
+}
+.placed .ui-tab {
+	box-sizing: border-box;
+	height: 23px;
+	white-space: nowrap;
+}
+.placed .ui-tab.selected {
+	background: #20252d;
+	border-color: transparent;
+}
+/* everything at its own size, every page shown, while the parts are measured */
+.placed.measuring {
+	width: 0 !important;
+	height: 0 !important;
+}
+.placed.measuring .ui-page {
+	display: contents;
+}
+.placed.measuring .control-group .label, .placed.measuring .control-group .value, .placed.measuring .control-group .pill,
+.placed.measuring .control-group input[type="button"], .placed.measuring .control-group .entry-box,
+.placed.measuring .control-group select.choice-menu, .placed.measuring .control-group .choice-radios,
+.placed.measuring > .display-frame, .placed.measuring .ui-group-label, .placed.measuring .ui-tabs {
+	width: max-content !important;
+	height: auto !important;
+}
