@@ -102,13 +102,33 @@
 	inset: 39%;
 	width: auto;
 	height: auto;
-	background: #8f999d;
+	background: #7b8589;
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
 .port.plugged-modulation:not(.modulation-port) span { background: #c48942; }
 .port:not(.modulation-port):hover, .port:not(.modulation-port).port-target {
 	box-shadow: 0 0 0 2.5px var(--mod-light, #ffcd28), 0 2px 4px rgba(0, 0, 0, 0.45);
 }
+/* the end of a cable on the panel: opaque, of the colour the cable has on the stage */
+.port-cable {
+	position: absolute;
+	display: none;
+	top: calc(50% - 2.5px);
+	right: 50%;
+	width: 20px;
+	height: 5px;
+	border-radius: 0 2.5px 2.5px 0;
+	background: #7b8589;
+	box-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.35);
+	z-index: 1;
+	pointer-events: none;
+}
+.port-output .port-cable { right: auto; left: 50%; border-radius: 2.5px 0 0 2.5px; }
+.port.plugged .port-cable { display: block; }
+.port.plugged-modulation .port-cable { top: calc(50% - 2px); height: 4px; background: #c48942; }
+/* the physical input and output: room for their jacks beside the icon */
+#moduleOutput > .content { margin-left: 44px; }
+#moduleInput > .content { margin-right: 44px; }
 /* the ports of the modulations: small knobs, turned for the depth */
 .modulation-port {
 	background: radial-gradient(circle at 50% 30%, #55565b, #2c2c30 55%, #1c1c1f);
@@ -122,6 +142,7 @@
 	font: 700 11px var(--fp-sans);
 	letter-spacing: 0;
 }
+.port-label { max-width: calc(50% - 44px); }
 .port-number {
 	position: absolute;
 	pointer-events: none;

@@ -11,6 +11,7 @@
 */
 
 import { meters } from "./Meter";
+import { ModuleView } from "../Modules/ModuleView";
 import { ControlMeasure, MODULE_CONSTANTS, placement, PlacementElement, Rect } from "../model/Placement";
 
 // What is laid out: the elements of the page, in the groups of the code.
@@ -53,6 +54,10 @@ function partsOf(element: HTMLElement, vertical: boolean): Parts {
     return { name, value, body: get(".fader")!, kind: vertical ? "fader" : "slider" };
 }
 
+// The space on both sides of the settings. The ports of the modulations of a column are on its edge: on the vertical axis
+// of the audio jacks
+const SIDE = ModuleView.PORT_SIDE;
+
 const px = (v: number) => `${Math.round(v * 100) / 100}px`;
 
 export class InterfaceLayout {
@@ -84,8 +89,8 @@ export class InterfaceLayout {
         values.forEach((text, value) => { value.textContent = text; });
         if (least == 0) return;                 // not shown (the Orbit interface): placed when it is
         const wanted = placement(root, MODULE_CONSTANTS);
-        const width = Math.max(least, wanted.size.width);
-        const places = placement(root, MODULE_CONSTANTS, { width, height: 0 });
+        const width = Math.max(least, wanted.size.width + 2 * SIDE);
+        const places = placement(root, MODULE_CONSTANTS, { width: width - 2 * SIDE, height: 0 });
         container.style.width = px(width);
         container.style.height = px(places.size.height);
 
@@ -95,12 +100,12 @@ export class InterfaceLayout {
                 this.placeControl(item, place, item.element);
             } else if (item.kind == "tabs") {
                 const place = places.tabs.get(id)!;
-                this.put(item.bar, place.bar);
-                this.put(this.plate(item.section, place.level), place.plate);
+                this.putIn(item.bar, place.bar);
+                this.putIn(this.plate(item.section, place.level), place.plate);
             } else {
                 const place = places.groups.get(id);
-                if (item.heading && place?.title) this.put(item.heading, place.title);
-                if (item.heading && place?.plate) this.put(this.plate(item.section, place.level), place.plate);
+                if (item.heading && place?.title) this.putIn(item.heading, place.title);
+                if (item.heading && place?.plate) this.putIn(this.plate(item.section, place.level), place.plate);
             }
         }
     }
@@ -159,10 +164,10 @@ export class InterfaceLayout {
     private placeControl(item: LayoutItem & { kind: "control" }, place: { rect: Rect; name: Rect | null; body: Rect; value: Rect | null; port: { y: number } }, element: HTMLElement): void {
         const { name, value, body, kind } = partsOf(element, item.vertical);
         if (kind == "display") {
-            this.put(element, place.body);
+            this.putIn(element, place.body);
             return;
         }
-        this.put(element, place.rect);
+        this.putIn(element, place.rect);
         element.dataset.axis = px(place.port.y - place.rect.y);         // the height of its modulation port (PatchView)
         const inside = (e: HTMLElement | SVGElement, r: Rect) => this.put(e, { ...r, x: r.x - place.rect.x, y: r.y - place.rect.y });
         if (name) {
@@ -177,6 +182,10 @@ export class InterfaceLayout {
         const range = element.querySelector<HTMLElement>("input[type=range]");
         if (range && kind == "slider") inside(range, { ...place.body, x: place.body.x + 4, width: width - 8 });
         if (range && kind == "fader") inside(range, { ...place.body, y: place.body.y + 4, height: height - 8 });
+    }
+
+    private putIn(e: HTMLElement, r: Rect): void {
+        this.put(e, { ...r, x: r.x + SIDE });
     }
 
     private put(e: HTMLElement | SVGElement, r: Rect): void {

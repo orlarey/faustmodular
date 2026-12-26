@@ -137,9 +137,9 @@ export class ModuleView {
     }
 
     /******************** PORTS ********************/
-    // One port per channel, astride the side edges in a zone at the bottom of the module, under the
-    // last widget: inputs on the left edge, outputs on the right edge, numbered from the top. The
-    // left edge above the zone is kept for the modulation ports (PatchView). Each port carries
+    // One port per channel, jacks on the panel in a zone at the bottom of the module, under the
+    // last widget: inputs along the left edge, outputs along the right one, numbered from the top. The
+    // left side above the zone is kept for the modulation ports (PatchView). Each port carries
     // data-module, data-dir ("in" | "out") and data-port (0-based) for hit testing.
 
     // The physical input and output modules have no widgets: their ports are centered vertically,
@@ -147,7 +147,7 @@ export class ModuleView {
     setPorts(moduleId: string, numInputs: number, numOutputs: number): void {
         this.clearPorts();
         var column = Math.max(ModuleView.columnHeight(numInputs), ModuleView.columnHeight(numOutputs));
-        var zone = column > 0 ? column + 2 * ModuleView.PORT_INSET : 0;
+        var zone = column > 0 ? column + ModuleView.PORT_INSET + ModuleView.PORT_BOTTOM : 0;
         var centered = this.fName == "input" || this.fName == "output";
         this.fInputPorts = this.createPorts(moduleId, "in", numInputs, zone, centered);
         this.fOutputPorts = this.createPorts(moduleId, "out", numOutputs, zone, centered);
@@ -176,6 +176,8 @@ export class ModuleView {
 
     // Margin above and below the columns of ports (px).
     static PORT_INSET = 8;
+    static PORT_BOTTOM = 18;                        // clear of the screws
+    static PORT_SIDE = 20;                          // from the edge of the module to the centre of its jacks
 
     private static columnHeight(count: number): number {
         return count > 0 ? count * ModuleView.portLayout(count).pitch : 0;
@@ -226,7 +228,7 @@ export class ModuleView {
                 label.style.bottom = port.style.bottom;
                 label.style.top = port.style.top;
                 label.style.height = label.style.lineHeight = size + "px";
-                label.style[dir == "in" ? "left" : "right"] = (size / 2 + 4) + "px";
+                label.style[dir == "in" ? "left" : "right"] = (ModuleView.PORT_SIDE + size / 2 + 4) + "px";
                 this.fModuleContainer.appendChild(label);
                 this.fPortLabels.push(label);
             });
@@ -245,7 +247,7 @@ export class ModuleView {
             port.dataset.port = String(i);
             port.title = this.portTitle(dir, i);
             port.style.width = port.style.height = layout.size + "px";
-            // astride the left (inputs) or right (outputs) edge, from the top of the zone down, or
+            // along the left (inputs) or right (outputs) edge, from the top of the zone down, or
             // centered on the module (physical input and output)
             if (centered) {
                 port.style.top = `calc(50% + ${(i - (count - 1) / 2) * layout.pitch - layout.size / 2}px)`;
@@ -254,9 +256,9 @@ export class ModuleView {
                 port.style.bottom = (center - layout.size / 2) + "px";
             }
             if (dir == "in") {
-                port.style.left = (-layout.size / 2) + "px";
+                port.style.left = (ModuleView.PORT_SIDE - layout.size / 2) + "px";
             } else {
-                port.style.right = (-layout.size / 2) + "px";
+                port.style.right = (ModuleView.PORT_SIDE - layout.size / 2) + "px";
             }
             var dot = document.createElement("span");
             dot.draggable = false;
@@ -264,6 +266,10 @@ export class ModuleView {
                 dot.textContent = String(i + 1);
             }
             port.appendChild(dot);
+            // the end of its cable on the panel, from the plug to the edge (the cable itself is under the modules)
+            var cable = document.createElement("i");
+            cable.className = "port-cable";
+            port.appendChild(cable);
             this.fModuleContainer.appendChild(port);
             ports.push(port);
         }

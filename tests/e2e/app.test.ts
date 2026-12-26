@@ -302,8 +302,8 @@ describe("application", () => {
             paths: 5,
         });
         expect(await cableMisalignment(page)).toBeLessThan(1);
-        // audio ports astride the side edges, inputs on the left and outputs on the right, in a zone
-        // under the last widget (the left edge above it is for the modulation ports)
+        // audio ports on the panel, inputs along the left edge and outputs along the right one, in a zone
+        // under the last widget (the left side above it is for the modulation ports)
         const ports = await page.evaluate(() => {
             const s = (globalThis as any).faustPlayground.scene;
             const view = s.getModuleById("3").moduleView;
@@ -315,13 +315,15 @@ describe("application", () => {
             });
         });
         expect(ports.map((p: any) => p.dir)).toEqual(["in", "in", "out", "out"]);
-        ports.filter((p: any) => p.dir == "in").forEach((p: any) => expect(Math.abs(p.left)).toBeLessThan(2));
-        ports.filter((p: any) => p.dir == "out").forEach((p: any) => expect(Math.abs(p.right)).toBeLessThan(2));
+        ports.filter((p: any) => p.dir == "in").forEach((p: any) => expect(Math.abs(p.left - 20)).toBeLessThan(1));
+        ports.filter((p: any) => p.dir == "out").forEach((p: any) => expect(Math.abs(p.right + 20)).toBeLessThan(1));
         ports.forEach((p: any) => expect(p.below).toBeGreaterThanOrEqual(0));
 
         const body = await bodyOf(page, "3");
         const before = await page.evaluate(() => (globalThis as any).faustPlayground.scene.patch.getModule("3"));
+        await page.keyboard.down("Alt");                 // where the pointer puts it, without the magnetism of the others
         await mouseDrag(page, body, { x: body.x + 100, y: body.y + 60 });
+        await page.keyboard.up("Alt");
         const after = await page.evaluate(() => (globalThis as any).faustPlayground.scene.patch.getModule("3"));
         expect([after.x - before.x, after.y - before.y]).toEqual([100, 60]);
         expect(await cableMisalignment(page)).toBeLessThan(1);
@@ -652,7 +654,7 @@ describe("widget modulation (interface)", () => {
         expect(await modulations(page, osc)).toEqual(["/Osc/freq:modulate"]);
         expect(await page.locator(`${await widget(page, osc, "freq")}.modulated-modulate`).count()).toBe(1);
         expect(await page.locator(".cable.modulation").count()).toBe(1);
-        // a modulation port of its type, at the height of the widget, astride the left edge, clear of
+        // a modulation port of its type, on the axis of the slider, on its left, inside the panel, clear of
         // the audio ports (in the zone under the widgets); the cable ends at its center
         expect(await page.locator(`.modulation-port.modulation-modulate[data-module="${osc}"]`).count()).toBe(1);
         const geometry = await page.evaluate(([m, sel]) => {
@@ -662,18 +664,18 @@ describe("widget modulation (interface)", () => {
             const svg = path.ownerSVGElement!.getBoundingClientRect();
             const port = document.querySelector(".modulation-port")!.getBoundingClientRect();
             const box = s.getModuleById(m).moduleView.fModuleContainer.getBoundingClientRect();
-            const w = document.querySelector(sel)!.getBoundingClientRect();
+            const w = document.querySelector(sel + " .fader")!.getBoundingClientRect();
             const audio = Array.from(document.querySelectorAll(`.port[data-module="${m}"]:not(.modulation-port)`)).map((e) => e.getBoundingClientRect());
             return {
                 end: [p.x + svg.left - (port.left + port.width / 2), p.y + svg.top - (port.top + port.height / 2)],
                 height: port.top + port.height / 2 - (w.top + w.height / 2),
-                astride: Math.abs(port.left + port.width / 2 - box.left) < 2,
+                beside: port.left >= box.left && Math.abs(port.right - w.left) < 1,
                 clear: audio.every((a) => a.right <= port.left || a.left >= port.right || a.bottom <= port.top || a.top >= port.bottom),
             };
         }, [osc, await widget(page, osc, "freq")] as [string, string]);
         geometry.end.forEach((d: number) => expect(Math.abs(d)).toBeLessThan(1));
         expect(Math.abs(geometry.height)).toBeLessThan(1);
-        expect(geometry.astride).toBe(true);
+        expect(geometry.beside).toBe(true);
         expect(geometry.clear).toBe(true);
         expect(lfo).toBeDefined();
         expect(errors).toEqual([]);
@@ -1006,9 +1008,10 @@ describe("widget styles", () => {
             s.patch.connect({ module: c, port: 0 }, { module: "output", port: 0 });
         }, [source, value, scope]);
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.audioGraph.getNode("output").context.resume());
-        // the value 0.5: the number, and three quarters of the bar over [-1, 1]
+        // the value 0.5: the number, and three quarters of the LEDs over [-1, 1]
         await page.waitForFunction(() => document.querySelector(".display-bar .value")?.textContent == "0.50", null, { timeout: 10_000 });
-        expect(await page.locator(".display-bar .bar-fill").evaluate((e: HTMLElement) => parseFloat(e.style.width))).toBeCloseTo(75, 1);
+        const lit = await page.locator(".display-bar .bar-fill").evaluate((e: HTMLElement) => 1 - parseFloat(e.style.clipPath.split(" ")[1]) / e.parentElement!.offsetWidth);
+        expect(Math.abs(lit - 0.75)).toBeLessThan(0.03);
         // the oscilloscope draws a line (at 0.5 for a constant): lit pixels in its canvas
         await page.waitForFunction(() => {
             const canvas = document.querySelector("canvas.display-scope") as HTMLCanvasElement | null;
@@ -1250,7 +1253,7 @@ process = vgroup("Demo", hgroup("[0]Oscillator", os.osc(hslider("[0]Freq[unit:Hz
   * vgroup("[1]Envelope", nentry("[0]Voices", 4, 1, 16, 1) / 16 + vgroup("[1]Advanced", hslider("Curve", 0, -1, 1, 0.01) + hslider("Secret[hidden:1]", 0, 0, 1, 0.01)))
   <: attach(_, abs : vgroup("[2]Meters", hbargraph("Meter", 0, 1))));`;
 
-    it("shows the groups as sections, number entries, vertical sliders horizontal, tooltips; hides [hidden:1]; bargraphs in their group", async () => {
+    it("shows the groups as sections, number entries, vertical sliders, tooltips; hides [hidden:1]; bargraphs in their group", async () => {
         const { page, errors } = await openApp();
         const id = await page.evaluate(async (code) => {
             const { app, scene } = (globalThis as any).faustPlayground;
@@ -1271,9 +1274,19 @@ process = vgroup("Demo", hgroup("[0]Oscillator", os.osc(hslider("[0]Freq[unit:Hz
         expect(await page.locator(`${container} .ui-section:has(> .ui-group-label:text-is("Meters")) .display-place .bar-track`).count()).toBe(1);
         expect(await page.locator(`${container} .widget.ui-hidden`).count()).toBe(1);
         expect(await page.locator(`${container} .widget[title="frequency of the sine"]`).count()).toBe(1);
-        // the vslider (Level) is shown horizontal, as an hslider
-        const level = await page.locator(`${container} .widget:has(.label:text-is("Level")) input[type="range"]`).boundingBox();
-        expect(level!.width).toBeGreaterThan(level!.height * 5);
+        // the vslider (Level) is vertical, and its value grows upwards; the hslider (Freq) beside it is horizontal
+        const level = (await page.locator(`${container} .widget:has(.label:text-is("Level")) .fader`).boundingBox())!;
+        expect(level.height).toBeGreaterThan(level.width * 3);
+        const freq = (await page.locator(`${container} .widget:has(.label:text-is("Freq")) .fader`).boundingBox())!;
+        expect(freq.width).toBeGreaterThan(freq.height * 3);
+        const cap = async () => (await page.locator(`${container} .widget:has(.label:text-is("Level")) .fader-cap`).boundingBox())!;
+        const c0 = await cap();
+        await page.mouse.move(c0.x + c0.width / 2, c0.y + 14);           // its shadow is under it
+        await page.mouse.down();
+        await page.mouse.move(c0.x + c0.width / 2, c0.y + 14 - 40, { steps: 5 });
+        await page.mouse.up();
+        expect(Math.abs((await cap()).y - (c0.y - 40))).toBeLessThan(2);
+        expect(await page.evaluate((m) => Number((globalThis as any).faustPlayground.scene.getModuleById(m).moduleControles.find((c: any) => c.itemParam.label == "Level").value), id)).toBeGreaterThan(0.6);
 
         // the number entry: a value typed, kept in range, set in the DSP, undone
         const entry = page.locator(`${container} input.entry`);
@@ -1311,7 +1324,7 @@ process = vgroup("Demo", hgroup("[0]Oscillator", os.osc(hslider("[0]Freq[unit:Hz
             return address;
         }, id);
         await page.waitForSelector(`${container} .modulation-port`);
-        const [port, widget] = [await page.locator(`${container} .modulation-port`).boundingBox(), await page.locator(`${container} [data-widget="${curve}"]`).boundingBox()];
+        const [port, widget] = [await page.locator(`${container} .modulation-port`).boundingBox(), await page.locator(`${container} [data-widget="${curve}"] .fader`).boundingBox()];
         expect(Math.abs((port!.y + port!.height / 2) - (widget!.y + widget!.height / 2))).toBeLessThan(2);
         expect(await page.locator(`${container} .ui-group-label`).allTextContents()).toEqual(["Oscillator", "Envelope", "Advanced", "Meters"]);
         expect(errors).toEqual([]);
@@ -1361,7 +1374,8 @@ process = vgroup("Synth", tgroup("[0]Pages", vgroup("[0]Osc", hgroup("[0]Main", 
         await page.waitForFunction(([m]) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleControles.find((c: any) => c.itemParam.label == "gain").value == "0.50", [id]);
         await page.locator(`${container} svg.knob`).nth(1).dblclick();
         expect(await value("gain")).toBe("0.50");
-        // a modulation of a knob in a row: its port on the corner of the knob, not on the edge of the module
+        // a modulation of a knob in a row: its port on the left edge of what the knob was given, at the height of its axis,
+        // beside the two knobs and not over them
         const freq = await page.evaluate(async (m) => {
             const s = (globalThis as any).faustPlayground.scene;
             const source = s.patch.getModules().find((x: any) => x.kind == "input").id;
@@ -1372,8 +1386,9 @@ process = vgroup("Synth", tgroup("[0]Pages", vgroup("[0]Osc", hgroup("[0]Main", 
         await page.waitForSelector(`${container} .modulation-port`);
         const port = (await page.locator(`${container} .modulation-port`).boundingBox())!;
         const knob = (await page.locator(`${container} [data-widget="${freq}"]`).boundingBox())!;
-        expect(Math.abs((port.x + port.width / 2) - knob.x)).toBeLessThan(port.width);
-        expect(Math.abs((port.y + port.height / 2) - knob.y)).toBeLessThan(port.height);
+        expect(Math.abs((port.x + port.width / 2) - knob.x)).toBeLessThan(1);
+        expect(Math.abs((port.y + port.height / 2) - (k1.y + k1.height / 2))).toBeLessThan(1);
+        expect(port.x + port.width).toBeLessThanOrEqual(k1.x + 0.5);
         // the tab chosen stays after the recompilation; a hidden widget's port goes to the title
         await page.locator(`${container} .ui-tab`, { hasText: "Filter" }).click();
         expect(await page.locator(`${container} .widget:has(.label:text-is("cutoff"))`).isVisible()).toBe(true);
@@ -1394,7 +1409,7 @@ process = vgroup("Synth", tgroup("[0]Pages", vgroup("[0]Osc", hgroup("[0]Main", 
 });
 
 describe("buttons and checkboxes", () => {
-    it("centers a button at half the width (at least 96 px), spaced as the sliders, lit while held; a checkbox is a button with a LED", async () => {
+    it("puts a button and a checkbox on the axis of their column, their names above, evenly spaced; lit while held, or when checked", async () => {
         const { page, errors } = await openApp();
         const code = `import("stdfaust.lib");
 process = vgroup("Wahoo", os.sawtooth(hslider("[0]freq", 112, 20, 1000, 1)) * hslider("[1]gain", 0.25, 0, 1, 0.01) * en.ar(0.01, 0.3, button("[2]gate"))
@@ -1407,28 +1422,21 @@ process = vgroup("Wahoo", os.sawtooth(hslider("[0]freq", 112, 20, 1000, 1)) * hs
         }, code);
         const container = "#" + await page.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id, id);
         const layout = await page.evaluate((c) => {
-            const content = document.querySelector(`${c} .content`)!.getBoundingClientRect();
-            const button = document.querySelector(`${c} input[type=button]`)!.getBoundingClientRect();
-            // the visible gaps: a slider ends with its thumb (radius 8), a widget begins with its text or button
-            const ws = Array.from(document.querySelectorAll(`${c} .widget`));
-            const edges = ws.map((w) => {
-                const b = w.querySelector("input[type=button]") ?? w.querySelector(".pill"), r = w.querySelector("input[type=range]"), l = w.querySelector(".label");
-                if (b) { const x = b.getBoundingClientRect(); return [x.top, x.bottom]; }
-                const top = l!.getBoundingClientRect().top;
-                if (r) { const x = r.getBoundingClientRect(); return [top, x.top + x.height / 2 + 8]; }
-                return [top, w.getBoundingClientRect().bottom];
+            const box = (e: Element | null) => e!.getBoundingClientRect();
+            const content = box(document.querySelector(`${c} .content`)), axis = (content.left + content.right) / 2;
+            const bodies = ["input[type=button]", ".led"].map((sel) => {
+                const body = box(document.querySelector(`${c} ${sel}`)), name = box(document.querySelector(`${c} .widget:has(${sel}) .label`));
+                return { off: (body.left + body.right) / 2 - axis, nameOff: (name.left + name.right) / 2 - axis, under: body.top - name.bottom };
             });
-            return {
-                center: (button.left + button.right) / 2 - (content.left + content.right) / 2,
-                // half the width inside the padding (16 + 16), at least 96 px (a narrow module)
-                widthError: button.width - Math.max(96, (content.width - 32) / 2),
-                gaps: edges.slice(1).map((e, i) => e[0] - edges[i][1]),
-            };
+            const ws = Array.from(document.querySelectorAll(`${c} .widget`)).map(box);
+            return { bodies, gaps: ws.slice(1).map((w, i) => w.top - ws[i].bottom) };
         }, container);
-        expect(Math.abs(layout.center)).toBeLessThan(1);
-        expect(Math.abs(layout.widthError)).toBeLessThan(1);
-        const sliderGap = layout.gaps[0];                       // freq → gain
-        for (const gap of layout.gaps) expect(Math.abs(gap - sliderGap)).toBeLessThan(2);
+        for (const { off, nameOff, under } of layout.bodies) {
+            expect(Math.abs(off)).toBeLessThan(1);
+            expect(Math.abs(nameOff)).toBeLessThan(1);
+            expect(under).toBeCloseTo(2, 1);
+        }
+        for (const gap of layout.gaps) expect(gap).toBeCloseTo(10, 1);
         // the button lit while held down
         const gate = page.locator(`${container} input[type=button]`);
         const lit = (sel: string) => page.evaluate((x) => document.querySelector(x)!.classList.contains("lit"), sel);
@@ -1438,16 +1446,13 @@ process = vgroup("Wahoo", os.sawtooth(hslider("[0]freq", 112, 20, 1000, 1)) * hs
         expect(await lit(`${container} .control-button:not(.control-checkbox)`)).toBe(true);
         await page.mouse.up();
         expect(await lit(`${container} .control-button:not(.control-checkbox)`)).toBe(false);
-        // the checkbox: a button with a LED, labelled, off; a click sets the DSP and lights it, saved and undone
+        // the checkbox: a key, labelled, off; a click sets the DSP and lights it, saved and undone
         expect(await page.locator(`${container} .control-checkbox .label`).textContent()).toBe("mute");
         const box = page.locator(`${container} input[type=checkbox]`);
         expect(await box.isChecked()).toBe(false);
         expect(await lit(`${container} .control-checkbox`)).toBe(false);
-        const pill = (await page.locator(`${container} .control-checkbox .pill`).boundingBox())!;
-        const content = (await page.locator(`${container} .content`).boundingBox())!;
-        expect(Math.abs((pill.x + pill.width / 2) - (content.x + content.width / 2))).toBeLessThan(1);     // centered as the button
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.history.flush());
-        await page.locator(`${container} .control-checkbox .pill`).click();
+        await page.locator(`${container} .control-checkbox .led`).click();
         expect(await lit(`${container} .control-checkbox`)).toBe(true);
         const mute = () => page.evaluate((m) => {
             const module = (globalThis as any).faustPlayground.scene.getModuleById(m);

@@ -18,9 +18,9 @@
     on a touch screen. Cables are redrawn when a module moves or changes size; cables closing
     a cycle (delayed in the audio graph) are dashed.
 
-    Audio ports are astride the side edges, in a zone at the bottom of the modules, under the last
-    widget: inputs on the left, outputs on the right. Each modulation has its own port, astride the
-    left edge at the height of its widget: an
+    Audio ports are jacks along the side edges, in a zone at the bottom of the modules, under the last
+    widget: inputs on the left, outputs on the right. Each modulation has its own port, on the left of
+    its widget, on its axis: an
     icon shows its type and, for "modulate" and "add", a ring shows its depth (arc length = |depth|,
     clockwise when positive). Dragging such a port vertically sets the depth live (0.01 per pixel, 0.001
     with Shift, ten times more for "linear", whose deviation goes from −10 to 10); a double click sets it
@@ -390,13 +390,24 @@ export class PatchView {
         if (modulation) {
             // ends on the modulation port, next to the widget
             const port = this.modulationPort(connection.to.module, modulation.id);
-            if (port) path.setAttribute("d", PatchView.curve(this.center(from), RIGHT, this.center(port), LEFT));
+            if (port) path.setAttribute("d", this.cablePath(from, port));
             return;
         }
         const to = this.fLookup(connection.to.module)?.moduleView.getPort("in", connection.to.port);
         if (to) {
-            path.setAttribute("d", PatchView.curve(this.center(from), RIGHT, this.center(to), LEFT));
+            path.setAttribute("d", this.cablePath(from, to));
         }
+    }
+
+    // From a jack straight to the edge of its module, then the curve, then from the edge of the other module
+    // straight to the port: under the panels (its ends are drawn on them, .port-cable).
+    private cablePath(from: HTMLElement, to: HTMLElement): string {
+        const edge = (port: HTMLElement, side: "left" | "right"): Point => {
+            const box = port.closest(".moduleFaust")!.getBoundingClientRect(), r = port.getBoundingClientRect();
+            return this.toCanvas(box[side], r.top + r.height / 2);
+        };
+        const a = this.center(from), b = this.center(to), out = edge(from, "right"), into = edge(to, "left");
+        return `M${a.x},${a.y} L` + PatchView.curve(out, RIGHT, into, LEFT).slice(1) + ` L${b.x},${b.y}`;
     }
 
     private widgetElement(module: ModuleId, widget: string): HTMLElement | null {
@@ -470,13 +481,16 @@ export class PatchView {
         const box = view.getModuleContainer().getBoundingClientRect();
         // screen pixels per pixel of the module: the zoom of the stage, times the magnifier
         const scale = view.getModuleContainer().offsetWidth > 0 ? box.width / view.getModuleContainer().offsetWidth : this.zoom;
+        // the places are counted from inside the border, if there is one
+        const border = view.getModuleContainer().clientLeft;
+        const edge = -MODULATION_PORT_SIZE / 2 - border;
         // the Orbit interface: no widget to stand by; the ports in a column under the title, in their order
         if (view.getModuleContainer().classList.contains("orbit-mode")) {
             const title = view.fTitle.getBoundingClientRect();
             state.modulations.forEach((modulation, i) => {
                 const port = this.modulationPort(id, modulation.id);
                 if (!port) return;
-                port.style.left = (-MODULATION_PORT_SIZE / 2 - 1) + "px";
+                port.style.left = edge + "px";
                 port.style.top = ((title.bottom - box.top) / scale + 10 + i * (MODULATION_PORT_SIZE + 6)) + "px";
             });
             return;
@@ -490,12 +504,12 @@ export class PatchView {
             if (shown) {
                 // astride the left edge of what its widget was given, at the height of its axis: it covers no control
                 // (view/InterfaceLayout.ts); in a column, this edge is that of the module
-                port.style.left = ((rect!.left - box.left) / scale - 1 - MODULATION_PORT_SIZE / 2) + "px";
-                port.style.top = ((rect!.top - box.top) / scale + parseFloat(widget!.dataset.axis ?? "0") - 1 - MODULATION_PORT_SIZE / 2) + "px";
+                port.style.left = ((rect!.left - box.left) / scale + edge) + "px";
+                port.style.top = ((rect!.top - box.top) / scale + parseFloat(widget!.dataset.axis ?? "0") + edge) + "px";
                 continue;
             }
             const anchor = view.fTitle.getBoundingClientRect();
-            port.style.left = (-MODULATION_PORT_SIZE / 2 - 1) + "px";
+            port.style.left = edge + "px";
             port.style.top = ((anchor.top + anchor.height / 2 - box.top) / scale - MODULATION_PORT_SIZE / 2) + "px";
         }
     }

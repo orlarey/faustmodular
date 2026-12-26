@@ -246,7 +246,7 @@ describe("volume of the scene", () => {
         await page.mouse.up();
         let v = await volume(page);
         expect(v.volume).toBe(start.volume);
-        expect(v.x).toBeCloseTo(start.x - 150, 0);
+        expect(Math.abs(v.x - (start.x - 150))).toBeLessThan(5);        // within the magnetism of the other modules
         const y0 = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getAudioOutput().moduleView.y);
         // mostly vertical first (a little sideways): the volume, the module stays
         const moved = (await page.locator("#moduleOutput .volume-icon").boundingBox())!;
@@ -258,7 +258,7 @@ describe("volume of the scene", () => {
         await page.mouse.up();
         v = await volume(page);
         expect(v.volume).toBe(start.volume - 30);
-        expect(v.x).toBeCloseTo(start.x - 150, 0);
+        expect(Math.abs(v.x - (start.x - 150))).toBeLessThan(5);        // within the magnetism of the other modules
         expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getAudioOutput().moduleView.y)).toBe(y0);
         expect(errors).toEqual([]);
         await context.close();
