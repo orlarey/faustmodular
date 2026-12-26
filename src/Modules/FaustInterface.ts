@@ -537,6 +537,16 @@ export class FaustInterfaceView {
             u.textContent = unit;
             box.appendChild(u);
         }
+        // the two arrows at its right end (css/Modular.css): a step up, a step down
+        box.addEventListener("pointerdown", (e) => {
+            if (e.target != box || (e.pointerType == "mouse" && e.button != 0)) return;
+            e.stopPropagation();
+            e.preventDefault();
+            if (e.offsetX < box.offsetWidth - 20) { input.focus(); return; }
+            if (e.offsetY < box.offsetHeight / 2) input.stepUp(); else input.stepDown();
+            input.dispatchEvent(new Event("change"));
+        });
+        ["mousedown", "touchstart"].forEach((type) => box.addEventListener(type, (e) => e.stopPropagation()));
         group.appendChild(box);
         this.fEntry = { input, precision };
         slider.addEventListener("input", () => this.syncChoice());

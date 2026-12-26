@@ -17,6 +17,7 @@
 	--mod-3: #c8c8c6;
 	--mod-4: #bebebc;
 	color: var(--mod-ink);
+	isolation: isolate;				/* its jacks are not seen through a module over it */
 }
 
 /*	---------------------------------------------------------------------------
@@ -417,6 +418,7 @@
 	border-radius: 4px;
 	background: url(modular/arrows.svg) right 4px center no-repeat var(--mod-screen);
 	color: var(--mod-light);
+	cursor: pointer;
 }
 .placed .control-entry input.entry {
 	width: 44px;
@@ -427,6 +429,7 @@
 	font: 700 11px var(--fp-sans);
 	appearance: textfield;
 }
+.placed .control-entry input.entry::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .placed .control-entry .entry-unit { color: inherit; font: 700 11px var(--fp-sans); }
 .placed .control-choice .choice-radios {
 	flex-wrap: nowrap;

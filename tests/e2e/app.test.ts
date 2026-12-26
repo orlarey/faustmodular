@@ -1291,6 +1291,12 @@ process = vgroup("Demo", hgroup("[0]Oscillator", os.osc(hslider("[0]Freq[unit:Hz
         // the number entry: a value typed, kept in range, set in the DSP, undone
         const entry = page.locator(`${container} input.entry`);
         expect(await entry.inputValue()).toBe("4");
+        // its two arrows
+        const display = (await page.locator(`${container} .entry-box`).boundingBox())!;
+        await page.mouse.click(display.x + display.width - 9, display.y + 7);
+        expect(await entry.inputValue()).toBe("5");
+        await page.mouse.click(display.x + display.width - 9, display.y + display.height - 7);
+        expect(await entry.inputValue()).toBe("4");
         const flush = () => page.evaluate(() => (globalThis as any).faustPlayground.scene.history.flush());
         await flush();
         await entry.fill("7");
