@@ -177,7 +177,7 @@ export class ModuleView {
     // Margin above and below the columns of ports (px).
     static PORT_INSET = 8;
     static PORT_BOTTOM = 18;                        // clear of the screws
-    static PORT_SIDE = 20;                          // from the edge of the module to the centre of its jacks
+    static PORT_SIDE = 18;                          // from the edge of the module to the centre of its jacks, and of its screws
 
     private static columnHeight(count: number): number {
         return count > 0 ? count * ModuleView.portLayout(count).pitch : 0;

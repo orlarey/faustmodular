@@ -50,7 +50,7 @@ export const MODE_ICONS: Record<ModulationMode, string> = {
 };
 
 // Modulation port geometry (px) and depth change per pixel of vertical drag (with Shift: fine).
-const MODULATION_PORT_SIZE = 24;
+const MODULATION_PORT_SIZE = 22;
 const DEPTH_PER_PIXEL = 0.01;
 const FINE_DEPTH_PER_PIXEL = 0.001;
 

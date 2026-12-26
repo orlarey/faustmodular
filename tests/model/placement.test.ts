@@ -50,7 +50,7 @@ describe("the placement of the settings of a module of faustmodular", () => {
     it("puts the ports of a column on the edge of the module", () => {
         const { controls, size } = placement(column("m", 0, slider("a"), slider("b"), knob("c")));
         expect([...controls.values()].map((c) => c.port.x)).toEqual([0, 0, 0]);
-        expect(size).toEqual({ width: 154, height: 35 + 10 + 35 + 10 + 83 });
+        expect(size).toEqual({ width: 160, height: 35 + 10 + 35 + 10 + 83 });
     });
 
     it("does not move sideways the controls of a row that are grouped, and keeps them on the same lines", () => {

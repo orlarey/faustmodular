@@ -58,9 +58,10 @@ export interface PlacementConstants {
     asideName: number;                          // the space on the side
 }
 
-// The settings of a module of faustmodular. The space on the sides is the radius of a modulation port.
+// The settings of a module of faustmodular. The space on the sides is for the port of a modulation, centred on the left edge
+// of its control: its radius (11 px), its outline, and 3 px to the body on each side.
 export const MODULE_CONSTANTS: PlacementConstants = {
-    side: 12, nameLine: 17, valueLine: 18, gap: 2, column: 10, maxHeight: 400, page: 10,
+    side: 15, nameLine: 17, valueLine: 18, gap: 2, column: 10, maxHeight: 400, page: 10,
     plateTop: [27, 24], plateBottom: [9, 6], plateInset: 2, plateMaxInset: 6,
     titleTop: [5, 3], titleLine: 17, titleMargin: 40, tabsLeft: 8, asideHeight: 34,
     asideBody: 12, asideName: 32,

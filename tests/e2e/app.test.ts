@@ -315,8 +315,8 @@ describe("application", () => {
             });
         });
         expect(ports.map((p: any) => p.dir)).toEqual(["in", "in", "out", "out"]);
-        ports.filter((p: any) => p.dir == "in").forEach((p: any) => expect(Math.abs(p.left - 20)).toBeLessThan(1));
-        ports.filter((p: any) => p.dir == "out").forEach((p: any) => expect(Math.abs(p.right + 20)).toBeLessThan(1));
+        ports.filter((p: any) => p.dir == "in").forEach((p: any) => expect(Math.abs(p.left - 18)).toBeLessThan(1));
+        ports.filter((p: any) => p.dir == "out").forEach((p: any) => expect(Math.abs(p.right + 18)).toBeLessThan(1));
         ports.forEach((p: any) => expect(p.below).toBeGreaterThanOrEqual(0));
 
         const body = await bodyOf(page, "3");
@@ -669,7 +669,7 @@ describe("widget modulation (interface)", () => {
             return {
                 end: [p.x + svg.left - (port.left + port.width / 2), p.y + svg.top - (port.top + port.height / 2)],
                 height: port.top + port.height / 2 - (w.top + w.height / 2),
-                beside: port.left >= box.left && Math.abs(port.right - w.left) < 1,
+                beside: port.left >= box.left && w.left - port.right > 2 && w.left - port.right < 6,
                 clear: audio.every((a) => a.right <= port.left || a.left >= port.right || a.bottom <= port.top || a.top >= port.bottom),
             };
         }, [osc, await widget(page, osc, "freq")] as [string, string]);

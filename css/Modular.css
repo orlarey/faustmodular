@@ -27,10 +27,10 @@
 	border: none;
 	border-radius: 1px;
 	background:
-		url(modular/screw-1.svg) left 9px top 2px no-repeat,
-		url(modular/screw-2.svg) right 9px top 2px no-repeat,
-		url(modular/screw-3.svg) left 9px bottom 1px no-repeat,
-		url(modular/screw-4.svg) right 9px bottom 1px no-repeat,
+		url(modular/screw-1.svg) left 12px top 2px no-repeat,
+		url(modular/screw-2.svg) right 12px top 2px no-repeat,
+		url(modular/screw-3.svg) left 12px bottom 1px no-repeat,
+		url(modular/screw-4.svg) right 12px bottom 1px no-repeat,
 		linear-gradient(#fff, #fff) 0 0 / 100% 1px no-repeat,
 		linear-gradient(#fff, #fff) 0 0 / 1px 100% no-repeat,
 		linear-gradient(#969696, #969696) 100% 0 / 1px 100% no-repeat,
@@ -52,11 +52,11 @@
 .moduleFaust:not(.orbit-mode) > .edit {
 	filter: brightness(0) opacity(0.62);
 }
-.moduleFaust:not(.orbit-mode) > .edit { top: 18px; left: 8px; }
-.moduleFaust:not(.orbit-mode) > .orbit-toggle { top: 17px; left: 30px; color: var(--mod-ink); }
-.moduleFaust:not(.orbit-mode) > .duplicate { top: 17px; right: 28px; color: var(--mod-ink); }
-.moduleFaust:not(.orbit-mode) .close { top: 18px; right: 9px; }
-.moduleFaust:not(.orbit-mode) > .update { top: 17px; left: 50px; }
+.moduleFaust:not(.orbit-mode) > .edit { top: 18px; left: 10px; }
+.moduleFaust:not(.orbit-mode) > .orbit-toggle { top: 17px; left: 32px; color: var(--mod-ink); }
+.moduleFaust:not(.orbit-mode) > .duplicate { top: 17px; right: 30px; color: var(--mod-ink); }
+.moduleFaust:not(.orbit-mode) .close { top: 18px; right: 11px; }
+.moduleFaust:not(.orbit-mode) > .update { top: 17px; left: 52px; }
 .moduleFaust > .edit:hover, .moduleFaust > .duplicate:hover, .moduleFaust > .orbit-toggle:hover {
 	background-color: rgba(0, 0, 0, 0.12);
 }
@@ -116,7 +116,7 @@
 	display: none;
 	top: calc(50% - 2.5px);
 	right: 50%;
-	width: 20px;
+	width: 18px;
 	height: 5px;
 	border-radius: 0 2.5px 2.5px 0;
 	background: #7b8589;
