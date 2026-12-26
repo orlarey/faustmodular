@@ -316,16 +316,6 @@ export function setControlerValue(controler: FaustInterfaceControler, value: num
 /********************************************************************
 ********************* ADD GRAPHICAL ELEMENTS ***********************
 ********************************************************************/
-// An arc of the knob (radius 18 around the center of a 48 × 48 box), from angle a0 to a1 in degrees,
-// 0 at the top, clockwise.
-function knobArc(a0: number, a1: number): string {
-    var point = (a: number) => {
-        var r = (a - 90) * Math.PI / 180;
-        return `${(24 + 18 * Math.cos(r)).toFixed(2)} ${(24 + 18 * Math.sin(r)).toFixed(2)}`;
-    };
-    return `M ${point(a0)} A 18 18 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${point(a1)}`;
-}
-
 export class FaustInterfaceView {
     type: string;
     slider: HTMLInputElement;
@@ -340,7 +330,9 @@ export class FaustInterfaceView {
     // a number entry (nentry) in place of the slider, which stays the state of the widget as for a choice
     private fEntry: { input: HTMLInputElement; precision: number } | null = null;
     // a knob ([style:knob]) in place of the slider, which stays the state of the widget
-    private fKnob: { value: SVGPathElement; pointer: SVGLineElement } | null = null;
+    private fKnob: SVGElement | null = null;                // its pointer
+    // the drawing of a slider: its slot, its marks and its cap; the slider itself, over it, is not seen
+    private fFader: HTMLElement | null = null;
     private fItemParam: Iitem | null = null;
     private fRange: SliderRange | null = null;
     // a value typed in place of the value shown (a double click on it), set by the module
@@ -396,13 +388,29 @@ export class FaustInterfaceView {
         else if (itemParam.type == "nentry") this.addEntry(group, slider, val, precision);
         else if ((itemParam.meta ?? []).some((m: any) => String(m.style ?? "").trim().toLowerCase() == "knob")) this.addKnob(group, info, lab, val, slider, itemParam);
         if (!choices && itemParam.type != "nentry") this.editableValue(val);
-        // a vslider is shown as an hslider: the modules are laid out as a column of widgets
+        if (!choices && itemParam.type != "nentry" && !this.fKnob) this.addFader(group, slider);
         return group;
+    }
+
+    // A slider of the Modular look (css/Modular.css): eleven marks on each side of a slot, and a cap.
+    private addFader(group: HTMLElement, slider: HTMLInputElement): void {
+        group.classList.add("control-fader");
+        var fader = document.createElement("div");
+        fader.className = "fader";
+        fader.innerHTML = '<i class="fader-rail"></i><i class="fader-marks">' + "<b></b>".repeat(11) + '</i><i class="fader-cap"></i>';
+        fader.querySelectorAll<HTMLElement>("b").forEach((mark, i) => {
+            mark.style.setProperty("--at", String(i / 10));
+            if (i % 5 == 0) mark.className = "major";
+        });
+        group.insertBefore(fader, slider);
+        this.fFader = fader;
+        slider.addEventListener("input", () => this.syncChoice());
+        this.syncChoice();
     }
 
     // A knob: the label above, the value below; a vertical drag turns it (200 px for the whole range, 2000
     // with Shift), a double click sets it back to its initial value. The slider, hidden, is its state: the
-    // positions of the slider (a logarithmic scale included) are the angles of the knob, from -135° to 135°.
+    // positions of the slider (a logarithmic scale included) are the angles of the knob, from -150° to 150°.
     private addKnob(group: HTMLElement, info: HTMLElement, label: HTMLElement, value: HTMLElement, slider: HTMLInputElement, itemParam: Iitem): void {
         group.classList.add("control-knob");
         slider.classList.add("choice-slider");
@@ -411,24 +419,16 @@ export class FaustInterfaceView {
         var NS = "http://www.w3.org/2000/svg" as const;
         var svg = document.createElementNS(NS, "svg");
         svg.setAttribute("class", "knob");
-        svg.setAttribute("viewBox", "0 0 48 48");
-        var track = document.createElementNS(NS, "path");
-        track.setAttribute("class", "knob-track");
-        track.setAttribute("d", knobArc(-135, 135));
-        var arc = document.createElementNS(NS, "path");
-        arc.setAttribute("class", "knob-value");
-        var body = document.createElementNS(NS, "circle");
-        body.setAttribute("class", "knob-body");
-        body.setAttribute("cx", "24");
-        body.setAttribute("cy", "24");
-        body.setAttribute("r", "14");
-        var pointer = document.createElementNS(NS, "line");
+        svg.setAttribute("viewBox", "0 0 60 60");
+        // the body and its scale are the background (css/modular/knob.svg)
+        var pointer = document.createElementNS(NS, "path");
         pointer.setAttribute("class", "knob-pointer");
-        svg.append(track, arc, body, pointer);
+        pointer.setAttribute("d", "M30 7.7V22.7");
+        svg.append(pointer);
         group.insertBefore(label, slider);
         group.insertBefore(svg, slider);
         group.insertBefore(value, slider);
-        this.fKnob = { value: arc, pointer };
+        this.fKnob = pointer;
         var steps = Number(slider.max);
         var drag: { y: number; position: number } | null = null;
         var set = (position: number) => {
@@ -598,13 +598,11 @@ export class FaustInterfaceView {
     // Shows the choice of the slider's value (the nearest one).
     syncChoice(): void {
         if (this.fKnob && this.slider) {
-            var angle = -135 + 270 * (Number(this.slider.value) / Math.max(1, Number(this.slider.max)));
-            this.fKnob.value.setAttribute("d", angle > -134.9 ? knobArc(-135, angle) : "");
-            var r = (angle - 90) * Math.PI / 180;
-            this.fKnob.pointer.setAttribute("x1", String(24 + 5 * Math.cos(r)));
-            this.fKnob.pointer.setAttribute("y1", String(24 + 5 * Math.sin(r)));
-            this.fKnob.pointer.setAttribute("x2", String(24 + 12 * Math.cos(r)));
-            this.fKnob.pointer.setAttribute("y2", String(24 + 12 * Math.sin(r)));
+            var angle = -150 + 300 * (Number(this.slider.value) / Math.max(1, Number(this.slider.max)));
+            this.fKnob.setAttribute("transform", `rotate(${angle.toFixed(2)} 30 30)`);
+        }
+        if (this.fFader && this.slider) {
+            this.fFader.style.setProperty("--at", (Number(this.slider.value) / Math.max(1, Number(this.slider.max))).toFixed(4));
         }
         if (this.fEntry && this.slider) {
             var range = this.fRange ?? sliderRange(this.fItemParam!);
@@ -619,9 +617,8 @@ export class FaustInterfaceView {
         this.fChoice.radios?.forEach((r, i) => { r.checked = i == index; });
     }
 
-    // A checkbox: a button as the others, with a LED that keeps its state (the convention of hardware
-    // synthesizers: a button without LED is momentary, with a LED it latches). The checkbox, hidden in
-    // it, is the state; checked from its value (saved, or its init).
+    // A checkbox: a square key, lit when it is on. The checkbox, hidden in it, is the state; checked from
+    // its value (saved, or its init).
     addFaustCheckBox(itemParam: Iitem): HTMLElement {
         var group = document.createElement("div");
         group.className = "control-group control-button control-checkbox";
@@ -651,7 +648,7 @@ export class FaustInterfaceView {
         this.group?.classList.toggle("lit", on);
     }
 
-    // A button, centered on its own row, as wide as half the module (Theme.css).
+    // A round button (css/Modular.css), lit while it is held down.
     addFaustButton(itemParam: Iitem): HTMLElement {
         var group = document.createElement("div");
         group.className = "control-group control-button";
@@ -659,7 +656,13 @@ export class FaustInterfaceView {
         button.type = "button";
         this.button = button;
         this.button.value = itemParam.label;
-        group.appendChild(button);
+        // its name is above it
+        var name = document.createElement("span");
+        name.className = "label";
+        name.textContent = itemParam.label;
+        this.label = name;
+        button.setAttribute("aria-label", itemParam.label);
+        group.append(name, button);
         this.group = group;
         return group;
     }

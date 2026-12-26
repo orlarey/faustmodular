@@ -20,6 +20,7 @@
     removed.
 */
 
+import { Meter, meters } from "../view/Meter";
 import { Colors, drawScopeGrid, drawSpectrum, drawWave, peakText, triggerIndex, yOfSample } from "./ScopeDraw";
 
 interface UIItem {
@@ -39,7 +40,7 @@ interface OutputNode extends AudioNode {
 
 interface Bar {
     item: UIItem;
-    fill: HTMLElement;
+    meter: Meter;
     value: HTMLElement;
     unit: string;
 }
@@ -265,15 +266,12 @@ export class ModuleDisplays {
         value.className = "value";
         value.textContent = "–";
         info.append(label, value);
-        const track = document.createElement("div");
-        track.className = "bar-track";
-        const fill = document.createElement("div");
-        fill.className = "bar-fill";
-        track.appendChild(fill);
-        group.append(info, track);
+        const meter = new Meter(item.min ?? 0, item.max ?? 1, unit.trim().toLowerCase() == "db", item.type == "vbargraph");
+        meters.set(group, meter);
+        group.append(info, meter.element);
         (this.fHost.place?.(item.address) ?? this.fContainer).appendChild(group);
         this.fElements.push(group);
-        this.fBars.push({ item, fill, value, unit });
+        this.fBars.push({ item, meter, value, unit });
     }
 
     // The value of a widget of the display: from the interface (set at once), else from the node.
@@ -385,7 +383,7 @@ export class ModuleDisplays {
         for (const bar of this.fBars) {
             const v = this.fValues.get(bar.item.address);
             if (v === undefined) continue;
-            bar.fill.style[bar.item.type == "vbargraph" ? "height" : "width"] = (100 * barFraction(v, bar.item.min ?? 0, bar.item.max ?? 1)) + "%";
+            bar.meter.set(v);
             bar.value.textContent = (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + (bar.unit ? " " + bar.unit : "");
         }
         if (this.fCanvas && this.fAnalyser) {

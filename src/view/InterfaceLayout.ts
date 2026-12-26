@@ -10,6 +10,7 @@
     are loaded, when a display changes its size, or when the widgets shown are not the same (Scope).
 */
 
+import { meters } from "./Meter";
 import { ControlMeasure, MODULE_CONSTANTS, placement, PlacementElement, Rect } from "../model/Placement";
 
 // What is laid out: the elements of the page, in the groups of the code.
@@ -19,15 +20,18 @@ export type LayoutItem =
     | { kind: "tabs"; section: HTMLElement; bar: HTMLElement; pages: LayoutItem[] };
 
 const HIDDEN = [".ui-hidden", ".display-off", ".modulation-depth"].join(",");
-const TOP = 12;                                 // the space under the title bar
-const FADER = { width: 24, height: 120 }, SLIDER = { width: 130, height: 16 };
+// The sizes of the controls of the Modular look (css/Modular.css)
+const SIZES = {
+    knob: { width: 60, height: 60 }, slider: { width: 170, height: 38 }, fader: { width: 44, height: 170 },
+    button: { width: 36, height: 36 }, key: { width: 32, height: 32 },
+};
 
 // The parts of a control.
 interface Parts {
     name: HTMLElement | null;
     value: HTMLElement | null;
     body: HTMLElement;
-    kind: "knob" | "slider" | "fader" | "bar" | "pill" | "field" | "radios" | "display";
+    kind: "knob" | "slider" | "fader" | "bar" | "button" | "key" | "field" | "radios" | "display";
 }
 
 function partsOf(element: HTMLElement, vertical: boolean): Parts {
@@ -39,13 +43,14 @@ function partsOf(element: HTMLElement, vertical: boolean): Parts {
     if (label && unnamed) label.style.display = "none";
     const name = unnamed ? null : label;
     if (has("display-frame")) return { name: null, value: null, body: element, kind: "display" };
-    if (has("control-button")) return { name: null, value: null, body: (get(".pill") ?? get("input"))!, kind: "pill" };
+    if (has("control-checkbox")) return { name, value: null, body: get(".led")!, kind: "key" };
+    if (has("control-button")) return { name, value: null, body: get("input")!, kind: "button" };
     if (has("control-knob")) return { name, value, body: get("svg.knob")!, kind: "knob" };
     if (has("control-entry")) return { name, value: null, body: get(".entry-box")!, kind: "field" };
     if (has("control-menu")) return { name, value: null, body: get("select")!, kind: "field" };
     if (has("control-radio")) return { name, value: null, body: get(".choice-radios")!, kind: "radios" };
     if (has("display-bar")) return { name, value, body: get(".bar-track")!, kind: "bar" };
-    return { name, value, body: get("input[type=range]")!, kind: vertical ? "fader" : "slider" };
+    return { name, value, body: get(".fader")!, kind: vertical ? "fader" : "slider" };
 }
 
 const px = (v: number) => `${Math.round(v * 100) / 100}px`;
@@ -82,7 +87,7 @@ export class InterfaceLayout {
         const width = Math.max(least, wanted.size.width);
         const places = placement(root, MODULE_CONSTANTS, { width, height: 0 });
         container.style.width = px(width);
-        container.style.height = px(TOP + places.size.height);
+        container.style.height = px(places.size.height);
 
         for (const [id, item] of ids) {
             if (item.kind == "control") {
@@ -90,12 +95,12 @@ export class InterfaceLayout {
                 this.placeControl(item, place, item.element);
             } else if (item.kind == "tabs") {
                 const place = places.tabs.get(id)!;
-                this.putDown(item.bar, place.bar);
-                this.putDown(this.plate(item.section, place.level), place.plate);
+                this.put(item.bar, place.bar);
+                this.put(this.plate(item.section, place.level), place.plate);
             } else {
                 const place = places.groups.get(id);
-                if (item.heading && place?.title) this.putDown(item.heading, place.title);
-                if (item.heading && place?.plate) this.putDown(this.plate(item.section, place.level), place.plate);
+                if (item.heading && place?.title) this.put(item.heading, place.title);
+                if (item.heading && place?.plate) this.put(this.plate(item.section, place.level), place.plate);
             }
         }
     }
@@ -134,16 +139,16 @@ export class InterfaceLayout {
 
     private measure(item: LayoutItem & { kind: "control" }): ControlMeasure {
         const { name, value, body, kind } = partsOf(item.element, item.vertical);
-        const size = kind == "knob" ? { width: 44, height: 44 }
-            : kind == "slider" ? SLIDER
-            : kind == "bar" ? (item.vertical ? FADER : { width: SLIDER.width, height: 10 })
-            : kind == "fader" ? FADER
-            : { width: body.offsetWidth + (kind == "display" ? 0 : 1), height: body.offsetHeight };   // rounded: never cut
+        const meter = kind == "bar" ? meters.get(item.element)!.size() : null;
+        const size = meter ?? (kind in SIZES ? SIZES[kind as keyof typeof SIZES] : { width: body.offsetWidth + (kind == "display" ? 0 : 1), height: body.offsetHeight });   // rounded: never cut
         const tall = item.vertical && (kind == "fader" || kind == "bar");
         const wide = !item.vertical && (kind == "slider" || kind == "bar");
+        const text = name ? name.offsetWidth + 1 : 0;
         return {
-            name: name ? name.offsetWidth + 1 : 0,
-            body: size, axis: size.height / 2,
+            name: text,
+            // a list of check boxes has their names on the right
+            aside: kind == "key" ? 2 * MODULE_CONSTANTS.side + 34 + text : undefined,
+            body: { width: size.width, height: size.height }, axis: meter ? meter.axis : size.height / 2,
             centred: !tall && !(kind == "radios" && item.vertical),
             value: value ? value.offsetWidth + 1 : 0,
             valuePlace: !value ? "none" : wide ? "nameLine" : "below",
@@ -154,10 +159,10 @@ export class InterfaceLayout {
     private placeControl(item: LayoutItem & { kind: "control" }, place: { rect: Rect; name: Rect | null; body: Rect; value: Rect | null; port: { y: number } }, element: HTMLElement): void {
         const { name, value, body, kind } = partsOf(element, item.vertical);
         if (kind == "display") {
-            this.putDown(element, place.body);
+            this.put(element, place.body);
             return;
         }
-        this.putDown(element, place.rect);
+        this.put(element, place.rect);
         element.dataset.axis = px(place.port.y - place.rect.y);         // the height of its modulation port (PatchView)
         const inside = (e: HTMLElement | SVGElement, r: Rect) => this.put(e, { ...r, x: r.x - place.rect.x, y: r.y - place.rect.y });
         if (name) {
@@ -165,17 +170,13 @@ export class InterfaceLayout {
             if (place.name) inside(name, place.name);
         }
         if (value && place.value) inside(value, place.value);
-        // the track of a slider is thinner than its thumb
-        const r = place.body;
-        if (kind == "slider") inside(body, { x: r.x, y: r.y + r.height / 2 - 1.5, width: r.width, height: 3 });
-        else if (kind == "fader") inside(body, { x: r.x + r.width / 2 - 1.5, y: r.y, width: 3, height: r.height });
-        else if (kind == "bar" && item.vertical) inside(body, { x: r.x + r.width / 2 - 5, y: r.y, width: 10, height: r.height });
-        else inside(body, r);
-    }
-
-    // under the title bar
-    private putDown(e: HTMLElement, r: Rect): void {
-        this.put(e, { ...r, y: r.y + TOP });
+        inside(body, place.body);
+        const { width, height } = place.body;
+        if (kind == "bar") meters.get(element)?.layout(width, height);
+        // the slider itself, not seen, over its drawing: the places of its thumb are those of the cap
+        const range = element.querySelector<HTMLElement>("input[type=range]");
+        if (range && kind == "slider") inside(range, { ...place.body, x: place.body.x + 4, width: width - 8 });
+        if (range && kind == "fader") inside(range, { ...place.body, y: place.body.y + 4, height: height - 8 });
     }
 
     private put(e: HTMLElement | SVGElement, r: Rect): void {

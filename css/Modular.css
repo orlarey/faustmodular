@@ -1,0 +1,390 @@
+/*	Modular.css — the look of the modules: the Modular style of the Qt applications of Faust (Styles/Modular.qss and
+	the hw... classes of QTUI.h), light front panels screwed on a dark rack. Loaded after Theme.css, that keeps the
+	stage, the menus and the cables.
+	The parts of the interface are placed by view/InterfaceLayout.ts: their sizes are those of its table. */
+
+.moduleFaust {
+	--mod-ink: #222328;				/* the printed texts and marks */
+	--mod-quiet: #4c4e56;			/* the values */
+	--mod-screen: #121214;			/* the displays, their edge, their texts */
+	--mod-screen-edge: #3a3a3e;
+	--mod-light: #ffcd28;
+	--mod-focus: #0076be;
+	/* the panel and the groups printed on it, 5 % darker at each level */
+	--mod-0: #e9e9e7;
+	--mod-1: #dddddb;
+	--mod-2: #d2d2d0;
+	--mod-3: #c8c8c6;
+	--mod-4: #bebebc;
+	color: var(--mod-ink);
+}
+
+/*	---------------------------------------------------------------------------
+ *	:: The panel
+ *	-------------------------------------------------------------------------*/
+.moduleFaust:not(.orbit-mode) {
+	border: none;
+	border-radius: 1px;
+	background:
+		url(modular/screw-1.svg) left 9px top 2px no-repeat,
+		url(modular/screw-2.svg) right 9px top 2px no-repeat,
+		url(modular/screw-3.svg) left 9px bottom 1px no-repeat,
+		url(modular/screw-4.svg) right 9px bottom 1px no-repeat,
+		linear-gradient(#fff, #fff) 0 0 / 100% 1px no-repeat,
+		linear-gradient(#fff, #fff) 0 0 / 1px 100% no-repeat,
+		linear-gradient(#969696, #969696) 100% 0 / 1px 100% no-repeat,
+		linear-gradient(#969696, #969696) 0 100% / 100% 1px no-repeat,
+		var(--mod-0);
+}
+.moduleFaust:not(.orbit-mode) h6 {
+	height: 44px;
+	box-sizing: border-box;
+	padding: 14px 58px 6px;		/* room for ✎ ◎ on the left, ⧉ × on the right */
+	border-bottom: none;
+	color: var(--mod-ink);
+	font: 700 14px/24px var(--fp-sans);
+	letter-spacing: 0.5px;
+	text-transform: none;
+	white-space: nowrap;
+}
+.moduleFaust:not(.orbit-mode) .close, .moduleFaust:not(.orbit-mode) .minus, .moduleFaust:not(.orbit-mode) .max,
+.moduleFaust:not(.orbit-mode) > .edit {
+	filter: brightness(0) opacity(0.62);
+}
+.moduleFaust:not(.orbit-mode) > .edit { top: 18px; left: 8px; }
+.moduleFaust:not(.orbit-mode) > .orbit-toggle { top: 17px; left: 30px; color: var(--mod-ink); }
+.moduleFaust:not(.orbit-mode) > .duplicate { top: 17px; right: 28px; color: var(--mod-ink); }
+.moduleFaust:not(.orbit-mode) .close { top: 18px; right: 9px; }
+.moduleFaust:not(.orbit-mode) > .update { top: 17px; left: 50px; }
+.moduleFaust > .edit:hover, .moduleFaust > .duplicate:hover, .moduleFaust > .orbit-toggle:hover {
+	background-color: rgba(0, 0, 0, 0.12);
+}
+.moduleFaust.selected {
+	box-shadow: 0 0 0 2px var(--mod-light), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+#moduleInput, #moduleOutput {
+	background: var(--mod-0);
+}
+#moduleInput > .content, #moduleOutput > .content {
+	filter: brightness(0) opacity(0.72);
+}
+/* the ports: jacks in dark nuts */
+.port, .modulation-port {
+	background: #1a1a1d;
+	box-shadow: 0 0 0 1px #787a7f, 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+.port-label {
+	color: var(--mod-ink);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0;
+}
+
+/*	---------------------------------------------------------------------------
+ *	:: The places: the elements are nested as the groups of the code, but none has a place of its own. The parts of
+ *	the controls, the titles, the bars of the tabs and the tinted areas are absolute, in the container.
+ *	-------------------------------------------------------------------------*/
+.moduleFaust .content.placed {
+	position: relative;
+	display: block;
+	box-sizing: content-box;
+	min-width: 0;
+	padding: 0;
+	overflow: visible;
+}
+.moduleFaust .content.placed.mini {
+	width: 0 !important;
+	height: 0 !important;
+	overflow: hidden;
+}
+.moduleFaust.orbit-mode > .content.placed {
+	display: none;
+}
+.placed .ui-section, .placed .ui-section .ui-section, .placed .ui-row, .placed .ui-page.selected, .placed .ui-pages,
+.placed .display-place, .placed .slider-info, .placed .control-group.control-checkbox .pill {
+	display: contents;
+	margin: 0;
+}
+.placed .ui-page {
+	display: none;
+}
+.placed .control-group, .placed .ui-row > .control-group:not(.control-knob):not(.control-button),
+.placed .control-group .label, .placed .control-group .value, .placed .control-group svg.knob, .placed .fader,
+.placed .control-group input[type="range"], .placed .control-group.control-button input[type="button"],
+.placed .control-group .led, .placed .control-group .entry-box, .placed .control-group select.choice-menu,
+.placed .control-group .choice-radios, .placed .control-group .bar-track, .placed > .display-frame,
+.placed .ui-group-label, .placed .ui-tabs, .placed .ui-plate {
+	position: absolute;
+	box-sizing: border-box;
+	min-width: 0;
+	max-width: none;
+	margin: 0;
+}
+.placed .control-group {
+	display: block;
+}
+/* everything at its own size, every page shown, while the parts are measured */
+.placed.measuring {
+	width: 0 !important;
+	height: 0 !important;
+}
+.placed.measuring .ui-page {
+	display: contents;
+}
+.placed.measuring .control-group .label, .placed.measuring .control-group .value, .placed.measuring .entry-box,
+.placed.measuring select.choice-menu, .placed.measuring .choice-radios, .placed.measuring > .display-frame,
+.placed.measuring .ui-group-label, .placed.measuring .ui-tabs {
+	width: max-content !important;
+	height: auto !important;
+}
+
+/*	---------------------------------------------------------------------------
+ *	:: The texts, the groups and the tabs
+ *	-------------------------------------------------------------------------*/
+.placed .control-group .label, .placed .control-group .slider-info .label {
+	overflow: visible;
+	color: var(--mod-ink);
+	font: 700 11px/17px var(--fp-sans);
+	letter-spacing: 0;
+	text-transform: none;
+	text-align: center;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.placed .control-group .value, .placed .control-group .slider-info .value {
+	padding: 0 3px;
+	border-radius: 3px;
+	background: none;
+	color: var(--mod-quiet);
+	font: 11px/17px var(--fp-sans);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	white-space: nowrap;
+}
+.placed .control-group .value-editable:hover {
+	box-shadow: inset 0 0 0 1px #a5a6aa;
+}
+.placed .control-group .value:has(input) {
+	background: var(--mod-screen);
+}
+.placed .control-group input.value-input {
+	width: 100%;
+	height: 17px;
+	padding: 0 2px;
+	border: none;
+	background: transparent;
+	color: var(--mod-light);
+	font: 11px/17px var(--fp-sans);
+	text-align: center;
+}
+.placed .control-group .slider-info .value {
+	text-align: right;
+}
+.placed .control-vertical .slider-info .value {
+	text-align: center;
+}
+.placed .ui-plate { border-radius: 6px; background: var(--mod-1); }
+.placed .ui-plate-2 { background: var(--mod-2); }
+.placed .ui-plate-3 { background: var(--mod-3); }
+.placed .ui-plate-4 { background: var(--mod-4); }
+.placed .ui-group-label, .placed .ui-section .ui-section > .ui-group-label {
+	display: block;
+	color: var(--mod-ink);
+	font: 700 12px/17px var(--fp-sans);
+	letter-spacing: 0;
+	text-transform: none;
+	text-align: center;
+	white-space: nowrap;
+}
+.placed .ui-group-label::before, .placed .ui-group-label::after {
+	content: none;
+}
+.placed .ui-tabs {
+	flex-wrap: nowrap;
+	gap: 3px;
+	border-bottom: none;
+}
+.placed .ui-tab {
+	box-sizing: border-box;
+	min-width: 68px;
+	height: 23px;
+	padding: 0 9px;
+	border: none;
+	border-radius: 5px 5px 0 0;
+	background: rgba(0, 0, 0, 0.13);
+	color: var(--mod-quiet);
+	font: 700 11px/23px var(--fp-sans);
+	letter-spacing: 0;
+	white-space: nowrap;
+}
+.placed .ui-tab:hover { background: rgba(0, 0, 0, 0.2); color: var(--mod-quiet); }
+.placed .ui-tab.selected { background: #2a2a2e; color: #fff; }
+
+/*	---------------------------------------------------------------------------
+ *	:: The controls
+ *	-------------------------------------------------------------------------*/
+.placed .control-knob svg.knob {
+	background: url(modular/knob.svg) center / 100% 100% no-repeat;
+	cursor: ns-resize;
+	touch-action: none;
+}
+.placed .control-knob .knob-pointer {
+	stroke: #fff;
+	stroke-width: 2.85;
+	stroke-linecap: butt;
+	fill: none;
+	opacity: 1;
+}
+
+/* the sliders: the slider of the browser, not seen, over a drawing that follows it (--at, 0 to 1) */
+.placed .control-fader input[type="range"] {
+	background: none;
+	opacity: 0;
+	cursor: pointer;
+}
+.placed .control-fader input[type="range"]::-webkit-slider-thumb { width: 26px; height: 38px; border-radius: 0; }
+.placed .control-fader input[type="range"]::-moz-range-thumb { width: 26px; height: 38px; border-radius: 0; }
+.placed .control-vertical input[type="range"] { writing-mode: vertical-lr; direction: rtl; }
+.placed .control-vertical input[type="range"]::-webkit-slider-thumb { width: 44px; height: 26px; }
+.placed .control-vertical input[type="range"]::-moz-range-thumb { width: 44px; height: 26px; }
+.fader { pointer-events: none; }
+.fader-rail, .fader-rail::after, .fader-marks, .fader-marks b, .fader-cap { position: absolute; }
+.fader-rail {
+	left: 0; right: 1px; top: calc(50% - 6px);
+	height: 12px;
+	border-radius: 5px;
+	background: rgba(0, 0, 0, 0.09);
+	box-shadow: inset 0 1px 1.5px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.fader-rail::after {
+	content: "";
+	left: 14px; right: 13px; top: 4.5px;
+	height: 3px;
+	border-radius: 1.5px;
+	background: #4a4b50;
+}
+.fader-marks { left: 17px; right: 17px; top: 0; bottom: 0; }
+.fader-marks b {
+	left: calc(100% * var(--at)); top: calc(50% - 14px);
+	width: 1px; height: 28px; margin-left: -0.5px;
+	background: linear-gradient(var(--mod-ink) 3px, transparent 3px 25px, var(--mod-ink) 25px);
+	opacity: 0.45;
+}
+.fader-marks b.major {
+	top: calc(50% - 16px);
+	width: 1.3px; height: 32px;
+	background: linear-gradient(var(--mod-ink) 5px, transparent 5px 27px, var(--mod-ink) 27px);
+	opacity: 0.78;
+}
+.fader-cap {
+	left: calc(17px + (100% - 34px) * var(--at) - 15px); top: calc(50% - 12px);
+	width: 30px; height: 30px;
+	background: url(modular/cap-h.svg) no-repeat;
+}
+.control-vertical .fader-rail { top: 0; bottom: 1px; left: calc(50% - 6px); right: auto; width: 12px; height: auto; }
+.control-vertical .fader-rail::after { top: 14px; bottom: 13px; left: 4.5px; right: auto; width: 3px; height: auto; }
+.control-vertical .fader-marks { top: 17px; bottom: 17px; left: 0; right: 0; }
+.control-vertical .fader-marks b {
+	top: calc(100% * (1 - var(--at))); left: calc(50% - 14px);
+	width: 28px; height: 1px; margin: -0.5px 0 0;
+	background: linear-gradient(90deg, var(--mod-ink) 3px, transparent 3px 25px, var(--mod-ink) 25px);
+}
+.control-vertical .fader-marks b.major {
+	left: calc(50% - 16px);
+	width: 32px; height: 1.3px;
+	background: linear-gradient(90deg, var(--mod-ink) 5px, transparent 5px 27px, var(--mod-ink) 27px);
+}
+.control-vertical .fader-cap {
+	left: calc(50% - 13px); top: calc(17px + (100% - 34px) * (1 - var(--at)) - 14px);
+	width: 26px; height: 34px;
+	background-image: url(modular/cap-v.svg);
+}
+
+/* the buttons and the check boxes, their light on */
+.placed .control-group.control-button input[type="button"] {
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: url(modular/button.svg) center / 36px 36px no-repeat;
+	box-shadow: none;
+	color: transparent;
+	font-size: 0;
+}
+.placed .control-group.control-button input[type="button"]:active, .placed .control-group.control-button.lit input[type="button"] {
+	background: url(modular/button-on.svg) center / 36px 36px no-repeat;
+	box-shadow: none;
+}
+.placed .control-group.control-checkbox .led {
+	border-radius: 5px;
+	background: url(modular/key.svg) center / 32px 32px no-repeat;
+	box-shadow: none;
+	cursor: pointer;
+	transition: none;
+}
+.placed .control-group.control-checkbox.lit .led {
+	background-image: url(modular/key-on.svg);
+	box-shadow: none;
+}
+.placed .control-group.control-checkbox .label { pointer-events: auto; cursor: pointer; }
+
+/* the displays: menus, number entries */
+.placed .control-group select.choice-menu {
+	appearance: none;
+	height: 27px !important;
+	padding: 2px 24px 2px 8px;
+	border: 1px solid var(--mod-screen-edge);
+	border-radius: 4px;
+	background: url(modular/arrow.svg) right 7px center no-repeat var(--mod-screen) !important;
+	color: var(--mod-light);
+	font: 700 11px var(--fp-sans);
+}
+.placed .control-entry .entry-box {
+	display: flex;
+	align-items: center;
+	gap: 0;
+	height: 25px !important;
+	padding: 0 20px 0 6px;
+	border: 1px solid var(--mod-screen-edge);
+	border-radius: 4px;
+	background: url(modular/arrows.svg) right 4px center no-repeat var(--mod-screen);
+	color: var(--mod-light);
+}
+.placed .control-entry input.entry {
+	width: 44px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: inherit;
+	font: 700 11px var(--fp-sans);
+	appearance: textfield;
+}
+.placed .control-entry .entry-unit { color: inherit; font: 700 11px var(--fp-sans); }
+.placed .control-choice .choice-radios {
+	flex-wrap: nowrap;
+	gap: 5px;
+	font: 11px var(--fp-sans);
+	color: var(--mod-ink);
+	white-space: nowrap;
+}
+.placed .control-vertical .choice-radios { flex-direction: column; gap: 1px; }
+.placed .choice-radios label { height: 22px; padding: 0 14px 0 4px; gap: 6px; }
+.placed .choice-radios input[type="radio"] {
+	appearance: none;
+	width: 16px;
+	height: 16px;
+	background: url(modular/radio.svg) center no-repeat;
+}
+.placed .choice-radios input[type="radio"]:checked { background-image: url(modular/radio-on.svg); }
+
+/* the meters (view/Meter.ts), the scope */
+.placed .display-bar .bar-track { overflow: visible; border: none; border-radius: 0; background: none; }
+.placed .bar-track svg { position: absolute; left: 0; top: 0; width: auto; height: auto; background: none; overflow: visible; }
+.bar-scale { fill: var(--mod-ink); stroke: var(--mod-ink); opacity: 0.65; font: 9px var(--fp-sans); }
+.bar-scale text { stroke: none; }
+.placed canvas.display-canvas { border-color: var(--mod-screen-edge); background: var(--mod-screen); --fp-accent: #ffcd28; }
+
+.placed input:focus-visible, .placed select:focus-visible, .placed .control-fader:has(input:focus-visible) .fader-cap,
+.placed .control-checkbox:has(input:focus-visible) .led {
+	outline: 2px solid var(--mod-focus) !important;
+	outline-offset: 1px;
+}
