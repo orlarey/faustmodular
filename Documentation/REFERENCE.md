@@ -15,10 +15,14 @@ programming to children, and was called FaustPlayground (extended) up to version
 
 ## Connecting modules
 
-Each module has one port per input channel (mint) and one port per output channel (coral), in a zone at
-the bottom of the module, under its last widget: inputs astride the left edge, outputs astride the right
-edge. Physical input and output modules have as many ports as the audio devices have
-channels.
+Each module has one port per input channel and one port per output channel: jack sockets on its panel, in a
+zone at the bottom of the module, under its last widget, inputs along the left edge (a green light around the
+hole), outputs along the right edge (a red one). The name of a port, or its number, is printed beside it. Physical
+input and output modules have as many ports as the audio devices have channels.
+
+A cable is over the two modules it connects, and under the others. The cable of a modulation hangs down to its
+port, between the controls of a row; the controls it covers can still be used. To delete a cable, click it
+outside of the modules.
 
 - Drag from a port and release on a port of the other kind to connect these two channels. Several
   connections reaching the same input are summed; an output can feed several inputs.
@@ -126,17 +130,23 @@ or without a microphone, its icon is crossed; a click asks again.
 
 ## Interface of a module
 
-The widgets are laid out in the groups of the code: each `vgroup`, `hgroup` or `tgroup` is a section with
-its label centred above its widgets, between two lines, in capitals and in the accent colour (a section inside
-a section has a smaller label, between short lines), except the group named after the module
-and the groups without label. Sliders (`hslider`, `vslider`) are horizontal, number entries (`nentry`) are
-number fields, bargraphs stay in their group; `[tooltip:...]` gives the tooltip of a widget or a section, and
-`[hidden:1]` hides a widget (it keeps its value). An `hgroup` lays out its widgets as a row (wrapped when too
-wide), a `tgroup` as tabs. `[style:knob]` gives a knob: a vertical drag turns it (Shift: finer), a double
+A module has the look and the layout of the Qt applications of Faust (their *Modular* style): the same program has
+the same interface. The widgets are laid out in the groups of the code: each `vgroup`, `hgroup` or `tgroup` is a
+tinted area of the panel with its label above its widgets, a little darker than what is around it, except the group
+named after the module and the groups without label. In an `hgroup`, the names, the axes of the controls and the
+values are on three lines, in the groups inside it too, and grouping controls does not move them sideways; a row is
+never wrapped. A `vgroup` is filled from the top, its controls on one vertical axis. A `tgroup` gives tabs. `hslider` is
+horizontal and `vslider` vertical (it takes the height of what is beside it), number entries (`nentry`) are
+displays with two arrows, bargraphs are meters with LEDs, in dB with `[unit:dB]`; `[tooltip:...]` gives the tooltip of
+a widget or a section, and `[hidden:1]` hides a widget (it keeps its value). `[style:knob]` gives a knob: a vertical drag turns it (Shift: finer), a double
 click sets it back to its initial value. A double click on the value of a slider or a knob types it: Enter (or a click
 elsewhere) sets it, kept in the range of the widget and on the grid of its step, exactly (on a logarithmic scale
-too); Escape gives up. Buttons and checkboxes are centered buttons, a checkbox with a LED.
-See `src/model/UILayout.ts`.
+too); Escape gives up. A button is lit while it is held down, a checkbox is a key, lit when it is on.
+
+The groups are read by `src/model/UILayout.ts`. The places are computed by `src/model/Placement.ts`, a function
+without any access to the page, from the sizes measured by `src/view/InterfaceLayout.ts`; `tests/model/placement.test.ts`
+compares it with the places read in a Qt application, for programs drawn at random. The rules are those of « Le
+placement des contrôles ». The look is in `css/Modular.css`, the meters in `src/view/Meter.ts`.
 
 ## Orbit interface
 
@@ -258,7 +268,7 @@ release it there. A slider is modulated from its value: the slider is the rest p
 brings it to its maximum and −1 to its minimum (in octaves for frequencies), and the depth sets the
 excursion. Put the slider at its minimum to open a level with an envelope (like a VCA), or to map a
 signal from 0 to 1 onto the whole range. A button or a checkbox is driven by the signal. The modulation then
-gets a port astride the left edge of the module, at the height of its widget, showing its type and,
+gets a port on the left of its widget, on its axis, that covers no control and moves nothing, showing its type and,
 for **±**, its depth as a ring: drag the port vertically to set the depth (hold Shift for a fine
 adjustment), double click to set it back to 0.5, the depth of a new modulation. A widget whose
 modulation is removed remembers its depth: modulated again, by the same source or another, it gets it

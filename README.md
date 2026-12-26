@@ -65,11 +65,12 @@ eighth, quarter, bar) for a Sequencer, a reset at Start, and the tempo it measur
 
 ## Cables
 
-Each module has one port per channel: inputs in green on the left, outputs in coral on the right.
+Each module has one jack per channel: inputs on the left, with a green light, outputs on the right, with a red one.
+The light follows the signal.
 
 - **Drag** from a port to a port of the other kind to connect them, or onto the **body** of a module to connect
   all the channels at once (stereo to stereo, mono to both sides…).
-- **Click a cable** to delete it.
+- **Click a cable** to delete it (on the stage, not over a module).
 - **Click an output** (without dragging) to send it to the speakers, or to unplug it, without drawing a cable
   across the whole patch.
 
@@ -82,14 +83,15 @@ Cables may form loops: a cable that closes a cycle is dashed, and delayed by a s
 Drop a cable **on a slider, a knob or a button** instead of a port: the signal now drives that setting. A
 small round port appears on the left of the setting, with a sign for the way the signal acts on it (± around
 its value, + added, ~ frequency modulation, ⇐ drives it) and a ring for the depth: **drag it vertically** to
-change the depth.
+change the depth. Its cable runs over the panel, so that you see what drives each setting.
 
 <p align="center"><img src="Documentation/screenshots/modulation.png" alt="An LFO modulating the cutoff of a VCF, with the ring of the depth" width="420"></p>
 
 ## The interface of a module
 
 The settings of a module are laid out as its Faust code describes them: groups, rows, tabs, sliders, knobs,
-buttons, checkboxes, menus and meters.
+buttons, checkboxes, menus and meters. They have the look and the places of the Qt applications of Faust: the same
+program has the same interface.
 
 - **Double click a value** to type it.
 - Drag a knob vertically (Shift: finer).

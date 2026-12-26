@@ -434,6 +434,7 @@ export class PatchView {
             const box = panel.getBoundingClientRect(), origin = this.toCanvas(box.left, box.top);
             const scale = container.offsetWidth > 0 ? box.width / this.zoom / container.clientWidth : 1;
             copy.setAttribute("transform", `scale(${1 / scale}) translate(${-origin.x} ${-origin.y})`);
+            copy.style.strokeWidth = String((modulation ? 4 : 5) * scale);
         }
     }
 
@@ -446,9 +447,11 @@ export class PatchView {
         };
         const a = this.center(from), b = this.center(to), out = edge(from, "right"), into = edge(to, "left");
         const start = `M${a.x},${a.y} L${out.x},${out.y}`;
-        if (b.x - into.x > ModuleView.PORT_SIDE + 2) {
+        // the size of the other module on the stage: 1, or that of the magnifier
+        const target = to.closest<HTMLElement>(".moduleFaust")!, size = target.getBoundingClientRect().width / this.zoom / Math.max(1, target.offsetWidth);
+        if (b.x - into.x > (ModuleView.PORT_SIDE + 2) * size) {
             // it hangs, under the names of the controls, unless it comes from above the module
-            const top = this.toCanvas(0, to.closest(".moduleFaust")!.getBoundingClientRect().top).y;
+            const top = this.toCanvas(0, target.getBoundingClientRect().top).y;
             const distance = Math.hypot(b.x - out.x, b.y - out.y), sag = Math.min(120, Math.max(60, distance / 3));
             const above = out.y < top;
             const y = above ? b.y - sag : b.y + sag, leaving = above ? out.y : Math.max(out.y, y);

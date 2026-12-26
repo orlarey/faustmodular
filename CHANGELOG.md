@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.66.0 (2026-12-26)
+
+- **The modules have the look of the Qt applications of Faust**, their *Modular* style: light front panels with their
+  screws, dark knobs, sliders with caps, buttons and keys that light up, amber displays, meters with LEDs and a scale in
+  dB (`css/Modular.css`, `css/modular`, `src/view/Meter.ts`). The controls have the sizes of Qt: the same program has the
+  same interface. The stage and the menus stay dark.
+- **The settings are placed by the same rules as in Qt** (`src/model/Placement.ts`, `src/view/InterfaceLayout.ts`): in a row, the
+  names, the axes of the controls and the values are on three lines, in the groups of the row too; grouping controls does
+  not move them sideways; a column is filled from the top, on one vertical axis. A `vslider` is vertical, and takes the
+  height of what is beside it. A row is not wrapped any more: a few modules are much wider (SpectralLevel, MoogVCF).
+- **The ports are jack sockets**, on the panel and no longer astride its edge, with a light that follows the signal; their
+  number is printed beside them. The screws, the ports of the modulations and the jacks of a side are on one vertical axis.
+- **The cables of the modulations are over the panel**, down to their ports: several modulations of a row can be told apart.
+  A cable is over the two modules it connects and under the others, and the one being drawn is over everything. A cable is
+  deleted by a click on the stage: over a module, it lets the pointer through to the controls.
+- A control without a label no longer shows `0x00`. The Orbit interface is a screen on the same panel.
+- Tests: the placement compared with the places read in a Qt application for programs drawn at random
+  (`tests/model/placement.test.ts`, 60 programs in the repository; `PLACEMENT_QT` compares other files), and each wrong
+  constant seen; no port of a modulation covers a control; the cables on the panels (`tests/e2e/app.test.ts`).
+
 ## 3.65.0 (2026-12-02)
 
 - **Modulating a widget labelled as one of its groups no longer modulates the whole group.** Faust's widget

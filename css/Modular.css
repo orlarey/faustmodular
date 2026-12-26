@@ -23,7 +23,7 @@
 /*	---------------------------------------------------------------------------
  *	:: The panel
  *	-------------------------------------------------------------------------*/
-.moduleFaust:not(.orbit-mode) {
+.moduleFaust {
 	border: none;
 	border-radius: 1px;
 	background:
@@ -37,7 +37,7 @@
 		linear-gradient(#969696, #969696) 0 100% / 100% 1px no-repeat,
 		var(--mod-0);
 }
-.moduleFaust:not(.orbit-mode) h6 {
+.moduleFaust h6 {
 	height: 44px;
 	box-sizing: border-box;
 	padding: 14px 58px 6px;		/* room for ✎ ◎ on the left, ⧉ × on the right */
@@ -48,15 +48,16 @@
 	text-transform: none;
 	white-space: nowrap;
 }
-.moduleFaust:not(.orbit-mode) .close, .moduleFaust:not(.orbit-mode) .minus, .moduleFaust:not(.orbit-mode) .max,
-.moduleFaust:not(.orbit-mode) > .edit {
+.moduleFaust .close, .moduleFaust .minus, .moduleFaust .max,
+.moduleFaust > .edit {
 	filter: brightness(0) opacity(0.62);
 }
-.moduleFaust:not(.orbit-mode) > .edit { top: 18px; left: 10px; }
-.moduleFaust:not(.orbit-mode) > .orbit-toggle { top: 17px; left: 32px; color: var(--mod-ink); }
-.moduleFaust:not(.orbit-mode) > .duplicate { top: 17px; right: 30px; color: var(--mod-ink); }
-.moduleFaust:not(.orbit-mode) .close { top: 18px; right: 11px; }
-.moduleFaust:not(.orbit-mode) > .update { top: 17px; left: 52px; }
+.moduleFaust > .edit { top: 18px; left: 10px; }
+.moduleFaust > .orbit-toggle { top: 17px; left: 32px; color: var(--mod-ink); }
+.moduleFaust > .duplicate { top: 17px; right: 30px; color: var(--mod-ink); }
+.moduleFaust .close { top: 18px; right: 11px; }
+.moduleFaust > .update { top: 17px; left: 52px; }
+.moduleFaust.orbit-mode > .orbit-toggle { color: var(--mod-focus); }
 .moduleFaust > .edit:hover, .moduleFaust > .duplicate:hover, .moduleFaust > .orbit-toggle:hover {
 	background-color: rgba(0, 0, 0, 0.12);
 }
@@ -66,8 +67,19 @@
 #moduleInput, #moduleOutput {
 	background: var(--mod-0);
 }
-#moduleInput > .content, #moduleOutput > .content {
+#moduleInput > .content, #moduleOutput .volume-icon {
 	filter: brightness(0) opacity(0.72);
+}
+#moduleOutput > .content { filter: none; }
+#moduleOutput .volume-icon { background-size: 40px; }
+#moduleOutput .volume-icon.limiting {
+	filter: brightness(0) opacity(0.72) drop-shadow(0 0 3px #ff6446) drop-shadow(0 0 6px #ff6446);
+}
+#moduleOutput .volume-label {
+	border-radius: 4px;
+	background: var(--mod-screen);
+	color: var(--mod-light);
+	font: 700 11px/17px var(--fp-sans);
 }
 /* the ports: jack sockets in their nuts. Around the hole, a light: green for the inputs, red for the outputs, dim, and lit
    by the signal (--level, view/PortMeters.ts) */
@@ -137,8 +149,9 @@
 	pointer-events: none;
 }
 /* the physical input and output: room for their jacks beside the icon */
-#moduleOutput > .content { margin-left: 44px; }
-#moduleInput > .content { margin-right: 44px; }
+#moduleOutput > .content, #moduleInput > .content { min-width: 52px; padding-left: 2px; padding-right: 2px; }
+#moduleOutput > .content { margin-left: 40px; }
+#moduleInput > .content { margin-right: 40px; }
 /* the ports of the modulations: small knobs, turned for the depth */
 .modulation-port {
 	background: radial-gradient(circle at 50% 30%, #55565b, #2c2c30 55%, #1c1c1f);

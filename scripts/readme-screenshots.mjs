@@ -48,19 +48,19 @@ const selector = (page, id) => page.evaluate((m) => "#" + globalThis.faustPlaygr
 async function voice(page) {
     const m = {
         clock: await add(page, "modular/Clock.dsp", 150, 60),
-        adsr: await add(page, "modular/ADSR.dsp", 150, 430),
+        adsr: await add(page, "modular/ADSR.dsp", 150, 450),
         seq: await add(page, "modular/Sequencer.dsp", 450, 60),
-        quant: await add(page, "modular/Quantizer.dsp", 790, 60),
-        lfo: await add(page, "modular/LFO.dsp", 790, 380),
-        vco: await add(page, "modular/VCO.dsp", 1100, 60),
-        vcf: await add(page, "modular/VCF.dsp", 1100, 580),
-        vca: await add(page, "modular/VCA.dsp", 1420, 330),
+        quant: await add(page, "modular/Quantizer.dsp", 800, 60),
+        lfo: await add(page, "modular/LFO.dsp", 800, 400),
+        vco: await add(page, "modular/VCO.dsp", 1130, 60),
+        vcf: await add(page, "modular/VCF.dsp", 1130, 660),
+        vca: await add(page, "modular/VCA.dsp", 1470, 350),
     };
     // the physical modules where the patch leaves room
     await page.evaluate(() => {
         const scene = globalThis.faustPlayground.scene;
-        scene["moveModule"](scene.getAudioOutput(), 1760, 380);
-        scene["moveModule"](scene.getAudioInput(), 30, 860);
+        scene["moveModule"](scene.getAudioOutput(), 1800, 400);
+        scene["moveModule"](scene.getAudioInput(), 40, 930);
     });
     await page.evaluate(async (m) => {
         const scene = globalThis.faustPlayground.scene;
@@ -214,13 +214,13 @@ const shots = {
     // The alignment guides: the centres of two modules, the edges of another.
     async align() {
         const { context, page } = await open();
-        const a = await add(page, "modular/VCO.dsp", 200, 120);
+        const a = await add(page, "modular/VCF.dsp", 200, 120);
         const b = await add(page, "modular/VCA.dsp", 600, 300);
         await page.evaluate(() => globalThis.faustPlayground.scene.patchView.select([]));
         await page.waitForTimeout(400);
         const sa = await selector(page, a), sb = await selector(page, b);
         const ba = await box(page, sa), bb = await box(page, sb);
-        // VCA dragged by its title so that its centre comes 2 px from the centre of the VCO, under it
+        // VCA dragged by its title so that its centre comes 2 px from the centre of the VCF, under it
         const grab = { x: bb.x + bb.width / 2, y: bb.y + 14 };
         const target = { x: grab.x + (ba.x + ba.width / 2) - (bb.x + bb.width / 2) + 2, y: ba.y + ba.height + 60 + 14 };
         await page.mouse.move(grab.x, grab.y);

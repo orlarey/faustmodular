@@ -2069,7 +2069,7 @@ export class Scene {
     }
     positionOutputModule(): PositionModule {
         var position: PositionModule = new PositionModule();
-        position.x = window.innerWidth - 98;
+        position.x = window.innerWidth - 110;
         position.y = window.innerHeight / 2;
         return position
     }
