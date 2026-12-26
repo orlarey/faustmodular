@@ -337,6 +337,7 @@ export class PatchView {
                     this.markWidgets(event.module.id);
                     this.renderModulationPorts(event.module.id);
                     this.redrawModule(event.module.id);
+                    this.markPlugs();
                 }
                 break;
             }
@@ -534,6 +535,23 @@ export class PatchView {
     private updateFeedbackStyle(): void {
         const feedback = this.fPatch.analyze().feedback;
         this.fCables.forEach((path, id) => path.classList.toggle("feedback", feedback.has(id)));
+        this.markPlugs();
+    }
+
+    // The ports with a cable: a plug in the jack (css/Modular.css), of the colour of its cable.
+    private markPlugs(): void {
+        const plugged = new Map<HTMLElement, boolean>();         // whether an audio cable is on it
+        for (const { from, to } of this.fPatch.getConnections()) {
+            const target = this.fPatch.getModule(to.module);
+            const audio = !target || to.port < target.numInputs;
+            const ends = [this.fLookup(from.module)?.moduleView.getPort("out", from.port), this.fLookup(to.module)?.moduleView.getPort("in", to.port)];
+            ends.forEach((port) => { if (port) plugged.set(port, audio || !!plugged.get(port)); });
+        }
+        document.querySelectorAll<HTMLElement>(".port.plugged").forEach((port) => { if (!plugged.has(port)) port.classList.remove("plugged", "plugged-modulation"); });
+        plugged.forEach((audio, port) => {
+            port.classList.add("plugged");
+            port.classList.toggle("plugged-modulation", !audio);
+        });
     }
 
     // Center of an element in the coordinates of the SVG canvas.
