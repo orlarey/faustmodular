@@ -1856,6 +1856,9 @@ a.storeLink:hover {
 	padding: 0;
 	overflow: visible;
 }
+.moduleFaust.orbit-mode > .content.placed {
+	display: none;
+}
 .placed .ui-section, .placed .ui-section .ui-section, .placed .ui-row, .placed .ui-page, .placed .ui-pages, .placed .display-place {
 	display: contents;
 	margin: 0;
