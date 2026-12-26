@@ -266,10 +266,6 @@ export class ModuleView {
                 dot.textContent = String(i + 1);
             }
             port.appendChild(dot);
-            // the end of its cable on the panel, from the plug to the edge (the cable itself is under the modules)
-            var cable = document.createElement("i");
-            cable.className = "port-cable";
-            port.appendChild(cable);
             this.fModuleContainer.appendChild(port);
             ports.push(port);
         }

@@ -1414,6 +1414,57 @@ process = vgroup("Synth", tgroup("[0]Pages", vgroup("[0]Osc", hgroup("[0]Main", 
     }, 120_000);
 });
 
+describe("cables on the panels", () => {
+    it("draws the cables of the modulations of a row to their ports, over the module and not in the way of its controls", async () => {
+        const { page, errors } = await openApp();
+        const [lfo, reverb] = await page.evaluate(async () => {
+            const { app, scene } = (globalThis as any).faustPlayground;
+            const add = async (f: string, x: number) => {
+                const n = scene.getModules().length;
+                app.uploadUrl(app, null, x, 120, location.origin + "/faust-modules/" + f);
+                while (scene.getModules().length == n) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules()[n].moduleId as string;
+            };
+            const lfo = await add("modular/LFO.dsp", 40), reverb = await add("faustlib/DattorroReverb.dsp", 380);
+            for (const label of ["Prefilter", "Decay Rate", "Level"]) {
+                const address = scene.widgetsOf(scene.getModuleById(reverb)).find((w: any) => w.label == label).address;
+                await scene.modulate({ module: lfo, port: 0 }, reverb, address, "modulate");
+            }
+            return [lfo, reverb];
+        });
+        // the end of each drawing on the panel, to the centre of its port; a point of it lets the pointer through
+        const ends = () => page.evaluate((m) => {
+            const s = (globalThis as any).faustPlayground.scene;
+            const container = s.getModuleById(m).moduleView.fModuleContainer as HTMLElement;
+            const at = (path: SVGPathElement, l: number) => { const p = path.getPointAtLength(l).matrixTransform(path.getScreenCTM()!); return [p.x, p.y]; };
+            return s.patch.connectionsTo(m).map((c: any) => {
+                const path = container.querySelector(`.panel-cable[data-cable="${c.id}"]`) as SVGPathElement;
+                const port = container.querySelector(`.modulation-port[data-port="${c.to.port}"]`)!.getBoundingClientRect();
+                const [x, y] = at(path, path.getTotalLength()), [mx, my] = at(path, path.getTotalLength() - 30);
+                return { off: Math.hypot(x - port.left - port.width / 2, y - port.top - port.height / 2), through: !document.elementFromPoint(mx, my)?.closest(".panel-cables") };
+            });
+        }, reverb);
+        for (const zoom of [1, 0.8]) {
+            await page.evaluate((z) => (globalThis as any).faustPlayground.scene.setView(z, 0, 0), zoom);
+            const all = await ends();
+            expect(all.length).toBe(3);
+            for (const { off, through } of all) {
+                expect(off).toBeLessThan(1);
+                expect(through).toBe(true);
+            }
+        }
+        // on the panel of the LFO too; a cable removed takes its drawings with it
+        const drawn = (m: string) => page.evaluate((id) => (globalThis as any).faustPlayground.scene.getModuleById(id).moduleView.fModuleContainer.querySelectorAll(".panel-cable").length, m);
+        expect(await drawn(lfo)).toBe(3);
+        await page.evaluate((m) => { const s = (globalThis as any).faustPlayground.scene; s.patch.disconnect(s.patch.connectionsTo(m)[1].id); }, reverb);
+        expect(await drawn(lfo)).toBe(2);
+        await page.waitForFunction((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.querySelectorAll(".modulation-port").length == 2, reverb);
+        for (const { off } of await ends()) expect(off).toBeLessThan(1);
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 120_000);
+});
+
 describe("buttons and checkboxes", () => {
     it("puts a button and a checkbox on the axis of their column, their names above, evenly spaced; lit while held, or when checked", async () => {
         const { page, errors } = await openApp();
