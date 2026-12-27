@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.68.0 (2026-12-27)
+
+- **The Orbit interface has the look of the panels** (faust-orbit-ui 0.5.1): it is printed on the front panel of the
+  module, on a plate sunk in it, with its grid. The settings are flat dark discs, slightly transparent, each with a dot of
+  its colour and an arc for its value; the keys, the displays and the slider are those of the modules.
+- In the Orbit, the menus and the radio buttons show their choices, in place of a slider; the map of the presets shows all
+  of them at 100 %; with many settings, the discs are smaller.
+- The ports of the modulations of an Orbit are on the vertical axis of the audio jacks, no longer astride the edge.
+
 ## 3.67.0 (2026-12-27)
 
 - **A second series of utility modules** in the Modular family, after VCV Fundamental (`Documentation/MODULAR-LIBRARY.md`,

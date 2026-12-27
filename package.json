@@ -1,7 +1,7 @@
 {
   "name": "faustmodular",
   "private": true,
-  "version": "3.67.0",
+  "version": "3.68.0",
   "description": "Online platform to combine and run Faust DSP modules",
   "scripts": {
     "dev": "vite",
@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "@grame/faustwasm": "^0.20.1",
-    "faust-orbit-ui": "0.4.1",
+    "faust-orbit-ui": "0.5.1",
     "file-saver": "^2.0.5",
     "qrcode": "^1.5.3"
   }
