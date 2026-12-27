@@ -1610,32 +1610,32 @@ li.libraryFamily.selected {
 }
 .orbit-frame {
 	position: relative;
-	margin: 10px 12px 12px;
 	box-sizing: border-box;
 }
+/* printed on the panel of the module, that has its own screws */
 .orbit-host {
 	position: absolute;
-	inset: 0;
-	border-radius: 6px;
-	overflow: hidden;
-	border: 1px solid var(--fp-accent-border-soft);
-	--orbit-bg: var(--fp-value-bg);
-	--orbit-toolbar-bg: var(--fp-panel);
-	--orbit-toolbar-line: var(--fp-accent-border-soft);
-	--orbit-pill-bg: rgba(152, 255, 210, 0.08);
-	--orbit-pill-border: var(--fp-accent-border);
-	--orbit-pill-hover-bg: rgba(152, 255, 210, 0.16);
-	--orbit-fg: var(--fp-value);
-	--orbit-fg-muted: var(--fp-text-quiet);
-	--orbit-accent-bg: var(--fp-accent);
-	--orbit-accent-fg: #0d171f;
-	--orbit-accent-border: var(--fp-accent);
+	inset: 0 1px;		/* the edges of the panel stay */
+	width: auto;
+	height: auto;
+	--orbit-screws: none;
+	--orbit-panel: var(--mod-0);
+	--orbit-ink: var(--mod-ink);
+	--orbit-plate: var(--mod-1);
 }
 .orbit-host.widget-target {
 	outline: 2px solid var(--fp-mod);
 }
-.orbit-grip {
+.orbit-grip, .orbit-grip:hover {
 	z-index: 2;
+	right: 4px;
+	bottom: 4px;
+	border-radius: 0;
+	opacity: 0.45;
+	background: linear-gradient(135deg, transparent 0 55%, var(--mod-ink) 55% 63%, transparent 63% 74%, var(--mod-ink) 74% 82%, transparent 82%);
+}
+.orbit-grip:hover {
+	opacity: 0.9;
 }
 
 /* The value of a slider or a knob: a double click types it (FaustInterfaceView.editValue) */

@@ -8,7 +8,7 @@
     sets them as a slider does (DSP, saving, history), and the host pushes them back after an undo or a
     recall (sync).
 
-    Two workarounds of faust-orbit-ui 0.4.1 (to remove when the library handles a zoomed host):
+    Two workarounds of faust-orbit-ui 0.5 (to remove when the library handles a zoomed host):
     - the stage of faustmodular is zoomed by a CSS transform: the library reads the pointer in screen
       pixels (getBoundingClientRect) but draws in CSS pixels. The five methods that read the pointer are
       wrapped so that they get it in CSS pixels;

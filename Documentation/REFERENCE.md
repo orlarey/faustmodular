@@ -156,10 +156,10 @@ each setting is a point around a centre, its value set by its distance to the ce
 them all; the Orbit has its presets and its random mixes. ◎ again gives back the classic interface. The values
 stay those of the module: a gesture in the Orbit sets them as a slider does (sound, saving, undo), and an undo or a
 recall shows them in the Orbit. The Orbit is resized by its grip; it is shown again, with its size and the layout
-of its points, when the document is opened. Its modulation ports are in a column under the title, and a cable
+of its points, when the document is opened. Its modulation ports are in a column under the title, on the axis of the audio jacks, and a cable
 dropped on one of its points modulates that setting. The Orbit shows the input widgets of the user (not the depths
 of the modulations, nor the bargraphs). `src/Modules/OrbitPanel.ts` works around two limits of faust-orbit-ui
-0.4.1 with a zoomed stage (the pointer read in screen pixels, the dropdowns placed in screen pixels), until the
+0.5 with a zoomed stage (the pointer read in screen pixels, the dropdowns placed in screen pixels), until the
 library handles them. Its icons are a subset of the Material Symbols Outlined font (Apache License 2.0) served
 with the application (`css/fonts/`): after an update of faust-orbit-ui, `npm run icon-font` downloads the subset
 of the icons it shows (a test checks the list).

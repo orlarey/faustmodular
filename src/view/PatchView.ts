@@ -133,6 +133,7 @@ interface BandDrag {
 }
 
 // Elements of a module that keep their own pointer behaviour (controls, buttons, editor).
+const ORBIT_PORT_TOP = 13;              // from the title to the first port of a modulation, beside the keys of the Orbit
 const INTERACTIVE = "input, textarea, select, button, a, .close, .minus, .max, .edit, .update, .duplicate, .orbit-toggle, .display-grip, .orbit-frame, .value-editable, .volume-icon";
 
 export class PatchView {
@@ -539,14 +540,15 @@ export class PatchView {
         // the places are counted from inside the border, if there is one
         const border = view.getModuleContainer().clientLeft;
         const edge = -MODULATION_PORT_SIZE / 2 - border;
-        // the Orbit interface: no widget to stand by; the ports in a column under the title, in their order
+        // the Orbit interface: no widget to stand by; the ports in a column under the title, in their order, on the axis
+        // of the audio jacks
         if (view.getModuleContainer().classList.contains("orbit-mode")) {
             const title = view.fTitle.getBoundingClientRect();
             state.modulations.forEach((modulation, i) => {
                 const port = this.modulationPort(id, modulation.id);
                 if (!port) return;
-                port.style.left = edge + "px";
-                port.style.top = ((title.bottom - box.top) / scale + 10 + i * (MODULATION_PORT_SIZE + 6)) + "px";
+                port.style.left = (ModuleView.PORT_SIDE + edge) + "px";
+                port.style.top = ((title.bottom - box.top) / scale + ORBIT_PORT_TOP + i * (MODULATION_PORT_SIZE + 6)) + "px";
             });
             return;
         }
