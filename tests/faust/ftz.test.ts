@@ -43,7 +43,7 @@ async function nanSamples(options: string): Promise<number[]> {
 
 describe("a NaN reaching a recursion", () => {
     it("lasts one sample at most with the options of the application", async () => {
-        expect(FAUST_COMPILE_OPTIONS).toBe("-ftz 1");
+        expect(FAUST_COMPILE_OPTIONS.split(" -")[0]).toBe("-ftz 1");
         for (const n of await nanSamples(FAUST_COMPILE_OPTIONS)) expect(n).toBeLessThanOrEqual(1);
     });
 

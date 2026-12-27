@@ -14,6 +14,9 @@
 
     "-ftz 2" also had a defect in libfaust 2.90.17 (recursions driven by a constant zeroed, grame-cncm/faust#1371),
     fixed in 2.90.19 (faustwasm 0.19.6).
+
+    "-nocert": the compiler of the experimental faustwasm (2.97) refuses a program whose delays it cannot prove
+    in range. With this option it accepts them with a warning, and holds the delays in range at run time.
 */
 
-export const FAUST_COMPILE_OPTIONS = "-ftz 1";
+export const FAUST_COMPILE_OPTIONS = "-ftz 1 -nocert";

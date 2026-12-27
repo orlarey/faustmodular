@@ -1,5 +1,7 @@
 // With the application's options ("-ftz 1"), every library module renders the same signal as
 // without denormal flushing: no module is affected by the "-ftz 2" defect (tests/faust/ftz.test.ts).
+// In double precision: the compiler (2.97) orders the operations of a flushed recursion otherwise, and
+// in single precision the roundings alone differ by more than the tolerance.
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
@@ -26,7 +28,7 @@ describe("library modules with the application's compilation options", () => {
         const differing: string[] = [];
         for (const file of files) {
             const code = fs.readFileSync(path.join(root, "..", file), "utf8");
-            const [a, b] = [await render(code, ""), await render(code, FAUST_COMPILE_OPTIONS)];
+            const [a, b] = [await render(code, "-double -nocert"), await render(code, `-double ${FAUST_COMPILE_OPTIONS}`)];
             let worst = 0;
             a.forEach((channel, c) => channel.forEach((x, t) => { worst = Math.max(worst, Math.abs(x - b[c][t])); }));
             if (worst > 1e-6) differing.push(`${path.basename(file)} (max difference ${worst.toExponential(2)})`);
