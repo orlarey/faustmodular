@@ -42,8 +42,9 @@ Then open the **Modules** menu, add a few modules, and connect them.
 The **Modules** menu holds more than 200 modules, in families:
 
 - **Modular**: the building blocks of a modular synthesizer (VCO, VCF, VCA, ADSR, LFO, Clock, Sequencer,
-  Quantizer, Mixer, MIDI to CV…) and its utilities (Slew, Logic, Divider, sequential switches, Fade, Gates…), with
-  common conventions: audio in [-1, 1], pitch 0.1 per octave, gates 0/1;
+  Quantizer, Mixer, MIDI to CV…) and its utilities (Slew, Logic, Divider, sequential switches, Fade, Gates, Shift
+  Register, Mid/Side, noises of five colors…), with common conventions: audio in [-1, 1], pitch 0.1 per octave,
+  gates 0/1;
 - **FaustPlayground**: harps, winds, bars and bowls, instruments with reverb, filters, echoes…;
 - **Faust libraries**: reverbs (Zita, JPverb, Greyhole…), compressors, the Moog filter, equalizers, guitar
   pedals, saturation, delays, drums, physical models (flute, violin, bells…), analyzers;
