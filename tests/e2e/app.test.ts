@@ -1026,6 +1026,20 @@ describe("widget styles", () => {
         expect(errors).toEqual([]);
         await page.close();
     }, 120_000);
+
+    it("shows the value at the end of a chain, the output of the display free", async () => {
+        const { page, errors } = await openApp();
+        const source = await addModule(page, "Half", 'process = vgroup("Half", 0.5);', 100);
+        const value = await addModule(page, "Value", `process = vgroup("Value", _ <: attach(_, hbargraph("Value", -1, 1)));`, 350);
+        await page.evaluate(([a, b]) => {
+            const s = (globalThis as any).faustPlayground.scene;
+            s.patch.connect({ module: a, port: 0 }, { module: b, port: 0 });
+        }, [source, value]);
+        await page.evaluate(() => (globalThis as any).faustPlayground.scene.audioGraph.getNode("output").context.resume());
+        await page.waitForFunction(() => document.querySelector(".display-bar .value")?.textContent == "0.50", null, { timeout: 10_000 });
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 120_000);
 });
 
 describe("duplication", () => {

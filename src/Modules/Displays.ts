@@ -4,6 +4,7 @@
     - its bargraphs (hbargraph, vbargraph): a bar and the value, refreshed at each frame from the values
       the DSP reports (setOutputParamHandler of faustwasm). Any Faust module can measure what it wants:
       attach(_, an.rms_envelope_rect(0.05) : ba.linear2db : hbargraph("RMS[unit:dB]", -70, 0));
+      They are alive at the end of a chain too, the output of the module free (tapOutput);
     - an oscilloscope or a spectrum of its output, for a module that declares it:
       declare display "scope";   or   declare display "spectrum";
       Drawn as faustcode draws them (ScopeDraw.ts). The display reads the widgets of the module by their
@@ -112,6 +113,7 @@ const SPECTRUM_ONLY: ScopeWidget[] = ["scale"];
 const SIZE = { width: 320, height: 140, minWidth: 160, minHeight: 80, maxWidth: 1600, maxHeight: 1000 };
 const HOLD_MS = 20;            // a new triggered image at most every HOLD_MS (faustcode: holdoff)
 const FFT = 8192;              // the analyser: the spectrum, and the triggered waveform up to half of it
+const TAP_FFT = 32;             // the least size: the samples of this analyser are not read
 const ROLL_FFT = 32768;        // the scrolling waveform: 0.68 s at 48 kHz between two frames before a sample is lost
 
 // A long duration, triggered (as the sweep of an oscilloscope): the samples are reduced to columns of `perColumn` samples
@@ -210,8 +212,8 @@ export class ModuleDisplays {
     private fFrameBox: HTMLElement | null = null;
     private fAnalyser: AnalyserNode | null = null;
 
-    // The module shows a signal (an analyser on its output): Web Audio computes it, and what feeds it
-    // (view/PortMeters.ts).
+    // The module shows a signal, by a canvas or by its bars (an analyser on its output): Web Audio computes
+    // it, and what feeds it (view/PortMeters.ts).
     get analysing(): boolean {
         return this.fAnalyser !== null;
     }
@@ -238,6 +240,7 @@ export class ModuleDisplays {
             if (address) this.fAddress.set(name, address);
         }
         if (this.fKind) this.addCanvas(context);
+        else if (this.fBars.length > 0) this.tapOutput(context, TAP_FFT);
         const hidden = allBargraphs(json.ui ?? []).length > this.fBars.length;
         if (this.fBars.length > 0 || (hidden && fHost.output)) {
             fNode.setOutputParamHandler?.((path, value) => {
@@ -301,17 +304,24 @@ export class ModuleDisplays {
         this.fCanvas = canvas;
         this.fFrameBox = frame;
         this.applySize();
-        const analyser = context.createAnalyser();
-        analyser.fftSize = FFT;
+        const analyser = this.tapOutput(context, FFT);
         analyser.smoothingTimeConstant = 0.5;
+        this.fTime = new Float32Array(analyser.fftSize);
+        this.fFreq = new Float32Array(analyser.frequencyBinCount);
+    }
+
+    // An analyser on the output of the module. Web Audio computes a module only if it leads to the speakers or to
+    // an analyser: without it, the bars of a module whose output is free would show nothing.
+    private tapOutput(context: BaseAudioContext, fftSize: number): AnalyserNode {
+        const analyser = context.createAnalyser();
+        analyser.fftSize = fftSize;
         try {
             this.fNode.connect(analyser);
         } catch (e) {
             console.warn("display: the module has no output", e);
         }
         this.fAnalyser = analyser;
-        this.fTime = new Float32Array(analyser.fftSize);
-        this.fFreq = new Float32Array(analyser.frequencyBinCount);
+        return analyser;
     }
 
     private size(): { width: number; height: number } {

@@ -12,6 +12,11 @@
 - Tests (`tests/library/utilities.test.ts`): the spectral slopes of the noises (averaged periodograms, least squares
   over the octaves from 125 Hz to 4 kHz, within 0.6 dB), their RMS and peaks; the successive values of the register;
   the mid/side round trip and the width; the three modes of Range; tracking and holding.
+- **A display with a bar shows its value at the end of a chain** (Value, Level, Stereo Level, and every module with a
+  bargraph): it stayed dark until its own output was connected, since Web Audio computes only what leads to the speakers
+  or to an analyser. Its ports are lit too.
+- **The name of a module is no longer repeated above its settings** when the two differ by their spaces: Stereo Width,
+  Random Values, Quad LFO, Switch 1 to 4…
 
 ## 3.66.0 (2026-12-26)
 

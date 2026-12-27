@@ -36,6 +36,11 @@ describe("interface layout", () => {
         expect(layoutWidgets(layout).map((w) => w.item.address)).toEqual(["/Flanger/FLANGER/0x00/Speed", "/Flanger/FLANGER/Secret/x", "/Flanger/Depth"]);
     });
 
+    it("leaves out a group named as the module with spaces, and keeps one whose name only begins as it", async () => {
+        const json = await compileJson("m", wrap("StereoWidth", `process = vgroup("Stereo Width", hslider("[0]Width", 1, 0, 2, 0.01) + vgroup("[1]Stereo", hslider("x", 0, 0, 1, 0.1)));`));
+        expect(outline(uiLayout(json.ui, "StereoWidth"))).toEqual(["Width", "# Stereo (vgroup, level 1)", "  x"]);
+    });
+
     it("keeps the bargraphs and the number entries in their place", async () => {
         const json = await compileJson("m", wrap("Meter", `process = _ <: attach(_, abs : hbargraph("[2]level", 0, 1)) : *(vgroup("Gain", nentry("[1]gain", 1, 0, 4, 0.1)));`));
         expect(outline(uiLayout(json.ui, "Meter"))).toEqual(["# Gain (vgroup, level 1)", "  gain", "level"]);

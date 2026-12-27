@@ -4,7 +4,8 @@
 
     A group is shown as a section with its label above its widgets, except:
     - the root group (the module is wrapped in a group named after it: its name is in the title bar);
-    - a group named as the module (case ignored): the library modules repeat it, vgroup("VCO", ...);
+    - a group named as the module (case, spaces, hyphens and underscores ignored): the library modules repeat it,
+      vgroup("VCO", ...), vgroup("Stereo Width", ...) in StereoWidth.dsp;
     - a group without label, or with the label Faust generates for it ("0x00");
     - a group whose widgets are all hidden ([hidden:1]).
     Its widgets stay grouped in its container: an hgroup lays them out as a row (wrapped when too wide), a
@@ -61,14 +62,19 @@ function visible(node: LayoutNode): boolean {
     return node.kind == "widget" ? !node.hidden : node.children.some(visible);
 }
 
+// A name without what differs between a file and a label: StereoWidth, "Stereo Width".
+function bareName(name: string): string {
+    return name.toLowerCase().replace(/[\s_-]+/g, "");
+}
+
 export function uiLayout(ui: UIItem[], moduleName: string): LayoutNode[] {
-    const name = moduleName.trim().toLowerCase();
+    const name = bareName(moduleName);
     const build = (item: UIItem, depth: number, level: number): LayoutNode => {
         if (!item.items) {
             return { kind: "widget", item, hidden: isHidden(item), tooltip: metaValue(item, "tooltip") ?? null };
         }
         const label = item.label.trim();
-        const named = depth > 0 && label != "" && !GENERATED_GROUP.test(label) && label.toLowerCase() != name;
+        const named = depth > 0 && label != "" && !GENERATED_GROUP.test(label) && bareName(label) != name;
         const group: LayoutGroup = {
             kind: "group", type: item.type, label: named ? label : null, title: label, tooltip: metaValue(item, "tooltip") ?? null,
             level: named ? level : level - 1, children: [],
