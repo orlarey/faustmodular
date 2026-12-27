@@ -5,6 +5,10 @@
     and ports follow it. The point under the pointer stays in place; the module is moved back into the window
     if it would leave it, and made smaller if it would not fit.
 
+    The title bar does not magnify: a module taken by its title is moved at its size on the stage, among the
+    others, so that a patch can be reorganised however far it is zoomed out. (While a cable is drawn, the title
+    magnifies as the rest: there is nothing to move.) A module already magnified stays so under its title.
+
     It stays while the pointer is on it and goes back when the pointer leaves it. While a button is pressed (a
     slider moved, a module moved, a selection drawn) nothing changes, except while a cable is drawn: the
     module under the cable is magnified, so that its widgets can be aimed at. A module moved keeps its size,
@@ -21,6 +25,7 @@ const GLIDE = 120;                      // ms of the change of size
 export interface MagnifierHost {
     zoom(): number;                                         // of the stage
     containerAt(clientX: number, clientY: number): HTMLElement | null;  // the module under a point
+    onTitle(container: HTMLElement, clientX: number, clientY: number): boolean;  // a point of its title bar
     state(): "free" | "frozen" | "cable";                   // a drag of the stage: nothing changes, but a cable
     redraw(container: HTMLElement): void;                   // its ports and cables, where it is shown
 }
@@ -73,7 +78,7 @@ export class Magnifier {
             return;
         }
         if (this.fActive) this.shrink();
-        if (!hit) {
+        if (!hit || this.taken(hit, state)) {
             this.cancel();
             return;
         }
@@ -85,9 +90,14 @@ export class Magnifier {
             this.fCandidate = null;
             const now = this.fHost.state();
             if (now == "frozen" || (this.fButtons != 0 && now != "cable") || this.fHost.zoom() >= MAGNIFY_BELOW) return;
-            if (this.fHost.containerAt(this.fLast.x, this.fLast.y) !== hit) return;
+            if (this.fHost.containerAt(this.fLast.x, this.fLast.y) !== hit || this.taken(hit, now)) return;
             this.magnify(hit, this.fLast.x, this.fLast.y);
         }, MAGNIFY_DELAY);
+    }
+
+    // On its title bar, a module is about to be moved: it keeps its size on the stage.
+    private taken(container: HTMLElement, state: string): boolean {
+        return state != "cable" && this.fHost.onTitle(container, this.fLast.x, this.fLast.y);
     }
 
     // The module at 100 % on the screen around a point, kept inside the window.

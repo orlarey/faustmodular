@@ -38,9 +38,6 @@ import type { ModuleClass } from "../Modules/ModuleClass";
 import { ModuleView } from "../Modules/ModuleView";
 import { Utilitary } from "../Utilitary";
 
-// A cable, and what is drawn of it on the panels of its two modules.
-interface CablePath { whole: string; start: string; end: string }
-
 export const MODE_SYMBOLS: Record<ModulationMode, string> = { modulate: "±", add: "+", linear: "~", multiply: "×", scale: "×", drive: "→" };
 
 // Stroke icons of the modulation types (24 x 24 viewBox, drawn with currentColor).
@@ -174,6 +171,11 @@ export class PatchView {
                 }
             }
             return null;
+        },
+        // the whole band of the title, its buttons included
+        onTitle: (container, x, y) => {
+            const title = container.querySelector(":scope > .module-title");
+            return title !== null && y < title.getBoundingClientRect().bottom;
         },
         state: () => this.fModuleDrags.size > 0 || this.fDepthDrags.size > 0 || this.fBand ? "frozen" : this.fCableDrags.size > 0 ? "cable" : "free",
         redraw: (container) => {
@@ -332,7 +334,7 @@ export class PatchView {
             case "connectionRemoved":
                 this.fCables.get(event.connection.id)?.remove();
                 this.fCables.delete(event.connection.id);
-                document.querySelectorAll(`.panel-cable[data-cable="${CSS.escape(event.connection.id)}"]`).forEach((copy) => copy.remove());
+                document.querySelectorAll(`.front-cable[data-cable="${CSS.escape(event.connection.id)}"]`).forEach((copy) => copy.remove());
                 this.updateFeedbackStyle();
                 break;
             case "arityChanged":
@@ -383,9 +385,9 @@ export class PatchView {
                 this.fPatch.disconnect(connection.id);
             }
         });
-        // pointed at on the stage, it is lit on the panels too
+        // pointed at on the stage, it is lit over the modules too
         ["pointerenter", "pointerleave"].forEach((type) => path.addEventListener(type, () =>
-            document.querySelectorAll(`.panel-cable[data-cable="${CSS.escape(connection.id)}"]`).forEach((copy) => copy.classList.toggle("pointed", type == "pointerenter"))));
+            document.querySelectorAll(`.front-cable[data-cable="${CSS.escape(connection.id)}"]`).forEach((copy) => copy.classList.toggle("pointed", type == "pointerenter"))));
         this.fSvg.appendChild(path);
         this.fCables.set(connection.id, path);
         this.redrawCable(connection);
@@ -408,40 +410,24 @@ export class PatchView {
         }
     }
 
-    // A cable is under the modules, but its ends are over the two that it connects: each module has a drawing of its
-    // own, over its controls and as large as its panel.
-    private drawCable(connection: Connection, path: SVGPathElement, cable: CablePath): void {
-        path.setAttribute("d", cable.whole);
-        const modulation = path.classList.contains("modulation");
-        for (const id of new Set([connection.from.module, connection.to.module])) {
-            const d = (id == connection.from.module ? cable.start : "") + (id == connection.to.module ? cable.end : "");
-            const container = this.fLookup(id)?.moduleView.getModuleContainer();
-            if (!container) continue;
-            let panel = container.querySelector<SVGSVGElement>(":scope > .panel-cables");
-            if (!panel) {
-                panel = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
-                panel.setAttribute("class", "panel-cables");
-                container.appendChild(panel);
-            }
-            let copy = panel.querySelector<SVGPathElement>(`[data-cable="${CSS.escape(connection.id)}"]`);
-            if (!copy) {
-                copy = document.createElementNS(SVG_NS, "path") as SVGPathElement;
-                copy.setAttribute("class", "panel-cable" + (modulation ? " panel-cable-modulation" : ""));
-                copy.dataset.cable = connection.id;
-                panel.appendChild(copy);
-            }
-            copy.setAttribute("d", d);
-            // from the coordinates of the stage to those of the module, magnified or not
-            const box = panel.getBoundingClientRect(), origin = this.toCanvas(box.left, box.top);
-            const scale = container.offsetWidth > 0 ? box.width / this.zoom / container.clientWidth : 1;
-            copy.setAttribute("transform", `scale(${1 / scale}) translate(${-origin.x} ${-origin.y})`);
-            copy.style.strokeWidth = String((modulation ? 4 : 5) * scale);
+    // A cable is drawn over all the modules, by a copy that lets the pointer through to their controls ; the path under
+    // the modules is the one that is clicked, on the stage.
+    private drawCable(connection: Connection, path: SVGPathElement, d: string): void {
+        path.setAttribute("d", d);
+        const front = this.layer("svgFront");
+        let copy = front.querySelector<SVGPathElement>(`[data-cable="${CSS.escape(connection.id)}"]`);
+        if (!copy) {
+            copy = document.createElementNS(SVG_NS, "path") as SVGPathElement;
+            copy.setAttribute("class", "front-cable" + (path.classList.contains("modulation") ? " front-cable-modulation" : ""));
+            copy.dataset.cable = connection.id;
+            front.appendChild(copy);
         }
+        copy.setAttribute("d", d);
     }
 
     // From a jack straight to the edge of its module, then the curve, then from the edge of the other module
     // straight to the port. A port among the controls of a row is reached between them, from below or from above.
-    private cablePath(from: HTMLElement, to: HTMLElement): CablePath {
+    private cablePath(from: HTMLElement, to: HTMLElement): string {
         const edge = (port: HTMLElement, side: "left" | "right"): Point => {
             const box = port.closest(".moduleFaust")!.getBoundingClientRect(), r = port.getBoundingClientRect();
             return this.toCanvas(box[side], r.top + r.height / 2);
@@ -457,13 +443,9 @@ export class PatchView {
             const above = out.y < top;
             const y = above ? b.y - sag : b.y + sag, leaving = above ? out.y : Math.max(out.y, y);
             const curve = `C${out.x + Math.max(40, distance / 2)},${leaving} ${b.x},${y} ${b.x},${b.y}`;
-            return { whole: `${start} ${curve}`, start, end: `M${out.x},${out.y} ${curve}` };
+            return `${start} ${curve}`;
         }
-        // what crosses the panel on its way, as a cable that comes back, stays under it
-        return {
-            whole: `M${a.x},${a.y} L` + PatchView.curve(out, RIGHT, into, LEFT).slice(1) + ` L${b.x},${b.y}`,
-            start, end: `M${into.x},${into.y} L${b.x},${b.y}`,
-        };
+        return `M${a.x},${a.y} L` + PatchView.curve(out, RIGHT, into, LEFT).slice(1) + ` L${b.x},${b.y}`;
     }
 
     private widgetElement(module: ModuleId, widget: string): HTMLElement | null {
@@ -605,7 +587,10 @@ export class PatchView {
 
     private updateFeedbackStyle(): void {
         const feedback = this.fPatch.analyze().feedback;
-        this.fCables.forEach((path, id) => path.classList.toggle("feedback", feedback.has(id)));
+        this.fCables.forEach((path, id) => {
+            path.classList.toggle("feedback", feedback.has(id));
+            this.layer("svgFront").querySelector(`[data-cable="${CSS.escape(id)}"]`)?.classList.toggle("feedback", feedback.has(id));
+        });
         this.markPlugs();
     }
 
@@ -838,16 +823,16 @@ export class PatchView {
         this.beginAutoScroll(e);
     }
 
-    // Over the modules: the cable that is being drawn.
-    private over(): SVGSVGElement {
+    // A drawing over the modules: svgFront, the cables, and svgOver, the one that is being drawn.
+    private layer(id: "svgFront" | "svgOver"): SVGSVGElement {
         const stage = this.fSvg.parentElement!;
-        let over = stage.querySelector<SVGSVGElement>(":scope > #svgOver");
-        if (!over) {
-            over = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
-            over.id = "svgOver";
-            stage.appendChild(over);
+        let layer = stage.querySelector<SVGSVGElement>(`:scope > #${id}`);
+        if (!layer) {
+            layer = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
+            layer.id = id;
+            stage.appendChild(layer);
         }
-        return over;
+        return layer;
     }
 
     private startCableDrag(e: PointerEvent, module: ModuleClass, port: HTMLElement): void {
@@ -855,7 +840,7 @@ export class PatchView {
         port.setPointerCapture(e.pointerId);
         const path = document.createElementNS(SVG_NS, "path") as SVGPathElement;
         path.setAttribute("class", "cable dragging");
-        this.over().appendChild(path);
+        this.layer("svgOver").appendChild(path);
         const drag: CableDrag = { module, dir: port.dataset.dir as Dir, port: Number(port.dataset.port), element: port, path, startX: e.clientX, startY: e.clientY, moved: false };
         this.fCableDrags.set(e.pointerId, drag);
         this.beginAutoScroll(e);

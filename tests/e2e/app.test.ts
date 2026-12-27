@@ -1428,8 +1428,8 @@ process = vgroup("Synth", tgroup("[0]Pages", vgroup("[0]Osc", hgroup("[0]Main", 
     }, 120_000);
 });
 
-describe("cables on the panels", () => {
-    it("draws the cables of the modulations of a row to their ports, over the module and not in the way of its controls", async () => {
+describe("cables over the modules", () => {
+    it("draws the cables over every module, those of the modulations of a row to their ports, and not in the way of the controls", async () => {
         const { page, errors } = await openApp();
         const [lfo, reverb] = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
@@ -1452,10 +1452,10 @@ describe("cables on the panels", () => {
             const container = s.getModuleById(m).moduleView.fModuleContainer as HTMLElement;
             const at = (path: SVGPathElement, l: number) => { const p = path.getPointAtLength(l).matrixTransform(path.getScreenCTM()!); return [p.x, p.y]; };
             return s.patch.connectionsTo(m).map((c: any) => {
-                const path = container.querySelector(`.panel-cable[data-cable="${c.id}"]`) as SVGPathElement;
+                const path = document.querySelector(`#stage > #svgFront > .front-cable[data-cable="${c.id}"]`) as SVGPathElement;
                 const port = container.querySelector(`.modulation-port[data-port="${c.to.port}"]`)!.getBoundingClientRect();
                 const [x, y] = at(path, path.getTotalLength()), [mx, my] = at(path, path.getTotalLength() - 30);
-                return { off: Math.hypot(x - port.left - port.width / 2, y - port.top - port.height / 2), through: !document.elementFromPoint(mx, my)?.closest(".panel-cables") };
+                return { off: Math.hypot(x - port.left - port.width / 2, y - port.top - port.height / 2), through: !document.elementFromPoint(mx, my)?.closest("#svgFront") };
             });
         }, reverb);
         for (const zoom of [1, 0.8]) {
@@ -1467,11 +1467,20 @@ describe("cables on the panels", () => {
                 expect(through).toBe(true);
             }
         }
-        // on the panel of the LFO too; a cable removed takes its drawings with it
-        const drawn = (m: string) => page.evaluate((id) => (globalThis as any).faustPlayground.scene.getModuleById(id).moduleView.fModuleContainer.querySelectorAll(".panel-cable").length, m);
-        expect(await drawn(lfo)).toBe(3);
+        // in front of the modules, one that is only on their way included, and behind the ports of the modulations
+        const order = await page.evaluate((m) => {
+            const front = Number(getComputedStyle(document.querySelector("#stage > #svgFront")!).zIndex);
+            const above = Array.from(document.querySelectorAll<HTMLElement>("#stage > .moduleFaust")).filter((e) => (Number(getComputedStyle(e).zIndex) || 0) >= front).length;
+            const container = (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer as HTMLElement;
+            const isolated = getComputedStyle(container).zIndex != "auto" || getComputedStyle(container).transform != "none";
+            return { above, isolated, port: Number(getComputedStyle(container.querySelector(".modulation-port")!).zIndex) - front };
+        }, reverb);
+        expect(order).toEqual({ above: 0, isolated: false, port: 1 });
+        // a cable removed takes its drawing with it
+        const drawn = () => page.evaluate(() => document.querySelectorAll("#svgFront > .front-cable").length);
+        expect(await drawn()).toBe(3);
         await page.evaluate((m) => { const s = (globalThis as any).faustPlayground.scene; s.patch.disconnect(s.patch.connectionsTo(m)[1].id); }, reverb);
-        expect(await drawn(lfo)).toBe(2);
+        expect(await drawn()).toBe(2);
         await page.waitForFunction((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.querySelectorAll(".modulation-port").length == 2, reverb);
         for (const { off } of await ends()) expect(off).toBeLessThan(1);
         expect(errors).toEqual([]);

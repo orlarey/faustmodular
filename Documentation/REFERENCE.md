@@ -20,7 +20,7 @@ zone at the bottom of the module, under its last widget, inputs along the left e
 hole), outputs along the right edge (a red one). The name of a port, or its number, is printed beside it. Physical
 input and output modules have as many ports as the audio devices have channels.
 
-A cable is over the two modules it connects, and under the others. The cable of a modulation hangs down to its
+The cables are over all the modules. The cable of a modulation hangs down to its
 port, between the controls of a row; the controls it covers can still be used. To delete a cable, click it
 outside of the modules.
 
@@ -68,9 +68,10 @@ outside of the modules.
 - Zoomed out under 75 %, the module under the pointer is shown at its real size after 250 ms, above the
   others, as in the Dock of macOS (the point under the pointer stays, the module is kept inside the window):
   its widgets work, and it goes back when the pointer leaves it. While a cable is drawn, the module under it is
-  magnified too, so that a widget can be aimed at. A module moved keeps its size, as when a widget is used: it
-  is moved magnified (aligned at its size on the stage) and goes back when the pointer leaves it. Zooming or
-  moving the stage ends it (`src/view/Magnifier.ts`).
+  magnified too, so that a widget can be aimed at. The title bar does not magnify: a module taken by its title
+  is moved at its size on the stage, among the others, however far the stage is zoomed out. A module already
+  magnified and then moved keeps its size (it is aligned at its size on the stage) and goes back when the pointer
+  leaves it. Zooming or moving the stage ends it (`src/view/Magnifier.ts`).
 - **The ports lit by their signal** (3.61.0, `src/view/PortMeters.ts`), discreetly: a glow inside a port, whose
   opacity follows its level, from −48 dB (off) to 0 dB (at most 40 % of white; 35 % of amber for a modulation port),
   rising at once and falling in about 150 ms. An output is metered by an `AnalyserNode` of 2048 samples on its

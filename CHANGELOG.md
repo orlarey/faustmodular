@@ -5,6 +5,12 @@
 - **The Orbit interface has the look of the panels** (faust-orbit-ui 0.5.1): it is printed on the front panel of the
   module, on a plate sunk in it, with its grid. The settings are flat dark discs, slightly transparent, each with a dot of
   its colour and an arc for its value; the keys, the displays and the slider are those of the modules.
+- **The cables are over all the modules**, those that are only on their way included; they were over the two modules they
+  connect and under the others. They still let the pointer through to the controls, and a cable is deleted by a click on
+  the stage.
+- **Zoomed out, the title bar of a module no longer magnifies it**: a module taken by its title is moved at its size on the
+  stage, among the others, so that a patch can be reorganised however far it is zoomed out. The rest of the module
+  magnifies it as before.
 - In the Orbit, the menus and the radio buttons show their choices, in place of a slider; the map of the presets shows all
   of them at 100 %; with many settings, the discs are smaller.
 - The ports of the modulations of an Orbit are on the vertical axis of the audio jacks, no longer astride the edge.

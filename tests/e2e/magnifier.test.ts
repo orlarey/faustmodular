@@ -2,7 +2,7 @@
 // real size after 250 ms, above the others, and goes back when the pointer leaves it; it stays usable (a
 // slider moved, even out of it); a module moved keeps its size, as a widget used, and is aligned at its size
 // on the stage; while a cable is drawn, the module under it is magnified, so that a widget can be aimed at
-// (a modulation).
+// (a modulation). The title bar does not magnify: the modules are reorganised at their size on the stage.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, Browser, BrowserContext, Page } from "playwright";
 import { createServer, ViteDevServer } from "vite";
@@ -77,6 +77,14 @@ describe("magnifier", () => {
         const big = await shown(page, sel);
         expect(big.magnified).toBe(true);
         expect(big.width).toBeCloseTo(big.real, 0);         // 100 % on the screen
+        // the cables stay over it
+        const order = await page.evaluate((q) => {
+            const layer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            layer.id = "svgFront";
+            const front = document.querySelector("#stage > #svgFront") ?? document.getElementById("stage")!.appendChild(layer);
+            return { cables: Number(getComputedStyle(front).zIndex), module: Number(getComputedStyle(document.querySelector(q)!).zIndex) };
+        }, sel);
+        expect(order.cables).toBeGreaterThan(order.module);
         expect(big.left).toBeGreaterThanOrEqual(8 - 0.5);
         expect(big.top).toBeGreaterThanOrEqual(48 + 8 - 0.5);
         expect(big.right).toBeLessThanOrEqual(1300 - 8 + 0.5);
@@ -135,6 +143,44 @@ describe("magnifier", () => {
         const back = await shown(page, sel);
         expect(back.magnified).toBe(false);
         expect(back.width).toBeCloseTo(back.real * 0.45, 0);
+        expect(errors).toEqual([]);
+        await context.close();
+    }, 120_000);
+
+    it("does not magnify under the title bar: the module is moved at its size on the stage", async () => {
+        const { context, page, errors, comp } = await open(0.3);
+        const sel = await selector(page, comp);
+        const small = await shown(page, sel);
+        const title = (await page.locator(`${sel} > .module-title`).boundingBox())!;
+        const x = title.x + title.width / 2, y = title.y + title.height / 2;
+        const place = () => page.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.x, comp);
+        const x0 = await place();
+        await page.mouse.move(x, y, { steps: 3 });
+        await page.waitForTimeout(500);
+        expect((await shown(page, sel)).magnified).toBe(false);
+        // moved by its title: small all along, and after the drop while the pointer stays on the title
+        await page.mouse.down();
+        await page.mouse.move(x + 90, y + 60, { steps: 6 });
+        await page.waitForTimeout(400);
+        const moving = await shown(page, sel);
+        expect(moving.magnified).toBe(false);
+        expect(moving.width).toBeCloseTo(small.width, 0);
+        await page.mouse.up();
+        const dropped = (await page.locator(`${sel} > .module-title`).boundingBox())!;
+        const cx = dropped.x + dropped.width / 2, cy = dropped.y + dropped.height / 2;
+        await page.mouse.move(cx, cy, { steps: 2 });
+        await page.waitForTimeout(500);
+        expect((await shown(page, sel)).magnified).toBe(false);
+        expect(((await place()) - x0) * 0.3).toBeGreaterThan(70);
+        // from the title to the settings: magnified; back on the title of the magnified module: it stays so
+        const now = await shown(page, sel);
+        await page.mouse.move(cx, now.top + now.height / 2, { steps: 3 });
+        await page.waitForTimeout(500);
+        expect((await shown(page, sel)).magnified).toBe(true);
+        const big = (await page.locator(`${sel} > .module-title`).boundingBox())!;
+        await page.mouse.move(big.x + big.width / 2, big.y + big.height / 2, { steps: 4 });
+        await page.waitForTimeout(400);
+        expect((await shown(page, sel)).magnified).toBe(true);
         expect(errors).toEqual([]);
         await context.close();
     }, 120_000);
