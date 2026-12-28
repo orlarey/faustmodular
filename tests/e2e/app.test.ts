@@ -339,8 +339,11 @@ describe("application", () => {
 
         // output port -> input port
         await mouseDrag(page, await centerOf(page, portSelector("3", "out", 1)), await centerOf(page, portSelector("output", "in", 1)));
-        // input port -> output port: a cross connection Volume:2 -> output:1 drawn from the output side
+        // input port -> output port: a cross connection Volume:2 -> output:1 drawn from the output side; with Cmd or Ctrl, a
+        // drag from an input that has a cable adds one (tests/e2e/replug.test.ts)
+        await page.keyboard.down("ControlOrMeta");
         await mouseDrag(page, await centerOf(page, portSelector("output", "in", 0)), await centerOf(page, portSelector("3", "out", 1)));
+        await page.keyboard.up("ControlOrMeta");
         expect(await state(page)).toMatchObject({
             connections: ["1:0>3:0", "1:0>3:1", "2:0>1:0", "3:0>output:0", "3:1>output:0", "3:1>output:1"],
             wires: 6,
