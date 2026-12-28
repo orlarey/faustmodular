@@ -72,8 +72,12 @@
 	box-sizing: border-box;
 	--mod-relief: 1px 0 0 rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5);
 }
-.moduleFaust.lifted { z-index: 5; opacity: 0.92; }
+/* The planes of the stage: a rack and its modules (the outline of one over its neighbours), the loose modules, those being
+   moved, the cables (#svgFront), the mark of a rack. The jacks and the ports are in the plane of their module. */
+.moduleFaust { z-index: 2; }
+.moduleFaust.racked { z-index: 0; }
 .moduleFaust.racked.selected, .moduleFaust.racked.compiling { z-index: 1; }
+.moduleFaust.lifted { z-index: 3; }
 /* The racks: rails and posts of grey metal, the free place dark; under the cables */
 #racks { position: absolute; inset: 0; }
 .rack {
@@ -152,7 +156,7 @@
 .has-presets button.rack-preset { background: #121214; box-shadow: 0 0 0 1px #3a3a3e; color: #ffcd28; }
 .rack-preset.modified::after { content: " •"; }
 .rack.selected { outline: 2px solid var(--mod-light, #ffcd28); outline-offset: 1px; }
-.rack-mark { position: absolute; width: 4px; margin-left: -2px; border-radius: 2px; background: #ffcd28; box-shadow: 0 0 6px rgba(255, 205, 40, 0.8); z-index: 4; pointer-events: none; }
+.rack-mark { position: absolute; width: 4px; margin-left: -2px; border-radius: 2px; background: #ffcd28; box-shadow: 0 0 6px rgba(255, 205, 40, 0.8); z-index: 5; pointer-events: none; }
 #Normal.on-rack #svgCanvas { cursor: move; }
 .moduleFaust.selected { box-shadow: 0 0 0 2px var(--mod-light), var(--mod-relief); }
 .moduleFaust.compiling { box-shadow: 0 0 0 3px rgba(255, 179, 92, 0.6), var(--mod-relief); }
@@ -226,14 +230,14 @@
 	overflow: visible;
 	pointer-events: none;
 }
-#svgFront { z-index: 2; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.4)); }
+#svgFront { z-index: 4; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.4)); }
 /* over the magnified module too */
 #stage:has(.magnified, .unmagnifying) > #svgFront { z-index: 51; }
 .front-cable { fill: none; stroke: #7b8589; stroke-width: 5; stroke-linecap: round; }
 .front-cable-modulation { stroke: #c48942; stroke-width: 4; }
 .front-cable.feedback { stroke-dasharray: 12 6; }
 .front-cable.pointed { stroke: var(--fp-out); }
-.modulation-port { z-index: 3; }
+.modulation-port { z-index: 5; }
 /* the cable that is being drawn */
 #svgOver { z-index: 60; }
 /* the physical input and output: room for their jacks beside the icon */

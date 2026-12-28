@@ -874,11 +874,12 @@ export class PatchView {
     // may have been below that height).
     private liftModules(drag: ModuleDrag): void {
         drag.moved = true;
+        // over all the modules, in a rack or not
+        drag.items.forEach((item) => item.module.moduleView.getModuleContainer().classList.add("lifted"));
         const view = this.fRackView;
         if (!view || !drag.items.some((item) => view.isRacked(item.module.moduleId))) return;
         const container = drag.clicked.moduleView.getModuleContainer();
         const grabbed = this.toCanvas(0, drag.startY).y - (parseFloat(container.style.top) || 0);
-        drag.items.forEach((item) => item.module.moduleView.getModuleContainer().classList.add("lifted"));
         view.lift(drag.items.map((item) => item.module.moduleId));
         const below = Math.max(0, grabbed - (container.offsetHeight - LIFT_MARGIN));
         drag.items.forEach((item) => { item.top += below; });

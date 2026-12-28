@@ -11,6 +11,8 @@
   with its modules.
 - **A rack is exported to a file** (.jfaust): its modules, the cables between them, its name and its presets. Opened or
   dropped, the file adds the rack to the scene.
+- **The modules of a rack are on one plane**: a loose module, or the one being moved, is over all of them; it could be over some
+  and under others, by the order in which they were made.
 - Tests: `tests/model/factory-cache.test.ts`, `tests/e2e/factory-cache.test.ts`, `tests/e2e/rack-bar.test.ts`.
 
 ## 3.72.0 (2026-12-28)

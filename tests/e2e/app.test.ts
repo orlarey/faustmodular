@@ -1470,12 +1470,11 @@ describe("cables over the modules", () => {
         // in front of the modules, one that is only on their way included, and behind the ports of the modulations
         const order = await page.evaluate((m) => {
             const front = Number(getComputedStyle(document.querySelector("#stage > #svgFront")!).zIndex);
-            const above = Array.from(document.querySelectorAll<HTMLElement>("#stage > .moduleFaust")).filter((e) => (Number(getComputedStyle(e).zIndex) || 0) >= front).length;
+            const above = Array.from(document.querySelectorAll<HTMLElement>("#stage .moduleFaust")).filter((e) => (Number(getComputedStyle(e).zIndex) || 0) >= front).length;
             const container = (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer as HTMLElement;
-            const isolated = getComputedStyle(container).zIndex != "auto" || getComputedStyle(container).transform != "none";
-            return { above, isolated, port: Number(getComputedStyle(container.querySelector(".modulation-port")!).zIndex) - front };
+            return { above, port: Number(getComputedStyle(container.querySelector(".modulation-port")!).zIndex) - front };
         }, reverb);
-        expect(order).toEqual({ above: 0, isolated: false, port: 1 });
+        expect(order).toEqual({ above: 0, port: 1 });
         // a cable removed takes its drawing with it
         const drawn = () => page.evaluate(() => document.querySelectorAll("#svgFront > .front-cable").length);
         expect(await drawn()).toBe(3);

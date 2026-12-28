@@ -207,6 +207,41 @@ describe("the gestures", () => {
         expect((await racks())[0]).toMatchObject({ x: 237, y: 137, modules: [ids.VCA, ids.VCF] });
     }, 60_000);
 
+    it("keeps the modules of a rack on one plane: a loose module is over all of them, while it is moved and after", async () => {
+        // made before the others: under them, without the planes
+        const rack = await make([ids.VCF, ids.ADSR]);
+        const frame = (await page.locator(".rack").boundingBox())!;
+        const front = (x: number, y: number) => page.evaluate(([x, y]) => {
+            const s = (globalThis as any).faustPlayground.scene;
+            return s.patchView.moduleOf(document.elementFromPoint(x, y));
+        }, [x, y]);
+        // held by its title, under the rack: the module covers the joint of the two modules of the rack, from below
+        await page.evaluate(([id, y]) => { const s = (globalThis as any).faustPlayground.scene; s.moveModule(s.getModuleById(id), 250, y); }, [ids.VCA, frame.y + frame.height + 20] as const);
+        const now = await box(ids.VCA), joint = (await box(ids.ADSR)).x;
+        expect([now.x < joint - 20, now.x + now.width > joint + 20]).toEqual([true, true]);
+        await page.mouse.move(now.title.x, now.title.y);
+        await page.mouse.down();
+        await page.mouse.move(now.title.x, frame.y + 330, { steps: 8 });
+        await settled();
+        const held = await box(ids.VCA);
+        for (const x of [joint - 15, joint + 15]) for (const dy of [30, 100]) expect(await front(x, held.y + dy)).toBe(ids.VCA);
+        // selected modules of the rack too
+        await page.evaluate((id) => (globalThis as any).faustPlayground.scene.getModuleById(id).moduleView.fModuleContainer.classList.add("selected"), ids.ADSR);
+        expect(await front(joint + 15, held.y + 60)).toBe(ids.VCA);
+        // out of the rack, overlapping it from below
+        await page.keyboard.down("Alt");
+        await page.mouse.move(now.title.x, frame.y + frame.height + 4, { steps: 4 });
+        await page.mouse.up();
+        await page.keyboard.up("Alt");
+        await settled();
+        expect((await racks()).find((r) => r.id == rack)!.modules).toEqual([ids.VCF, ids.ADSR]);
+        const dropped = await box(ids.VCA);
+        expect(dropped.y).toBeLessThan(frame.y + frame.height);
+        await page.evaluate(([id, y]) => { const s = (globalThis as any).faustPlayground.scene; s.moveModule(s.getModuleById(id), 250, y); }, [ids.VCA, frame.y + 300] as const);
+        for (const x of [joint - 15, joint + 15]) expect(await front(x, frame.y + 360)).toBe(ids.VCA);
+        expect(await page.locator(".moduleFaust.lifted").count()).toBe(0);
+    }, 60_000);
+
     it("the menus: a new rack, modules put in a rack, a rack deleted with its modules", async () => {
         await page.mouse.click(400, 300, { button: "right" });
         await page.getByText("New rack", { exact: true }).click();

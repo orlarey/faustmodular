@@ -85,6 +85,7 @@ Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 
 - **Le cadre** a une barre de titre en haut, un rail en bas et deux montants. Il est en métal gris, avec la même lumière et la même ombre que les panneaux.
 - **La place libre** : à droite du dernier module, une bande sombre de 70 pixels montre le fond du rack. C'est là que l'on dépose un module à la suite. Un rack vide a 300 pixels de place libre.
+- **Les plans.** Les modules d'un rack sont tous sur le même plan, celui du rack. Les modules libres sont devant, le module que l'on déplace devant eux, et les câbles devant tous.
 - **Les câbles pendent.** Un câble, audio ou de modulation, dans un rack ou non, est un cordon pesant tenu par ses deux bouts. Sa longueur est 1,12 fois la distance qui les sépare, plus 20 pixels. Il est élastique : quand un module bouge, il le suit, se balance, puis s'immobilise. Un câble peut passer devant une prise ou un réglage, qui restent utilisables à travers lui.
 
 # La barre de titre
