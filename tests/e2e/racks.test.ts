@@ -9,7 +9,7 @@ let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 const errors: string[] = [];
-const H = 480, RAIL = 16, POST = 22, FREE = 70;
+const H = 480, BAR = 34, RAIL = 16, POST = 22, FREE = 70;
 
 beforeAll(async () => {
     server = await createServer({ root: path.resolve(__dirname, "../.."), server: { port: 0 }, logLevel: "error" });
@@ -87,13 +87,13 @@ describe("the height of a rack", () => {
         const placed = [await box(ids.VCA), await box(ids.VCF), await box(ids.ADSR)];
         let x = 100 + POST;
         placed.forEach((b, i) => {
-            expect([b.x, b.y, b.width, b.height]).toEqual([x, 100 + RAIL, natural[i].width, H]);
+            expect([b.x, b.y, b.width, b.height]).toEqual([x, 100 + BAR, natural[i].width, H]);
             x += b.width;
         });
         const rows = [await jack(ids.VCA, "in"), await jack(ids.VCA, "out"), await jack(ids.VCF, "in"), await jack(ids.VCF, "out"), await jack(ids.ADSR, "out")];
         expect(new Set(rows.map((j) => j.y)).size).toBe(1);
         const frame = (await page.locator(".rack").boundingBox())!;
-        expect(frame).toEqual({ x: 100, y: 100, width: x - 100 + FREE + POST, height: H + 2 * RAIL });
+        expect(frame).toEqual({ x: 100, y: 100, width: x - 100 + FREE + POST, height: BAR + H + RAIL });
     }, 60_000);
 
     it("follows the tallest module, and the view of a Scope; a module out of it is as before", async () => {
@@ -262,7 +262,7 @@ describe("the cables of a rack", () => {
         for (const p of measured.filter((p) => p.x > between.x + 40 && p.x < between.x + between.width - 40)) expect(p.y).toBeGreaterThan(row + 15);
         // where it is lowest: over the rail, it takes the click
         const low = measured.reduce((a, b) => (b.y > a.y ? b : a));
-        expect(low.y).toBeGreaterThan(100 + RAIL + H);
+        expect(low.y).toBeGreaterThan(100 + BAR + H);
         await page.mouse.click(low.x, low.y);
         expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.patch.getConnections().length)).toBe(0);
     }, 60_000);
@@ -278,7 +278,7 @@ describe("the commands", () => {
         await page.keyboard.press("ControlOrMeta+d");
         await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.racks.list().length == 2, null, { timeout: 20_000 });
         const [first, second] = await racks();
-        expect(second).toMatchObject({ x: first.x, y: first.y + H + 2 * RAIL + 24 });
+        expect(second).toMatchObject({ x: first.x, y: first.y + BAR + H + RAIL + 24 });
         expect(second.modules.length).toBe(3);
         expect(second.modules.some((m) => first.modules.includes(m))).toBe(false);
         expect(await page.evaluate(([a, b]) => (globalThis as any).faustPlayground.scene.patch.getConnections().some((c: any) => c.from.module == a && c.to.module == b), [second.modules[0], second.modules[2]])).toBe(true);

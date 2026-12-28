@@ -13,6 +13,7 @@ language: fr
 - **Le modèle** — un rack, sa liste de modules, les règles.
 - **La hauteur** — celle du module le plus haut, 480 pixels au moins.
 - **Le dessin** — le cadre, la place libre, les câbles qui pendent.
+- **La barre de titre** — le nom, les presets, débrancher, exporter.
 - **Les gestes** — créer, ranger, sortir, déplacer, supprimer.
 - **Les commandes existantes** — sélection, copie, zoom, loupe, historique.
 - **Le stockage** — le document, le fichier exporté, les anciennes scènes.
@@ -37,8 +38,9 @@ Une scène contient autant de racks que l'on veut, et des modules libres à côt
 # Le modèle
 
 ```adt
-Scene ::= Scene(modules, connections, racks)
-Rack  ::= Rack(id, x, y, modules)        (* modules : liste ordonnée d'identifiants *)
+Scene  ::= Scene(modules, connections, racks)
+Rack   ::= Rack(id, name, x, y, modules, presets)   (* modules : liste ordonnée d'identifiants *)
+Preset ::= Preset(name, values)                     (* values : module → réglage → valeur *)
 ```
 
 **K1 — Un seul rack.** Un module est libre, ou dans un seul rack, à une seule place.
@@ -81,9 +83,23 @@ Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 
 # Le dessin
 
-- **Le cadre** a deux rails horizontaux, en haut et en bas, et deux montants. Il est en métal gris, avec la même lumière et la même ombre que les panneaux.
+- **Le cadre** a une barre de titre en haut, un rail en bas et deux montants. Il est en métal gris, avec la même lumière et la même ombre que les panneaux.
 - **La place libre** : à droite du dernier module, une bande sombre de 70 pixels montre le fond du rack. C'est là que l'on dépose un module à la suite. Un rack vide a 300 pixels de place libre.
 - **Les câbles pendent.** Un câble, audio ou de modulation, dans un rack ou non, est un cordon pesant tenu par ses deux bouts. Sa longueur est 1,12 fois la distance qui les sépare, plus 20 pixels. Il est élastique : quand un module bouge, il le suit, se balance, puis s'immobilise. Un câble peut passer devant une prise ou un réglage, qui restent utilisables à travers lui.
+
+# La barre de titre
+
+- **Le nom** est à gauche. Un double clic le change : Entrée le garde, Échap l'abandonne. Deux racks d'une scène ont des noms différents.
+- **Les presets** sont au centre : le preset courant, les flèches qui passent de l'un à l'autre, et **+** qui en crée un avec les réglages actuels. Un point signale que les réglages ont changé depuis. Le menu du preset permet de l'enregistrer de nouveau, de le renommer et de le supprimer.
+- **Les commandes** sont à droite : débrancher, exporter, dupliquer, supprimer le rack avec ses modules.
+
+**P1 — Le contenu d'un preset.** Un preset retient les réglages de tous les modules du rack et la profondeur de leurs modulations. Il ne retient ni les câbles, ni les modules, ni l'état des boutons que l'on tient pressés.
+
+**P2 — Le rappel.** Rappeler un preset écrit des valeurs, sans rien recompiler. Un réglage ou un module absent est ignoré. Un module ajouté après le preset garde ses réglages.
+
+**Débrancher** retire tous les câbles du rack, y compris vers l'extérieur et ceux des modulations. Le menu du rack propose aussi de ne retirer que les câbles internes.
+
+**Exporter** écrit un fichier `.jfaust` avec les modules, leurs réglages, les câbles internes, le nom et les presets. Ouvert ou déposé sur une scène, ce fichier **ajoute** le rack à la scène.
 
 # Les gestes
 
@@ -100,7 +116,7 @@ Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 
 **Sortir un module.** On le fait glisser hors du rack. Il reprend sa hauteur naturelle, et le point saisi reste sous le pointeur.
 
-**Déplacer le rack.** On le prend par un rail ou un montant. Tous ses modules le suivent. Il s'aligne sur les autres racks et sur les modules libres, comme un module.
+**Déplacer le rack.** On le prend par sa barre de titre, son rail ou un montant. Tous ses modules le suivent. Il s'aligne sur les autres racks et sur les modules libres, comme un module.
 
 **Supprimer.**
 
@@ -129,7 +145,9 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 
 ```json
 "racks": [
-  { "id": "r1", "x": 60, "y": 110, "modules": ["m3", "m7", "m4"] }
+  { "id": "r1", "name": "Basse", "x": 60, "y": 110, "modules": ["m3", "m7", "m4"],
+    "presets": [ { "name": "Doux", "values": { "m3": { "/VCF/Cutoff": 800 } } } ],
+    "preset": "Doux" }
 ]
 ```
 
@@ -142,7 +160,8 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 
 - Reprendre l'interface des modules de plus de 480 pixels.
 - Des racks à plusieurs étages.
-- Un nom ou une couleur pour chaque rack, des panneaux vides entre les modules.
+- Une couleur pour chaque rack, des panneaux vides entre les modules.
+- Le rack exporté en un seul programme Faust.
 - Publier un rack dans un magasin, comme un instrument prêt à l'emploi.
 
 # Décisions
@@ -168,6 +187,9 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 - [ ] Une scène sans rack s'exporte dans le format actuel. Une scène au format actuel s'ouvre sans changement.
 - [ ] Un fichier dont un rack cite un module inconnu s'ouvre, avec un avertissement.
 - [ ] Entre deux modules d'un même rack séparés par un troisième, le câble passe sous la rangée de prises de celui-ci.
+- [ ] Rappeler un preset redonne les réglages et les profondeurs, sans recompiler ; le point apparaît au premier réglage changé.
+- [ ] Un rack exporté puis déposé sur une autre scène s'y ajoute, avec ses câbles internes et ses presets, même si un nom de module y est déjà pris.
+- [ ] Débrancher un rack, puis annuler, redonne tous ses câbles.
 - [ ] Une fois les câbles immobiles, plus rien n'est redessiné.
 
 # Plan de réalisation

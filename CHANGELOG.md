@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.73.0 (2026-12-28)
+
+- **A module compiled once is not compiled again** (`src/compiler/FactoryCache.ts`): the browser keeps the compiled modules
+  (IndexedDB, 100 MB, the last used), each with its modulated variants. Taking a modulation off and putting it back, or
+  loading the page again, compiles nothing: a scene with `spectralFreeze` opens in a fraction of a second, instead of more
+  than ten seconds. Another version of the compiler compiles everything again.
+- **The racks have a title bar** (`src/view/RackBar.ts`): a name, changed by a double click; **presets**, the settings of all its
+  modules recalled together, without compiling; buttons to unplug all its cables, to export it, to duplicate it, and to delete it
+  with its modules.
+- **A rack is exported to a file** (.jfaust): its modules, the cables between them, its name and its presets. Opened or
+  dropped, the file adds the rack to the scene.
+- Tests: `tests/model/factory-cache.test.ts`, `tests/e2e/factory-cache.test.ts`, `tests/e2e/rack-bar.test.ts`.
+
 ## 3.72.0 (2026-12-28)
 
 - **Racks** (`Documentation/RACK-SPEC.md`): Faust modules side by side in a frame, from left to right, moved and saved

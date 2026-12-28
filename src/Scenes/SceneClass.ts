@@ -22,7 +22,7 @@ import { Confirm, Message } from "../Messages";
 import { allowedModes, defaultDepthAt, depthWidget, designatesGroup, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulatedCode, modulationSpec, WidgetDescription } from "../model/Modulation";
 import { AccMapping, Connection, MAX_CHANNELS, ModuleId, ModuleViewSettings, Patch, PortRef, PrecompiledFactory, totalInputs } from "../model/Patch";
 import { ORBIT_SIZE } from "../Modules/OrbitPanel";
-import { encodeFactoryCode, isPatchFileV2, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RACKS, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, serializePatch } from "../model/PatchFormat";
+import { encodeFactoryCode, isPatchFileV2, isRackFile, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RACKS, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, serializePatch } from "../model/PatchFormat";
 import { connectV1Links, isPatchFileV1, matchParamPath, readV1 } from "../model/PatchFormatV1";
 import { ModuleClass } from "../Modules/ModuleClass";
 import { setControlerValue } from "../Modules/FaustInterface";
@@ -30,10 +30,11 @@ import { CompileFaust, PositionModule, Utilitary } from "../Utilitary";
 import { PatchView } from "../view/PatchView";
 import { StageScroll } from "../view/StageScroll";
 import { RackView } from "../view/RackView";
-import { adoptRacks, RACK, Racks, RackState } from "../model/Racks";
+import { adoptRacks, numberedName, RACK, Racks, RackState, readdressPresets } from "../model/Racks";
 import { MenuItem, shortcut, showContextMenu } from "../view/ContextMenu";
 import { rewrapModuleCode, unwrapModuleCode, userCode, userError, wrapModuleCode } from "../model/ModuleCode";
 import { History } from "./History";
+import { saveAs } from "file-saver";
 import { normalizePatch, storedCode } from "../documents/DocumentFormat";
 import { renameAddress, uniqueName } from "../model/Resources";
 import { PortMeters } from "../view/PortMeters";
@@ -181,11 +182,25 @@ export class Scene {
             container: (id) => this.getModuleById(id)?.moduleView.getModuleContainer(),
             place: (id, x, y) => { var module = this.getModuleById(id); if (module) this.moveModule(module, x, y); },
             redraw: () => this.patchView.redrawAll(),
+        }, {
+            rename: (id, name) => { this.step(() => this.racks.rename(id, name)) },
+            presetStep: (id, step) => this.stepPreset(id, step),
+            presetNew: (id) => { this.step(() => this.newPreset(id)) },
+            presetMenu: (id, x, y) => this.presetMenu(id, x, y),
+            unplug: (id) => { this.step(() => this.unplugModules(this.racks.get(id)?.modules ?? [])) },
+            export: (id) => { this.exportRack(id) },
+            duplicate: (id) => { this.duplicateModules(this.racks.get(id)?.modules ?? [], true, [id]) },
+            remove: (id) => { this.deleteRack(id) },
+            modified: (rack) => this.presetModified(rack),
+            texts: () => {
+                var t = Utilitary.messageResource;
+                return { rename: t.rackRename, presets: t.rackPresets, previous: t.rackPresetPrevious, next: t.rackPresetNext, add: t.rackPresetNew, unplug: t.rackUnplug, export: t.rackExport, duplicate: t.menuDuplicate, remove: t.rackDelete };
+            },
         });
         this.patchView.attachRacks(this.racks, this.rackView);
         this.racks.subscribe(() => { this.markModified(); this.stageScroll?.update(); });
         this.patch.subscribe((event) => {
-            if (event.type == "moduleRemoved") this.racks.remove([event.module.id]);
+            if (event.type == "moduleRemoved") this.racks.forget(event.module.id);
             else if (event.type == "arityChanged") this.rackView.later();       // its rows of jacks, so its height
         });
         this.integrateOutput();
@@ -938,6 +953,7 @@ export class Scene {
         if (this.fRecalling == 0) {
             this.fModified = true;
             this.history?.touch();
+            this.rackView?.settingsChanged();
         }
     }
 
@@ -1059,7 +1075,10 @@ export class Scene {
         return this.editResources((snapshot) => {
             var resource = snapshot.resources!.find((r) => r.name == from);
             if (!resource) return "unknown resource";
-            for (var m of snapshot.modules.filter((m) => m.name == from)) renameSnapshotModule(m, resource, to);
+            for (var m of snapshot.modules.filter((m) => m.name == from)) {
+                renameSnapshotModule(m, resource, to);
+                snapshot.racks = readdressPresets(snapshot.racks ?? [], m.id, (a) => renameAddress(a, from, to));
+            }
             resource.name = to;
             this.documents?.resourceRenamed(from, to);
             return null;
@@ -1077,6 +1096,7 @@ export class Scene {
             var copy = { ...resource, name: uniqueName(from, snapshot.resources!.map((r) => r.name)) };
             snapshot.resources!.push(copy);
             renameSnapshotModule(m, resource, copy.name);
+            snapshot.racks = readdressPresets(snapshot.racks ?? [], m.id, (a) => renameAddress(a, from, copy.name));
             return null;
         });
     }
@@ -1095,7 +1115,9 @@ export class Scene {
 
     // Opens a patch file (version 1, 2 or 3). With documents, it becomes a new document (the open
     // one keeps its copies); otherwise it replaces the scene, after confirmation if it was modified.
-    async recallScene(json: string | null): Promise<void> {
+    // The file of a rack is added to the scene, at a point of the stage.
+    async recallScene(json: string | null, at?: { x: number; y: number }): Promise<void> {
+        if (await this.openRack(json, at)) return;
         if (json != null && this.documents) {
             await this.documents.importPatch(json);
             return;
@@ -1333,7 +1355,13 @@ export class Scene {
             }
         }
         var copies = new Map(modules.map((m) => [m.id, created.get(m.id)] as const).filter((c): c is [ModuleId, ModuleId] => c[1] !== undefined));
-        for (var rack of adoptRacks(parseRacks(fragment.racks, "racks"), (id) => copies.get(id), warnings)) this.racks.create(rack.x + dx, rack.y + dy, rack.modules);
+        var racks = parseRacks(fragment.racks, "racks");
+        // a module whose name was taken here has another group, so other addresses
+        for (var m of modules) {
+            var before = fragment.modules.find((f) => f.id == m.id)!.name, after = m.name;
+            if (before != after) racks = readdressPresets(racks, m.id, (a) => renameAddress(a, before, after));
+        }
+        for (var rack of adoptRacks(racks, (id) => copies.get(id), warnings)) this.racks.create(rack.x + dx, rack.y + dy, rack.modules, rack);
         warnings.forEach((w) => console.warn("insert:", w));
         this.patchView.select(copies.values());
         return copies;
@@ -1414,6 +1442,11 @@ export class Scene {
                     { label: t().menuCut, shortcut: shortcut("mod+X"), enabled: held.length > 0, action: () => { this.copyToClipboard(held, [r]); this.deleteRack(r); } },
                     paste,
                     { label: t().menuDuplicate, shortcut: shortcut("mod+D"), action: () => this.duplicateModules(held, true, [r]) },
+                    "separator",
+                    { label: t().rackRename, action: () => this.rackView.rename(r) },
+                    { label: t().rackExport, enabled: held.length > 0, action: () => { this.exportRack(r) } },
+                    { label: t().rackUnplug, enabled: held.length > 0, action: () => { this.step(() => this.unplugModules(held)) } },
+                    { label: t().rackUnplugInside, enabled: this.insideRack(r).length > 0, action: () => { this.step(() => this.insideRack(r).forEach((c) => this.patch.disconnect(c.id))) } },
                     "separator",
                     { label: t().rackDissolve, shortcut: shortcut("Delete"), action: () => { this.step(() => this.racks.dissolve(r)) } },
                     { label: t().rackDelete, action: () => this.deleteRack(r) },
@@ -1554,7 +1587,7 @@ export class Scene {
         if (modules.length == 0) return null;
         modules.sort((a, b) => a.x - b.x || a.y - b.y);
         var x = Math.min(...modules.map((m) => m.x)), y = Math.min(...modules.map((m) => m.y));
-        var rack = this.racks.create(x - RACK.post, y - RACK.rail, modules.map((m) => m.id));
+        var rack = this.racks.create(x - RACK.post, y - RACK.bar, modules.map((m) => m.id));
         this.patchView.selectRack(rack.id);
         return rack.id;
     }
@@ -1563,6 +1596,121 @@ export class Scene {
     putInRack(ids: ModuleId[], at: { x: number; y: number }): void {
         var rack = this.rackView.hit(at.x, at.y);
         if (rack) this.racks.insert(rack, this.rackView.slot(rack, at.x), ids);
+    }
+
+    // The cables between two modules of a rack.
+    private insideRack(id: string): Connection[] {
+        var modules = new Set(this.racks.get(id)?.modules ?? []);
+        return this.patch.getConnections().filter((c) => modules.has(c.from.module) && modules.has(c.to.module));
+    }
+
+    // The settings of a module a preset keeps: neither its buttons, pressed for a moment, nor what its interface hides (the
+    // size of a Scope), but the depths of its modulations.
+    private settingsOf(module: ModuleClass): Record<string, number> {
+        var settings: Record<string, number> = {};
+        for (var c of module.moduleControles) {
+            var { address, type, meta } = c.itemParam as any, value = parseFloat(c.value);
+            if (type == "button" || isNaN(value)) continue;
+            if (!isDepthAddress(address) && (meta ?? []).some((m: any) => "hidden" in m && m.hidden != "0")) continue;
+            settings[address] = value;
+        }
+        return settings;
+    }
+
+    private rackSettings(rack: RackState): Record<ModuleId, Record<string, number>> {
+        return Object.fromEntries(rack.modules.map((id) => [id, this.getModuleById(id)] as const)
+            .filter((e): e is [ModuleId, ModuleClass] => !!e[1]).map(([id, m]) => [id, this.settingsOf(m)]));
+    }
+
+    newPreset(id: string): void {
+        var rack = this.racks.get(id);
+        if (!rack) return;
+        var presets = rack.presets ?? [], name = numberedName("Preset", presets.map((p) => p.name));
+        this.racks.setPresets(id, [...presets, { name, values: this.rackSettings(rack) }], name);
+    }
+
+    // The settings of a preset, for the modules and the widgets that are still there.
+    applyPreset(id: string, name: string): Promise<void> {
+        return this.step(() => {
+            var rack = this.racks.get(id), preset = rack?.presets?.find((p) => p.name == name);
+            if (!rack || !preset) return;
+            for (var m of rack.modules) {
+                var module = this.getModuleById(m);
+                if (!module || !preset.values[m]) continue;
+                this.restoreParams(module, preset.values[m]);
+                this.patchView.refreshModule(m);
+            }
+            this.racks.setPresets(id, rack.presets!, name);
+            this.markModified();
+        });
+    }
+
+    private stepPreset(id: string, step: 1 | -1): void {
+        var rack = this.racks.get(id), presets = rack?.presets ?? [];
+        if (presets.length == 0) return;
+        var at = presets.findIndex((p) => p.name == rack!.preset);
+        var next = at < 0 ? (step > 0 ? 0 : presets.length - 1) : (at + step + presets.length) % presets.length;
+        this.applyPreset(id, presets[next].name);
+    }
+
+    private presetModified(rack: RackState): boolean {
+        var preset = rack.presets?.find((p) => p.name == rack.preset);
+        if (!preset) return false;
+        var now = this.rackSettings(rack);
+        return Object.entries(preset.values).some(([m, values]) => m in now && Object.entries(values).some(([a, v]) => a in now[m] && now[m][a] != v));
+    }
+
+    private presetMenu(id: string, clientX: number, clientY: number): void {
+        var t = Utilitary.messageResource, rack = this.racks.get(id);
+        if (!rack) return;
+        var presets = rack.presets ?? [], current = presets.find((p) => p.name == rack!.preset), values = this.rackSettings(rack);
+        var set = (next: typeof presets, name?: string) => { this.step(() => this.racks.setPresets(id, next, name)) };
+        showContextMenu(clientX, clientY, [
+            ...presets.map((p): MenuItem => ({ label: p.name, checked: p === current, action: () => { this.applyPreset(id, p.name) } })),
+            ...(presets.length > 0 ? ["separator" as const] : []),
+            { label: t.rackPresetNew, action: () => { this.step(() => this.newPreset(id)) } },
+            ...(current ? [
+                { label: t.rackPresetSave.replace("{name}", current.name), enabled: this.presetModified(rack), action: () => set(presets.map((p) => p === current ? { name: p.name, values } : p), current!.name) },
+                { label: t.rackPresetRename, action: () => {
+                    var name = window.prompt(t.rackPresetPrompt, current!.name)?.trim();
+                    if (!name || presets.some((p) => p !== current && p.name == name)) return;
+                    set(presets.map((p) => p === current ? { ...p, name: name! } : p), name);
+                } },
+                { label: t.rackPresetDelete.replace("{name}", current.name), action: () => set(presets.filter((p) => p !== current)) },
+            ] : []),
+        ]);
+    }
+
+    // The file of a rack: its modules, their settings and the cables between them, its name and its presets. Opened
+    // (openRack), it is added to the scene.
+    async rackFile(id: string): Promise<{ name: string; text: string } | null> {
+        var rack = this.racks.get(id);
+        if (!rack || rack.modules.length == 0) return null;
+        var fragment = await this.fragment(rack.modules, false, [id]);
+        if (!fragment) return null;
+        var used = new Set(fragment.modules.map((m) => m.name));
+        return {
+            name: rack.name.replace(/[\\/:*?"<>|]/g, "_") + ".jfaust",
+            text: JSON.stringify({ ...fragment, content: "rack", sceneName: rack.name, racks: fragment.racks!.filter((r) => r.id == id), resources: fragment.resources?.filter((r) => used.has(r.name)) }),
+        };
+    }
+
+    private async exportRack(id: string): Promise<void> {
+        var file = await this.rackFile(id);
+        if (file) saveAs(new Blob([file.text], { type: "application/json;charset=utf-8;" }), file.name);
+    }
+
+    // A file, if it is that of a rack: added to the scene, its corner at a point of the stage (in the view by default).
+    async openRack(text: string | null, at?: { x: number; y: number }): Promise<boolean> {
+        try {
+            if (!text || !isRackFile(JSON.parse(text))) return false;
+        } catch {
+            return false;
+        }
+        await this.pasteModules(text, at ?? this.toStage(60, 90));
+        await this.history.flush();
+        Utilitary.hideFullPageLoading();
+        return true;
     }
 
     // The rack, its modules and their cables.

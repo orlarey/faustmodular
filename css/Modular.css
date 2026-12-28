@@ -88,6 +88,69 @@
 		linear-gradient(#0c0c0d, #18181a 40px);
 	box-shadow: 0 1px 0 #55575c, 0 3px 0 #45474b, 0 5px 0 #323337, 0 6px 2px rgba(0, 0, 0, 0.75), 0 14px 18px rgba(0, 0, 0, 0.45), 0 24px 38px rgba(0, 0, 0, 0.4);
 }
+/* Their title bars, in place of the upper rail */
+#rackBars { position: absolute; inset: 0; pointer-events: none; }
+.rack-bar {
+	position: absolute;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 10px 0 16px;
+	border-radius: 3px 3px 0 0;
+	background: linear-gradient(#a2a4a9, #808287 2px, #595b60);
+	color: #f2f2f0;
+	font: 700 14px/20px var(--fp-sans);
+	letter-spacing: 0.4px;
+	cursor: move;
+	pointer-events: auto;
+	user-select: none;
+}
+.rack-name { flex: 1 1 0; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); }
+.rack-name input {
+	width: 100%;
+	max-width: 260px;
+	box-sizing: border-box;
+	height: 22px;
+	padding: 0 6px;
+	border: none;
+	border-radius: 4px;
+	background: var(--mod-screen, #121214);
+	color: #ffcd28;
+	font: inherit;
+	user-select: text;
+}
+.rack-presets { flex: none; display: flex; align-items: center; }
+.rack-commands { flex: 1 1 0; display: flex; justify-content: flex-end; gap: 2px; }
+.rack-bar button {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	padding: 3px;
+	border: none;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+.rack-bar button:hover { background: rgba(0, 0, 0, 0.22); }
+.rack-bar button:disabled { display: none; }
+.rack-bar button:focus-visible { outline: 2px solid #ffcd28; }
+.rack-bar svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rack-bar button.rack-preset {
+	width: auto;
+	max-width: 150px;
+	height: 22px;
+	padding: 0 10px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: inherit;
+	font: 700 11px/22px var(--fp-sans);
+	letter-spacing: 0;
+}
+.has-presets button.rack-preset { background: #121214; box-shadow: 0 0 0 1px #3a3a3e; color: #ffcd28; }
+.rack-preset.modified::after { content: " •"; }
 .rack.selected { outline: 2px solid var(--mod-light, #ffcd28); outline-offset: 1px; }
 .rack-mark { position: absolute; width: 4px; margin-left: -2px; border-radius: 2px; background: #ffcd28; box-shadow: 0 0 6px rgba(255, 205, 40, 0.8); z-index: 4; pointer-events: none; }
 #Normal.on-rack #svgCanvas { cursor: move; }

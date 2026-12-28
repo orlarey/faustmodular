@@ -214,6 +214,18 @@ export class Resources {
     outputMenuTitle: string;
     menuMinimize: string;
     menuExpand: string;
+    rackRename: string;
+    rackPresets: string;
+    rackPresetPrevious: string;
+    rackPresetNext: string;
+    rackPresetNew: string;
+    rackPresetSave: string;
+    rackPresetRename: string;
+    rackPresetPrompt: string;
+    rackPresetDelete: string;
+    rackUnplug: string;
+    rackUnplugInside: string;
+    rackExport: string;
     rackNew: string;
     rackMake: string;
     rackDissolve: string;

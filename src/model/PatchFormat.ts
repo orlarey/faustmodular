@@ -14,7 +14,7 @@
 
 import { ModulationMode, ModulationSpec } from "./Modulation";
 import { AccMapping, ModuleKind, ModuleViewSettings, Patch, PatchError, PortRef, PrecompiledFactory } from "./Patch";
-import type { RackState } from "./Racks";
+import type { RackPreset, RackState } from "./Racks";
 import type { Provenance } from "./Resources";
 
 export const PATCH_FORMAT = "faustplayground-patch";
@@ -73,6 +73,7 @@ export interface PatchFileV2 {
     connections: ConnectionFileV2[];
     resources?: ResourceFile[];         // version 4
     racks?: RackState[];                // version 5, absent without racks; the x and y of their modules mean nothing
+    content?: "rack";                   // the file of a rack exported: opened, it is added to the scene
 }
 
 export class PatchFormatError extends Error { }
@@ -189,11 +190,29 @@ export function parseRacks(value: unknown, where: string): RackState[] {
         const rack = expectObject(r, `${where}[${i}]`);
         return {
             id: expectString(rack.id, `${where}[${i}].id`),
+            // 3.72.0 did not name them
+            name: rack.name === undefined ? `Rack ${i + 1}` : expectString(rack.name, `${where}[${i}].name`),
             x: expectNumber(rack.x, `${where}[${i}].x`),
             y: expectNumber(rack.y, `${where}[${i}].y`),
             modules: expectArray(rack.modules, `${where}[${i}].modules`).map((m, j) => expectString(m, `${where}[${i}].modules[${j}]`)),
+            ...(rack.presets === undefined ? {} : { presets: expectArray(rack.presets, `${where}[${i}].presets`).map((p, j) => parsePreset(p, `${where}[${i}].presets[${j}]`)) }),
+            ...(rack.preset === undefined ? {} : { preset: expectString(rack.preset, `${where}[${i}].preset`) }),
         };
     });
+}
+
+function parsePreset(value: unknown, where: string): RackPreset {
+    const preset = expectObject(value, where);
+    const values = expectObject(preset.values, `${where}.values`);
+    return {
+        name: expectString(preset.name, `${where}.name`),
+        values: Object.fromEntries(Object.entries(values).map(([m, v]) => [m, parseParams(v, `${where}.values.${m}`)])),
+    };
+}
+
+// The file of a rack (content: "rack"), with one rack.
+export function isRackFile(data: unknown): boolean {
+    return isObject(data) && data.format == PATCH_FORMAT && data.content == "rack" && Array.isArray(data.racks) && data.racks.length == 1;
 }
 
 export function parseProvenance(value: unknown, where: string): Provenance {

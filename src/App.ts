@@ -373,7 +373,7 @@ export class App {
             } else if (type == "dsp") {
                 module!.update(filename, dsp_code);
             } else if (type == "json") {
-                Utilitary.currentScene.recallScene(reader.result!.toString());
+                Utilitary.currentScene.recallScene(reader.result!.toString(), { x, y });
             }
         };
     }

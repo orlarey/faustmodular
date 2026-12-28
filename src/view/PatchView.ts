@@ -119,6 +119,7 @@ interface ModuleDrag {
 
 interface RackDrag {
     pointer: number;
+    stage: HTMLElement;         // has the pointer once it moves: before, a click or a double click is that of the title bar
     rack: string;
     startX: number;
     startY: number;
@@ -297,13 +298,12 @@ export class PatchView {
         const f = rack ? this.fRackView!.frame(rack) : undefined;
         if (!rack || !f) return false;
         this.selectRack(rack);
-        stage.setPointerCapture(e.pointerId);
         const others = this.rackFrames(rack);
         this.fContainers.forEach((id, container) => {
             if (container.isConnected && !this.fRackView!.isRacked(id)) others.push(this.stageRect(container));
         });
         this.fRackDrag = {
-            pointer: e.pointerId, rack, startX: e.clientX, startY: e.clientY, others, moved: false,
+            pointer: e.pointerId, stage, rack, startX: e.clientX, startY: e.clientY, others, moved: false,
             from: { left: f.x, top: f.y, right: f.x + f.width, bottom: f.y + f.height },
         };
         this.beginAutoScroll(e);
@@ -313,8 +313,11 @@ export class PatchView {
     private moveRack(e: PointerEvent): void {
         const drag = this.fRackDrag!;
         const rawX = (e.clientX - drag.startX) / this.zoom, rawY = (e.clientY - drag.startY) / this.zoom;
-        drag.moved ||= Math.abs(rawX) + Math.abs(rawY) > 2 / this.zoom;
-        if (!drag.moved) return;
+        if (!drag.moved) {
+            if (Math.abs(rawX) + Math.abs(rawY) <= 2 / this.zoom) return;
+            drag.moved = true;
+            drag.stage.setPointerCapture(e.pointerId);
+        }
         const { dx, dy, guides } = align([drag.from], drag.others, rawX, rawY, { threshold: ALIGN_THRESHOLD / this.zoom, snap: !e.altKey, epsilon: 0.5 / this.zoom, extend: ALIGN_EXTEND / this.zoom });
         this.showGuides(guides);
         this.fRacks!.move(drag.rack, drag.from.left + dx, drag.from.top + dy);
@@ -344,7 +347,7 @@ export class PatchView {
                 return;
             }
             // a frame can be taken: it does not have the pointer itself
-            if (e.buttons == 0) stage.classList.toggle("on-rack", !(e.target as Element).closest(".moduleFaust, .cable, #menuContainer, #dialogue, .stage-scrollbar") && this.rackAt(e.clientX, e.clientY) !== null);
+            if (e.buttons == 0) stage.classList.toggle("on-rack", !(e.target as Element).closest(".moduleFaust, .cable, .rack-bar, #menuContainer, #dialogue, .stage-scrollbar") && this.rackAt(e.clientX, e.clientY) !== null);
             if (this.fBand?.pointer != e.pointerId) return;
             this.moveBand(e);
             this.trackAutoScroll(e);

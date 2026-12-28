@@ -5,11 +5,13 @@
     The natural height of a module is the one it has without the extension (a min-height): measured again whenever its
     interface may have changed (its code, the view of a Scope, a tab, the Orbit, minimized).
 
-    The frames do not take the pointer: the cables over them can be clicked. PatchView asks what is under it (hit).
+    The frames do not take the pointer: the cables over them can be clicked. PatchView asks what is under it (hit). Their
+    title bars (RackBar.ts) are over these cables.
 */
 
 import { RACK, rackLayout, RackLayout, Racks, RackState, Size, slotAt, slotX } from "../model/Racks";
 import type { ModuleId } from "../model/Patch";
+import { RackBar, RackBarHost } from "./RackBar";
 
 export interface RackViewHost {
     container(id: ModuleId): HTMLElement | undefined;       // the element of a module
@@ -19,7 +21,10 @@ export interface RackViewHost {
 
 export class RackView {
     private readonly fLayer = document.createElement("div");
+    private readonly fBarLayer = document.createElement("div");
     private readonly fMark = document.createElement("div");
+    private fBars = new Map<string, RackBar>();
+    private fCheck = 0;
     private fFrames = new Map<string, HTMLElement>();
     private fLayouts = new Map<string, RackLayout>();
     private fRacked = new Set<ModuleId>();
@@ -29,10 +34,12 @@ export class RackView {
     private fFrame = 0;
     private fSelected: string | null = null;
 
-    constructor(stage: HTMLElement, private readonly racks: Racks, private readonly host: RackViewHost) {
+    constructor(stage: HTMLElement, private readonly racks: Racks, private readonly host: RackViewHost, private readonly bars: RackBarHost) {
         this.fLayer.id = "racks";
         this.fMark.className = "rack-mark";
         stage.prepend(this.fLayer);         // under the cables
+        this.fBarLayer.id = "rackBars";
+        stage.querySelector(":scope > #svgCanvas")!.after(this.fBarLayer);
         stage.append(this.fMark);
         this.fMark.hidden = true;
         if (typeof ResizeObserver != "undefined") this.fObserver = new ResizeObserver(() => this.later());
@@ -106,6 +113,8 @@ export class RackView {
             if (this.fLayouts.has(id)) return;
             frame.remove();
             this.fFrames.delete(id);
+            this.fBars.get(id)?.element.remove();
+            this.fBars.delete(id);
         });
         for (const rack of racks) {
             let frame = this.fFrames.get(rack.id);
@@ -119,8 +128,30 @@ export class RackView {
             const { x, y, width, height } = this.fLayouts.get(rack.id)!.frame;
             Object.assign(frame.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
             frame.classList.toggle("selected", rack.id == this.fSelected);
+            let bar = this.fBars.get(rack.id);
+            if (!bar) {
+                bar = new RackBar(rack, this.bars);
+                this.fBars.set(rack.id, bar);
+                this.fBarLayer.append(bar.element);
+            } else {
+                bar.update(rack);
+            }
+            Object.assign(bar.element.style, { left: x + "px", top: y + "px", width: width + "px", height: RACK.bar + "px" });
         }
         if (this.fSelected && !this.fLayouts.has(this.fSelected)) this.fSelected = null;
+    }
+
+    // The settings changed: the marks of the presets, a few times a second at most.
+    settingsChanged(): void {
+        if (this.fCheck || this.fBars.size == 0) return;
+        this.fCheck = window.setTimeout(() => {
+            this.fCheck = 0;
+            this.fBars.forEach((bar) => bar.check());
+        }, 150);
+    }
+
+    rename(rack: string): void {
+        this.fBars.get(rack)?.edit();
     }
 
     /******************** WHAT IS WHERE (stage coordinates) ********************/

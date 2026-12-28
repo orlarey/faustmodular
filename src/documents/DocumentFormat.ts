@@ -13,7 +13,8 @@
                        "params": {...}, "acc": [...], "modulations": [...] } ],
       "io": { "input": { "x", "y" }, "output": { "x", "y" } },
       "connections": [ "1:0>output:0", ... ],
-      "racks": [ { "id", "x", "y", "modules": [ "<id of an instance>", ... ] } ]
+      "racks": [ { "id", "name", "x", "y", "modules": [ "<id of an instance>", ... ],
+                   "presets"?: [ { "name", "values": { "<id>": { "<address>": 0.5 } } } ], "preset"?: "<name>" } ]
     }
 
     - "racks" (Documentation/RACK-SPEC.md) is absent without racks; with it, the version is 6: an older faustmodular
@@ -206,7 +207,7 @@ export function patchFromDocument(document: DocumentV5, codeOf: (hash: string) =
 }
 
 const versionFor = (racks: RackState[] | undefined) => racks && racks.length > 0 ? DOCUMENT_VERSION_RACKS : DOCUMENT_VERSION;
-const withRacks = (racks: RackState[] | undefined) => racks && racks.length > 0 ? { racks: racks.map((r) => ({ ...r, modules: [...r.modules] })) } : {};
+const withRacks = (racks: RackState[] | undefined) => racks && racks.length > 0 ? { racks } : {};
 
 // The content compared to tell whether a document is modified: everything but the name.
 export function documentContent(document: DocumentV5): string {

@@ -142,7 +142,7 @@ You can also:
 - Modules snap to the **edges and centres** of the others while you move them (Alt: no snapping).
 - Drag a rectangle on the empty stage, or Shift-click, to select several modules.
 - **Racks**: right-click the stage for a new one, drop modules in it; they stand side by side at the same height, and move
-  with its frame.
+  with its frame. Its title bar has its name, its **presets**, and buttons to unplug it, to export it to a file and to duplicate it.
 - **Undo** anything with Ctrl/Cmd-Z.
 
 <table><tr>

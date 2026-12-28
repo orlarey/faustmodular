@@ -218,6 +218,7 @@ export class FileMenu {
 
     // A scene from its text, as a new document named `name`.
     async openText(text: string, name: string, handle: SceneFileHandle | null = null): Promise<boolean> {
+        if (await Utilitary.currentScene.openRack(text)) return true;       // added to the scene shown
         const documents = this.fDocuments();
         if (!documents) {
             await Utilitary.currentScene.recallScene(text);

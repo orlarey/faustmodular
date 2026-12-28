@@ -79,6 +79,9 @@ outside of the modules.
   keeps its size (it is aligned at its size on the stage) and goes back when the pointer leaves it. Zooming or moving the stage ends it (`src/view/Magnifier.ts`).
 - **Racks** (`src/model/Racks.ts`, `src/view/RackView.ts`; `RACK-SPEC.md`): modules side by side, as high as the tallest one,
   480 pixels at least. A module being dragged keeps its place in its rack until it is dropped.
+  Its title bar (`src/view/RackBar.ts`): name, presets, unplug, export, duplicate, delete.
+- **The compiled modules are kept** by the browser (`src/compiler/FactoryCache.ts`): by program, options and version of the
+  compiler; 100 MB, those used last.
 - **The ports lit by their signal** (3.61.0, `src/view/PortMeters.ts`), discreetly: a glow inside a port, whose
   opacity follows its level, from −48 dB (off) to 0 dB (at most 40 % of white; 35 % of amber for a modulation port),
   rising at once and falling in about 150 ms. An output is metered by an `AnalyserNode` of 2048 samples on its
