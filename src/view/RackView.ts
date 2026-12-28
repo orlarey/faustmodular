@@ -146,14 +146,6 @@ export class RackView {
         return Array.from(this.fLayouts, ([id, l]) => ({ id, ...l.frame }));
     }
 
-    // Two modules of the same rack: the height under their jacks, where their cable hangs.
-    hanging(a: ModuleId, b: ModuleId): number | null {
-        for (const layout of this.fLayouts.values()) {
-            if (layout.places.some((p) => p.id == a) && layout.places.some((p) => p.id == b)) return layout.frame.y + RACK.rail + layout.height;
-        }
-        return null;
-    }
-
     isRacked(id: ModuleId): boolean {
         return this.fRacked.has(id);
     }

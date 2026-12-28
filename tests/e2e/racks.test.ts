@@ -257,9 +257,9 @@ describe("the cables of a rack", () => {
         const [from, to] = [await jack(ids.VCF, "out"), await jack(ids.VCA, "in")];
         expect(Math.hypot(measured[0].x - from.x, measured[0].y - from.y)).toBeLessThan(1);
         expect(Math.hypot(measured[400].x - to.x, measured[400].y - to.y)).toBeLessThan(1);
-        // never on a jack of the module between (radius 15, half a cable 2.5)
-        const between = await jack(ids.ADSR, "out");
-        expect(Math.min(...measured.map((p) => Math.hypot(p.x - between.x, p.y - between.y)))).toBeGreaterThan(17);
+        // under the jacks of the module between, on most of its width
+        const between = await box(ids.ADSR), row = (await jack(ids.ADSR, "out")).y;
+        for (const p of measured.filter((p) => p.x > between.x + 40 && p.x < between.x + between.width - 40)) expect(p.y).toBeGreaterThan(row + 15);
         // where it is lowest: over the rail, it takes the click
         const low = measured.reduce((a, b) => (b.y > a.y ? b : a));
         expect(low.y).toBeGreaterThan(100 + RAIL + H);

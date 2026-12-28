@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.72.0 (unreleased)
+## 3.72.0 (2026-12-28)
 
 - **Racks** (`Documentation/RACK-SPEC.md`): Faust modules side by side in a frame, from left to right, moved and saved
   together. A rack is as high as its tallest module, 480 pixels at least; the others are extended downwards, their jacks on
@@ -8,11 +8,14 @@
   - *New rack* in the menu of the stage, *Put in a rack* in that of the modules. A module dropped over a rack takes the
     place the line shows; dropped out of it, it leaves it. A module added over a rack goes in it.
   - A rack is moved by its frame. *Delete* takes it apart, its modules stay; its menu also deletes it with its modules.
-  - Between two modules of a rack, the cables hang under the jacks.
   - Duplicate, copy and paste apply to a rack; every gesture is undone.
+- **The cables are heavy and elastic** (`src/view/Cords.ts`): each is a cord 1.12 times as long as the distance between its
+  ends, plus 20 pixels, that hangs between them, audio or modulation, in a rack or not, in the hand too. When a module
+  moves, its cables follow, swing, and are still within a second; nothing is computed then. No swing when the system asks for
+  less motion.
 - A scene with racks is saved in a new version of the formats (documents: 6, exported files: 5), which an older
   faustmodular refuses; a scene without racks is saved as before.
-- Tests: `tests/model/racks.test.ts`, `tests/e2e/racks.test.ts`.
+- Tests: `tests/model/racks.test.ts`, `tests/e2e/racks.test.ts`, `tests/model/cords.test.ts`, `tests/e2e/cords.test.ts`.
 
 ## 3.71.0 (2026-12-28)
 

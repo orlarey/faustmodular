@@ -33,6 +33,7 @@
 
 import { CONTROLS, Magnifier, TOP } from "./Magnifier";
 import { AutoScroll } from "./AutoScroll";
+import { Cords, Point } from "./Cords";
 import type { RackView } from "./RackView";
 import type { Racks } from "../model/Racks";
 import type { ModulationMode } from "../model/Modulation";
@@ -60,11 +61,6 @@ const MODULATION_PORT_SIZE = 22;
 const DEPTH_PER_PIXEL = 0.01;
 const FINE_DEPTH_PER_PIXEL = 0.001;
 
-// Direction in which a cable leaves a port: right for the outputs (right edge), left for the audio
-// inputs and the modulation ports (left edge).
-const RIGHT: Point = { x: 1, y: 0 };
-const LEFT: Point = { x: -1, y: 0 };
-
 // What the view needs from the scene to modulate widgets.
 export interface ModulationHandler {
     allowedModes(module: ModuleId, widget: string): ModulationMode[];
@@ -87,11 +83,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 type Dir = "in" | "out";
 
-interface Point {
-    x: number;
-    y: number;
-}
-
 type DropTarget =
     | { kind: "port"; element: HTMLElement; module: ModuleId; port: number }
     | { kind: "bus"; element: HTMLElement; module: ModuleId }
@@ -107,6 +98,7 @@ interface CableDrag {
     port: number;
     element: HTMLElement;
     path: SVGPathElement;
+    cord: string;               // its cord (view/Cords.ts)
     target?: DropTarget;
     startX: number;
     startY: number;
@@ -138,8 +130,6 @@ interface RackDrag {
 // Alignment guides (Alignment.ts): magnetism threshold and length beyond the modules, in screen pixels.
 const ALIGN_THRESHOLD = 4;
 const ALIGN_EXTEND = 8;
-// The cables that hang in a rack turn this far above the bottom of the modules: under the last row of jacks.
-const HANG_ABOVE = 22;
 
 interface BandDrag {
     startX: number;
@@ -436,6 +426,7 @@ export class PatchView {
             case "connectionRemoved":
                 this.fCables.get(event.connection.id)?.remove();
                 this.fCables.delete(event.connection.id);
+                this.fCords.remove(event.connection.id);
                 document.querySelectorAll(`.front-cable[data-cable="${CSS.escape(event.connection.id)}"]`).forEach((copy) => copy.remove());
                 this.updateFeedbackStyle();
                 break;
@@ -503,33 +494,22 @@ export class PatchView {
         if (modulation) {
             // ends on the modulation port, next to the widget
             const port = this.modulationPort(connection.to.module, modulation.id);
-            if (port) this.drawCable(connection, path, this.cablePath(from, port));
+            if (port) this.drawCable(connection, path, from, port);
             return;
         }
         const to = this.fLookup(connection.to.module)?.moduleView.getPort("in", connection.to.port);
         if (to) {
-            const low = this.fRackView?.hanging(connection.from.module, connection.to.module) ?? null;
-            this.drawCable(connection, path, low === null ? this.cablePath(from, to) : this.hangingPath(from, to, low));
+            this.drawCable(connection, path, from, to);
         }
     }
 
-    // Between two modules of a rack, whose jacks are on the same lines, a cable hangs: from its jack to the edge of the
-    // module, down between the two modules beside it, under all the jacks, and up again. It covers neither the jacks
-    // nor their names. `bottom`: that of the modules.
-    private hangingPath(from: HTMLElement, to: HTMLElement, bottom: number): string {
-        const side = (port: HTMLElement, name: "left" | "right") => this.toCanvas(port.closest(".moduleFaust")!.getBoundingClientRect()[name], 0).x;
-        const a = this.center(from), b = this.center(to), out = side(from, "right"), into = side(to, "left");
-        // side by side: a short cord
-        if (Math.abs(into - out) < 2) return `M${a.x},${a.y} C${out},${Math.max(a.y, b.y) + 30} ${into},${Math.max(a.y, b.y) + 30} ${b.x},${b.y}`;
-        const low = Math.max(bottom - HANG_ABOVE, a.y, b.y), sag = low + Math.min(130, 24 + Math.abs(into - out) * 0.12), r = 8;
-        const corner = (x: number, y: number) => `Q${x},${y} ${x},${Math.min(low, y + r)}`;
-        return `M${a.x},${a.y} L${out - r},${a.y} ${corner(out, a.y)} L${out},${low} C${out},${sag} ${into},${sag} ${into},${low} L${into},${Math.min(low, b.y + r)} Q${into},${b.y} ${into + r},${b.y} L${b.x},${b.y}`;
-    }
+    // The cables hang between their ports, and swing when one moves (view/Cords.ts).
+    private readonly fCords = new Cords();
+    private fPlugged: Point | null = null;      // where the belly of the cable just plugged was, in the hand
 
     // A cable is drawn over all the modules, by a copy that lets the pointer through to their controls ; the path under
     // the modules is the one that is clicked, on the stage.
-    private drawCable(connection: Connection, path: SVGPathElement, d: string): void {
-        path.setAttribute("d", d);
+    private drawCable(connection: Connection, path: SVGPathElement, from: HTMLElement, to: HTMLElement): void {
         const front = this.layer("svgFront");
         let copy = front.querySelector<SVGPathElement>(`[data-cable="${CSS.escape(connection.id)}"]`);
         if (!copy) {
@@ -538,30 +518,11 @@ export class PatchView {
             copy.dataset.cable = connection.id;
             front.appendChild(copy);
         }
-        copy.setAttribute("d", d);
-    }
-
-    // From a jack straight to the edge of its module, then the curve, then from the edge of the other module
-    // straight to the port. A port among the controls of a row is reached between them, from below or from above.
-    private cablePath(from: HTMLElement, to: HTMLElement): string {
-        const edge = (port: HTMLElement, side: "left" | "right"): Point => {
-            const box = port.closest(".moduleFaust")!.getBoundingClientRect(), r = port.getBoundingClientRect();
-            return this.toCanvas(box[side], r.top + r.height / 2);
-        };
-        const a = this.center(from), b = this.center(to), out = edge(from, "right"), into = edge(to, "left");
-        const start = `M${a.x},${a.y} L${out.x},${out.y}`;
-        // the size of the other module on the stage: 1, or that of the magnifier
-        const target = to.closest<HTMLElement>(".moduleFaust")!, size = target.getBoundingClientRect().width / this.zoom / Math.max(1, target.offsetWidth);
-        if (b.x - into.x > (ModuleView.PORT_SIDE + 2) * size) {
-            // it hangs, under the names of the controls, unless it comes from above the module
-            const top = this.toCanvas(0, target.getBoundingClientRect().top).y;
-            const distance = Math.hypot(b.x - out.x, b.y - out.y), sag = Math.min(120, Math.max(60, distance / 3));
-            const above = out.y < top;
-            const y = above ? b.y - sag : b.y + sag, leaving = above ? out.y : Math.max(out.y, y);
-            const curve = `C${out.x + Math.max(40, distance / 2)},${leaving} ${b.x},${y} ${b.x},${b.y}`;
-            return `${start} ${curve}`;
-        }
-        return `M${a.x},${a.y} L` + PatchView.curve(out, RIGHT, into, LEFT).slice(1) + ` L${b.x},${b.y}`;
+        const drawn = copy;
+        this.fCords.set(connection.id, this.center(from), this.center(to), (d) => {
+            path.setAttribute("d", d);
+            drawn.setAttribute("d", d);
+        }, this.fPlugged);
     }
 
     private widgetElement(module: ModuleId, widget: string): HTMLElement | null {
@@ -783,18 +744,6 @@ export class PatchView {
         return { x: (clientX - svgRect.left) / this.zoom, y: (clientY - svgRect.top) / this.zoom };
     }
 
-    // Cable from a to b, leaving a in the direction da and b in the direction db: two audio ports
-    // (both down) give a hanging cable, as with patch cords. A zero direction (the pointer end of a
-    // cable being drawn) has no tangent.
-    static curve(a: Point, da: Point, b: Point, db: Point): string {
-        const c = Math.max(40, Math.hypot(b.x - a.x, b.y - a.y) / 2);
-        return `M${a.x},${a.y} C${a.x + da.x * c},${a.y + da.y * c} ${b.x + db.x * c},${b.y + db.y * c} ${b.x},${b.y}`;
-    }
-
-    private static direction(port: HTMLElement): Point {
-        return port.classList.contains("port-output") ? RIGHT : LEFT;
-    }
-
     /******************** POINTER INTERACTIONS ********************/
 
     private onPointerDown(e: PointerEvent, module: ModuleClass): void {
@@ -898,9 +847,12 @@ export class PatchView {
                 queueMicrotask(() => this.onOutputClick?.(module.moduleId, port, e.clientX, e.clientY));
             } else if (commit) {
                 this.setTarget(cableDrag, this.findTarget(cableDrag, e));
+                this.fPlugged = this.fCords.belly(cableDrag.cord);
                 this.connect(cableDrag);
+                this.fPlugged = null;
             }
             this.setTarget(cableDrag, undefined);
+            this.fCords.remove(cableDrag.cord);
             cableDrag.path.remove();
         }
         this.endAutoScroll();
@@ -999,7 +951,7 @@ export class PatchView {
         const path = document.createElementNS(SVG_NS, "path") as SVGPathElement;
         path.setAttribute("class", "cable dragging");
         this.layer("svgOver").appendChild(path);
-        const drag: CableDrag = { module, dir: port.dataset.dir as Dir, port: Number(port.dataset.port), element: port, path, startX: e.clientX, startY: e.clientY, moved: false };
+        const drag: CableDrag = { module, dir: port.dataset.dir as Dir, port: Number(port.dataset.port), element: port, path, cord: `hand ${e.pointerId}`, startX: e.clientX, startY: e.clientY, moved: false };
         this.fCableDrags.set(e.pointerId, drag);
         this.beginAutoScroll(e);
         this.moveCable(drag, e);
@@ -1009,9 +961,7 @@ export class PatchView {
         drag.moved ||= Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 4;
         const start = this.center(drag.element);
         const pointer = this.toCanvas(e.clientX, e.clientY);
-        const none: Point = { x: 0, y: 0 };
-        const leaving = PatchView.direction(drag.element);
-        drag.path.setAttribute("d", drag.dir == "out" ? PatchView.curve(start, leaving, pointer, none) : PatchView.curve(pointer, none, start, leaving));
+        this.fCords.set(drag.cord, start, pointer, (d) => drag.path.setAttribute("d", d));
         const target = this.findTarget(drag, e);
         this.setTarget(drag, target);
     }

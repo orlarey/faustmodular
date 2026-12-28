@@ -20,8 +20,8 @@ zone at the bottom of the module, under its last widget, inputs along the left e
 hole), outputs along the right edge (a red one). The name of a port, or its number, is printed beside it. Physical
 input and output modules have as many ports as the audio devices have channels.
 
-The cables are over all the modules. The cable of a modulation hangs down to its
-port, between the controls of a row; the controls it covers can still be used. To delete a cable, click it
+The cables are over all the modules. They are cords, a little longer than the distance
+between their ends, that hang and swing (`src/view/Cords.ts`); the controls they cover can still be used. To delete a cable, click it
 outside of the modules.
 
 - Drag from a port and release on a port of the other kind to connect these two channels. Several

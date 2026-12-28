@@ -83,7 +83,7 @@ Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 
 - **Le cadre** a deux rails horizontaux, en haut et en bas, et deux montants. Il est en métal gris, avec la même lumière et la même ombre que les panneaux.
 - **La place libre** : à droite du dernier module, une bande sombre de 70 pixels montre le fond du rack. C'est là que l'on dépose un module à la suite. Un rack vide a 300 pixels de place libre.
-- **Les câbles pendent.** Les prises d'un rack sont alignées. Un câble horizontal passerait donc sur les prises et les noms des modules intermédiaires. Entre deux modules d'un même rack, le câble descend sous ses prises, passe devant le rail du bas et remonte. Sa flèche croît avec la distance. Les autres câbles gardent leur dessin actuel, ainsi que ceux des modulations.
+- **Les câbles pendent.** Un câble, audio ou de modulation, dans un rack ou non, est un cordon pesant tenu par ses deux bouts. Sa longueur est 1,12 fois la distance qui les sépare, plus 20 pixels. Il est élastique : quand un module bouge, il le suit, se balance, puis s'immobilise. Un câble peut passer devant une prise ou un réglage, qui restent utilisables à travers lui.
 
 # Les gestes
 
@@ -150,7 +150,7 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 - La hauteur utile est celle du module le plus haut, et au moins 480 pixels. Aucun module n'est réduit.
 - Les modules se touchent, sans trous.
 - Défaire un rack conserve ses modules.
-- Les câbles pendent entre deux modules d'un même rack.
+- Tous les câbles pendent, selon la même règle.
 - L'entrée et la sortie audio restent hors des racks.
 
 # Critères d'acceptation
@@ -167,7 +167,8 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 - [ ] Une scène avec deux racks, enregistrée, exportée puis rouverte, est identique.
 - [ ] Une scène sans rack s'exporte dans le format actuel. Une scène au format actuel s'ouvre sans changement.
 - [ ] Un fichier dont un rack cite un module inconnu s'ouvre, avec un avertissement.
-- [ ] Entre deux modules d'un même rack séparés par un troisième, le câble ne passe pas sur les prises de celui-ci.
+- [ ] Entre deux modules d'un même rack séparés par un troisième, le câble passe sous la rangée de prises de celui-ci.
+- [ ] Une fois les câbles immobiles, plus rien n'est redessiné.
 
 # Plan de réalisation
 
