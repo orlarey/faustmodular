@@ -11,20 +11,20 @@ language: fr
 ::: toc+
 - **Objet** — ranger les modules d'un instrument comme dans un synthétiseur modulaire.
 - **Le modèle** — un rack, sa liste de modules, les règles.
-- **La hauteur** — 480 pixels, étendre ou réduire, ce que cela donne sur la bibliothèque.
+- **La hauteur** — celle du module le plus haut, 480 pixels au moins.
 - **Le dessin** — le cadre, la place libre, les câbles qui pendent.
 - **Les gestes** — créer, ranger, sortir, déplacer, supprimer.
 - **Les commandes existantes** — sélection, copie, zoom, loupe, historique.
 - **Le stockage** — le document, le fichier exporté, les anciennes scènes.
 - **Hors périmètre** — ce que cette version laisse de côté.
-- **Décisions** — les choix acquis et ceux à valider.
+- **Décisions** — les choix retenus.
 - **Critères d'acceptation** — ce que les tests vérifient.
 - **Plan de réalisation** — les étapes, dans l'ordre.
 :::
 
 # Objet
 
-Un **rack** est une liste de modules Faust, placés côte à côte de gauche à droite dans un cadre. Il leur donne à tous la même hauteur. On le déplace d'un geste, et la scène l'enregistre.
+Un **rack** est une liste de modules Faust, placés côte à côte de gauche à droite dans un cadre. Il leur donne à tous la même hauteur, celle du plus haut. On le déplace d'un geste, et la scène l'enregistre.
 
 Un rack est une affaire de disposition. **Il ne change ni le son, ni les câbles, ni le code des modules** : y ranger un module ne le recompile pas et ne coupe pas l'audio.
 
@@ -32,7 +32,7 @@ Une scène contient autant de racks que l'on veut, et des modules libres à côt
 
 ![Maquette d'un rack de six modules](images/rack.png)
 
-*Maquette : six modules de la famille Modular dans un rack. Sequencer et VCO sont réduits, les quatre autres sont étendus vers le bas.*
+*Maquette : six modules de la famille Modular dans un rack. Sequencer, le plus haut, donne sa hauteur au rack ; les cinq autres sont étendus vers le bas.*
 
 # Le modèle
 
@@ -49,35 +49,35 @@ Rack  ::= Rack(id, x, y, modules)        (* modules : liste ordonnée d'identifi
 
 **K4 — La place se déduit.** Le rack a une position ; ses modules n'en ont pas d'autre que leur rang. Leurs coordonnées sont calculées.
 
-**K5 — La même hauteur partout.** Tous les racks ont la même hauteur utile, H = 480 pixels au zoom 100 %.
+**K5 — La hauteur s'adapte.** La hauteur utile d'un rack est celle de son module le plus haut, et au moins 480 pixels au zoom 100 %.
+
+**K6 — Une seule taille.** Un module garde sa taille dans un rack. Une prise, un bouton ou un texte a donc la même taille dans toute la scène.
 
 # La hauteur
 
-Soit h la hauteur naturelle d'un module, celle qu'il a hors du rack, et w sa largeur.
+La hauteur naturelle hᵢ d'un module est celle qu'il a hors du rack. La hauteur utile du rack est :
+
+H = max(480, h₁, …, hₙ)
+
+Le panneau d'un module moins haut que H est **étendu vers le bas**. Ses réglages restent en haut. Ses prises sont fixées au bas du panneau : elles descendent avec lui, et s'alignent d'un module à l'autre.
+
+Le module mᵢ est placé à la distance w₁ + … + wᵢ₋₁ du bord gauche de la partie utile, où wⱼ est la largeur du module mⱼ.
+
+**La hauteur naturelle change** quand le code du module est modifié, quand le Scope change de vue ou de taille, quand le module passe en Orbit, ou quand on le minimise. Le rack recalcule alors sa hauteur et les places de ses modules. Son coin supérieur gauche ne bouge pas.
+
+**Ce que donne le minimum de 480.** Sur les 236 modules livrés avec faustmodular 3.71.0, mesurés dans Chromium, 179 (76 %) tiennent dans 480 pixels. Un rack fait de ces modules a la hauteur minimale, et ces racks s'empilent. Dans les familles les plus utiles en rack, six modules dépassent :
 
 ```tsv
-cas	échelle	hauteur montrée	largeur montrée
-h ≤ H	1	H : le panneau est étendu vers le bas	w
-h > H	s = H / h	H : le module entier est réduit	s · w
+module	hauteur
+Sequencer	865
+Mixer4to2	556
+Scope (forme d'onde)	548
+VCO	539
+MidiCV	501
+OctoSpat	485
 ```
 
-- **Étendu** : les réglages restent en haut, à leur taille. Les prises sont fixées au bas du panneau : elles descendent avec lui, et s'alignent d'un module à l'autre.
-- **Réduit** : tout est réduit dans la même proportion, réglages, textes, prises et vis. Le module reste utilisable à cette taille.
-
-Avec la liste m₁, …, mₙ, le module mᵢ est placé à la distance s₁·w₁ + … + sᵢ₋₁·wᵢ₋₁ du bord gauche de la partie utile.
-
-**La hauteur naturelle change** quand le code du module est modifié, quand le Scope change de vue ou de taille, quand le module passe en Orbit, ou quand on le minimise. Le rack recalcule alors l'échelle et la place de tous ses modules.
-
-**Ce que donne H = 480.** Les 236 modules livrés avec faustmodular 3.71.0, mesurés dans Chromium :
-
-```tsv
-modules	nombre	part
-à leur taille, étendus	179	76 %
-réduits, échelle d'au moins 0,7	48	20 %
-réduits, échelle de moins de 0,7	9	4 %
-```
-
-Les deux plus réduits sont `Whistles` (0,44) et `Sequencer` (0,55), qui empilent leurs curseurs dans une seule colonne.
+Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 
 # Le dessin
 
@@ -98,7 +98,7 @@ Les deux plus réduits sont `Whistles` (0,44) et `Sequencer` (0,55), qui empilen
 
 **Changer l'ordre.** On fait glisser un module dans son rack, avec le même trait.
 
-**Sortir un module.** On le fait glisser hors du rack. Il reprend sa taille naturelle, et le point saisi reste sous le pointeur.
+**Sortir un module.** On le fait glisser hors du rack. Il reprend sa hauteur naturelle, et le point saisi reste sous le pointeur.
 
 **Déplacer le rack.** On le prend par un rail ou un montant. Tous ses modules le suivent. Il s'aligne sur les autres racks et sur les modules libres, comme un module.
 
@@ -111,7 +111,7 @@ Supprimer un module du rack	les modules suivants se rapprochent
 *Supprimer le rack et ses modules*	tout disparaît, câbles compris
 ```
 
-Quand un rack est défait, ses modules reprennent leur taille naturelle. Ils sont posés côte à côte, dans leur ordre, à partir de la place du premier : aucun n'en recouvre un autre.
+Quand un rack est défait, ses modules restent à leur place et reprennent leur hauteur naturelle.
 
 # Les commandes existantes
 
@@ -120,7 +120,7 @@ Quand un rack est défait, ses modules reprennent leur taille naturelle. Ils son
 - **Copier, couper, coller** s'appliquent à un rack sélectionné, d'une scène à l'autre aussi.
 - **Historique.** Chaque geste est une étape : créer, ranger, sortir, déplacer, défaire. Annuler rend au rack sa place et son ordre.
 - **Zoom ajusté à la fenêtre et barres de défilement** : le rack compte avec son cadre.
-- **Loupe.** Elle montre un module à sa taille réelle quand sa taille apparente est inférieure à 75 %. Dans un rack, la taille apparente est le zoom de la scène multiplié par l'échelle du module. `Sequencer` est donc agrandi même au zoom 100 %, dès que la souris s'arrête sur un de ses réglages.
+- **Loupe** : elle fonctionne dans un rack comme sur un module libre.
 - **Export en Faust.** Le programme produit est le même avec ou sans rack.
 
 # Le stockage
@@ -140,36 +140,29 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 
 # Hors périmètre
 
-- Répartir sur deux colonnes les réglages d'un module trop haut, au lieu de le réduire.
-- Des racks de plusieurs hauteurs, ou de plusieurs étages.
+- Reprendre l'interface des modules de plus de 480 pixels.
+- Des racks à plusieurs étages.
 - Un nom ou une couleur pour chaque rack, des panneaux vides entre les modules.
 - Publier un rack dans un magasin, comme un instrument prêt à l'emploi.
 
 # Décisions
 
-Choix acquis :
-
-- [x] La hauteur utile est de 480 pixels, pour tous les racks.
-- [x] Les modules se touchent, sans trous.
-- [x] Défaire un rack conserve ses modules.
-
-Choix à valider :
-
-1. **Les câbles pendent** entre deux modules d'un même rack.
-2. **La loupe tient compte de l'échelle** du module : un module très réduit s'agrandit même au zoom 100 %.
-3. **L'entrée et la sortie audio** restent hors des racks.
-4. **Aucune limite à la réduction** : un module très haut entre toujours, même petit.
+- La hauteur utile est celle du module le plus haut, et au moins 480 pixels. Aucun module n'est réduit.
+- Les modules se touchent, sans trous.
+- Défaire un rack conserve ses modules.
+- Les câbles pendent entre deux modules d'un même rack.
+- L'entrée et la sortie audio restent hors des racks.
 
 # Critères d'acceptation
 
 - [ ] Ranger un module pendant que la scène joue : aucun échantillon ne change au rendu, et rien n'est recompilé.
 - [ ] Un module de 219 pixels (VCA) et un de 865 (Sequencer) ont la même hauteur à l'écran dans un rack.
 - [ ] Les prises de deux modules étendus, à une prise chacun, sont à la même hauteur au pixel près.
-- [ ] Dans un module réduit, un curseur, un bouton, un menu et une prise répondent à l'endroit où ils sont dessinés.
-- [ ] Changer la vue d'un Scope dans un rack recalcule son échelle, et ses voisins se déplacent sans se recouvrir.
+- [ ] Ajouter Sequencer à un rack de hauteur 480 porte sa hauteur à celle de Sequencer ; l'enlever la ramène à 480.
+- [ ] Changer la vue d'un Scope dans un rack recalcule la hauteur, et ses voisins se déplacent sans se recouvrir.
 - [ ] Glisser un module entre deux autres, le changer de place, le sortir : l'ordre, les places et les câbles sont justes à chaque fois.
 - [ ] Un module sorti du rack retrouve exactement sa hauteur et sa largeur naturelles.
-- [ ] Défaire un rack de modules réduits : aucun ne recouvre son voisin.
+- [ ] Défaire un rack : aucun module ne recouvre son voisin.
 - [ ] Annuler et rétablir chaque geste redonne la même scène.
 - [ ] Une scène avec deux racks, enregistrée, exportée puis rouverte, est identique.
 - [ ] Une scène sans rack s'exporte dans le format actuel. Une scène au format actuel s'ouvre sans changement.
@@ -178,8 +171,8 @@ Choix à valider :
 
 # Plan de réalisation
 
-1. **Le modèle** : `model/Racks.ts`, sans affichage et testé seul (ranger, retirer, calculer échelles et places), puis le format et l'historique.
-2. **L'affichage** : le cadre, l'extension et la réduction des modules, les câbles qui pendent, la loupe.
+1. **Le modèle** : `model/Racks.ts`, sans affichage et testé seul (ranger, retirer, calculer la hauteur et les places), puis le format et l'historique.
+2. **L'affichage** : le cadre, l'extension des modules, les câbles qui pendent.
 3. **Les gestes** : créer, ranger avec le trait, sortir, déplacer, défaire.
 4. **Les commandes** : dupliquer, copier et coller un rack, l'ajout rapide dans la place libre, les menus en français et en anglais.
 
