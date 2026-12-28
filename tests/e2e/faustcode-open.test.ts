@@ -214,7 +214,7 @@ describe.skipIf(!present)("faustcode: Open… and Revert to saved", () => {
         // Save writes the file of the folder
         if (!(await fc.locator("#view-container .cm-content").count())) await fc.selectOption("#view-select", "dsp");
         await fc.click("#view-container .cm-content");
-        await fc.keyboard.press("Control+a");
+        await fc.keyboard.press("ControlOrMeta+a");
         await fc.keyboard.type('m = library("mylib.lib");\nprocess = m.half : m.half;');
         await fc.keyboard.press("Control+s");
         await expect.poll(() => fileText(["fx", "echo.dsp"]), { timeout: 20_000 }).toBe('m = library("mylib.lib");\nprocess = m.half : m.half;');
@@ -270,7 +270,7 @@ describe.skipIf(!present)("faustcode: Open… and Revert to saved", () => {
         const replace = async (p: Page, text: string) => {
             await p.bringToFront();
             await p.click("#view-container .cm-content");
-            await p.keyboard.press("Control+a");
+            await p.keyboard.press("ControlOrMeta+a");
             await p.keyboard.type(text);
         };
 

@@ -53,7 +53,7 @@ describe.skipIf(!present)("faustmodular and the real faustcode (same origin)", (
 
         // a code with errors: not sent
         await fc.click("#view-container .cm-content");
-        await fc.keyboard.press("Control+a");
+        await fc.keyboard.press("ControlOrMeta+a");
         await fc.keyboard.type("process = nope;");
         await fc.keyboard.press("Control+s");
         await fc.waitForTimeout(2000);
@@ -61,7 +61,7 @@ describe.skipIf(!present)("faustmodular and the real faustcode (same origin)", (
         expect(await codes(page)).toEqual([GAIN, GAIN]);
 
         // a code that compiles: both instances updated
-        await fc.keyboard.press("Control+a");
+        await fc.keyboard.press("ControlOrMeta+a");
         await fc.keyboard.type(QUARTER);
         await fc.keyboard.press("Control+s");
         await expect.poll(() => codes(page), { timeout: 20_000 }).toEqual([QUARTER, QUARTER]);
@@ -71,7 +71,7 @@ describe.skipIf(!present)("faustmodular and the real faustcode (same origin)", (
         await fc.reload();
         await expect.poll(label, { timeout: 30_000 }).toBe("Gain.dsp — faustmodular ▸ Untitled ▸ Gain");
         await fc.click("#view-container .cm-content");
-        await fc.keyboard.press("Control+a");
+        await fc.keyboard.press("ControlOrMeta+a");
         await fc.keyboard.type(GAIN);
         await fc.keyboard.press("Control+s");
         await expect.poll(() => codes(page), { timeout: 20_000 }).toEqual([GAIN, GAIN]);
