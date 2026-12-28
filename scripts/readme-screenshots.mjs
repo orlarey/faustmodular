@@ -245,7 +245,7 @@ const shots = {
     // The volume in the toolbar, and an Output playing.
     async volume() {
         const { context, page } = await open();
-        const sine = await add(page, "modular/SineVCO.dsp", 900, 300);
+        const sine = await add(page, "modular/SineVCO.dsp", 780, 180);
         await page.evaluate((s) => {
             const scene = globalThis.faustPlayground.scene;
             scene.patch.connectBus(s, "output");

@@ -63,7 +63,9 @@ describe("the load of the audio thread", () => {
         await expect.poll(() => page.evaluate(() => document.getElementById("dspMeter")?.textContent), { timeout: 10_000 }).toMatch(/^DSP \d+ %$/);
 
         const results = await page.evaluate(async (code) => {
-            const ctx = (globalThis as any).faustPlayground.scene.audioGraph.getNode("output").context as AudioContext;
+            const { scene } = (globalThis as any).faustPlayground;
+            const ctx = scene.soundCard.speakers.context as AudioContext;
+            scene.clearScene();                 // idle: not even the Output of the scene
             const meter = (globalThis as any).faustmodular.dspMeter;
             const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
             const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
