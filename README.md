@@ -31,7 +31,7 @@ open the code of a module to change it, or write your own. Everything is compile
 ## First steps
 
 The first time you open faustmodular, a sine oscillator is already connected to the speakers: press its
-**gate** button to hear it. The microphone (on the left) and the speakers (on the right) are modules too.
+**gate** button to hear it. The speakers are the **Output** module, on the right.
 
 <p align="center"><img src="Documentation/screenshots/start.png" alt="The first scene: a SineVCO connected to the speakers" width="720"></p>
 
@@ -152,14 +152,16 @@ You can also:
 
 ## Sound
 
-The **speaker** module sets the volume of the whole scene: drag it vertically, and its brightness shows the
-volume. Double click it to mute. A safety limiter protects your ears and speakers from a patch that runs wild
-(the speaker glows while it acts).
+The sound goes out through an **Output** module, and the microphone comes in through an **Input**: modules as the others,
+with a level, a mute and meters. Use as many as you like, put them in your racks, open an Output with an envelope. On a sound
+card with more than two channels, each chooses its pair.
 
-<p align="center"><img src="Documentation/screenshots/volume.png" alt="The volume being set on the speaker module" width="430"></p>
+The **volume** of the whole scene is in the toolbar; a click on the speaker mutes it. A safety limiter protects your ears and
+speakers from a patch that runs wild (the speaker glows while it acts).
 
-The microphone is only requested when you use it: when you connect a cable from it, or click it. It is closed when
-the last cable from it is removed, or by a click on it when no cable leaves it.
+<p align="center"><img src="Documentation/screenshots/volume.png" alt="The volume of the scene in the toolbar, and an Output" width="560"></p>
+
+The microphone is only requested when you use it: when a cable leaves an Input. It is closed when the last one is removed.
 
 ## Playing in time with other tabs
 
@@ -220,7 +222,7 @@ can open them; a name taken by another code asks what to do.
 | Delete a cable | click it |
 | Type a value | double click it |
 | Depth of a modulation | drag its port vertically (Shift: finer; double click: default) |
-| Volume / mute | drag the speaker vertically / double click it |
+| Volume / mute | the slider / the speaker of the toolbar |
 | Zoom / move | Ctrl/Cmd + wheel, pinch / wheel, arrows, scrollbars, Space + drag; or drag to an edge |
 | Select | rectangle on the stage, Shift-click |
 | Move without snapping | Alt while dragging |

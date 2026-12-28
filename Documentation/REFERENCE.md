@@ -124,25 +124,39 @@ outside of the modules.
 - Ctrl/Cmd-Z undoes any change (connections, modules, positions, parameters, modulations),
   Ctrl/Cmd-Shift-Z redoes it; the ↶ ↷ buttons of the header do the same.
 
+## Audio inputs and outputs
+
+The audio inputs and outputs of a scene are modules of the library, *Input* and *Output* (`modular/Input.dsp`,
+`modular/Output.dsp`), written in Faust: they are duplicated, deleted, edited, modulated and put in racks as the others.
+A new scene has one Output. A scene may have several: they add up, channel by channel.
+
+- Two declarations connect a module to the sound card, without a jack nor a cable (`src/model/AudioModules.ts`):
+  `declare speakers "8";`, the last 8 outputs of its program go to the channels 1 to 8; `declare microphone "8";`, its last
+  8 inputs are the channels 1 to 8 of the microphone (after those of `declare sync`, if it has both). Any module may use
+  them.
+- *Channels* chooses a pair (1 + 2, 3 + 4…), in the code of the module. The pairs the sound card does not have cannot be chosen; a
+  module of a scene that uses one is outlined in red, and silent. A widget tells that it is this choice by its metadata,
+  `[channels:speakers]` or `[channels:microphone]`: its value k is the pair 2k + 1, 2k + 2.
+- *To the speakers* (the menu of an output, of a module) takes the Output of the rack of the module, or else the nearest
+  Output that is not in a rack, or else adds one.
+- The microphone (`src/audio/SoundCard.ts`) is not asked for when the application opens, but when a cable leaves a module that
+  reads it. All these modules receive the same one. It is closed a second after the last of these cables is removed. A
+  microphone of one channel is on both 1 and 2. Refused, or missing, the module is outlined in red; a click on its title asks
+  again.
+- The files and documents saved before 3.75.0 had a fixed input and a fixed output: they are converted when they are opened, to an
+  Output (one for each pair of channels used) and, if a cable leaves the input, an Input, at the same place, with the same cables.
+  The sound is the same. A scene saved since has a new format number (6 for a file, 7 for a document): the older versions refuse it.
+
 ## Volume
 
-The volume of the scene is set on the speaker of the physical output module, as the depth of a modulation port:
-drag the speaker vertically (1 % per pixel, 0.1 % with Shift; the first direction of the drag decides: a drag that
-starts horizontally moves the module); its brightness shows the volume, and its tooltip
-gives the value. A double click mutes or unmutes the scene (the audio keeps running: analyzers and modulations
-go on). The gain is (v / 100)², as in faustcode: about −12 dB at 50 %, no boost at 100 %. The volume is
-remembered by the browser, not by the scene (`src/audio/MasterVolume.ts`). The output module is moved by a drag
-of the speaker that starts horizontally, or by its edge.
+The volume of the scene is in the toolbar (`src/view/VolumeControl.ts`): a slider (the wheel over it, or the arrows: 1 %, 0.1 %
+with Shift), and a speaker that mutes the scene or gives its sound back with a click (the audio keeps running: analyzers and
+modulations go on). The gain is (v / 100)², as in faustcode: about −12 dB at 50 %, no boost at 100 %. The volume is
+remembered by the browser, not by the scene (`src/audio/MasterVolume.ts`).
 
 A safety limiter follows the volume, for the ears and the speakers (a cycle of cables that blows up, a module
 badly set): transparent under −1 dBFS, it brings the peaks down to −1 dBFS at once and lets the gain come back in
 about 100 ms; NaN and infinite samples are silenced. The speaker glows coral while it acts.
-
-## Microphone
-
-The microphone is not asked for when the application opens: the input module stays dim until a cable leaves it
-(drawn, undone, or in a scene opened) or until it is clicked; the browser then asks for the permission. Refused,
-or without a microphone, its icon is crossed; a click asks again.
 
 ## Interface of a module
 
@@ -322,8 +336,8 @@ written.
 
 The export generates a single Faust program equivalent to the patch (`src/export/FaustExporter.ts`):
 one instance per module, sums at the inputs, feedback cables delayed by one sample, and only the
-modules that reach the output. The application gets the physical inputs that are used and all the
-physical outputs, or 2 inputs and 2 outputs with the "force stereo" option.
+modules that reach the speakers. The inputs of the application are the channels of the microphone, if a module reads it, and its
+outputs those of the speakers, what the modules send to each of them summed; or 2 inputs and 2 outputs with the "force stereo" option.
 
 ## Development
 

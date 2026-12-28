@@ -143,14 +143,14 @@ describe("migration edge cases", () => {
     it("sizes the physical I/O modules from the hardware", () => {
         const draft = readV1(load("Small_Exemple.json"));
         const { patch } = migrateV1(draft, () => ({ numInputs: 1, numOutputs: 1 }), { inputs: 1, outputs: 8 });
-        expect(patch.getInputModule()).toMatchObject({ numInputs: 0, numOutputs: 1 });
-        expect(patch.getOutputModule()).toMatchObject({ numInputs: 8, numOutputs: 0 });
+        expect(patch.getModule("input")).toMatchObject({ numInputs: 0, numOutputs: 1 });
+        expect(patch.getModule("output")).toMatchObject({ numInputs: 8, numOutputs: 0 });
         // a mono module feeding the 8-channel output is spread over the 8 channels
         expect(patch.connectionsTo("output")).toHaveLength(8);
     });
 
     it("reads an empty v1 patch", () => {
         const { patch } = migrateV1(readV1({}), () => undefined);
-        expect(patch.getModules().map((m) => m.kind)).toEqual(["input", "output"]);
+        expect(patch.getModules().map((m) => m.id)).toEqual(["input", "output"]);
     });
 });

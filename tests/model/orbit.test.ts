@@ -10,8 +10,8 @@ const VIEW = { orbit: { width: 400, height: 380, state: { zoom: 120, center: { x
 
 function patch(): Patch {
     const p = new Patch();
-    p.addModule({ id: "input", kind: "input", name: "input", numInputs: 0, numOutputs: 2 });
-    p.addModule({ id: "output", kind: "output", name: "output", numInputs: 2, numOutputs: 0 });
+    p.addModule({ id: "input", name: "input", numInputs: 0, numOutputs: 2 });
+    p.addModule({ id: "output", name: "output", numInputs: 2, numOutputs: 0 });
     p.addModule({ id: "1", name: "Echo", code: "process = _;", numInputs: 1, numOutputs: 1, view: VIEW });
     p.addModule({ id: "2", name: "Gain", code: "process = _;", numInputs: 1, numOutputs: 1 });
     return p;

@@ -37,12 +37,12 @@ async function open(zoom: number): Promise<{ context: BrowserContext; page: Page
         const { app, scene } = (globalThis as any).faustPlayground;
         const code = 'process = vgroup("Sine", os.osc(hslider("freq", 440, 40, 8000, 1)) * 0.1);';
         await app.compileFaust({ name: "Sine", sourceCode: 'import("stdfaust.lib");\n' + code, x: 900, y: 500, callback: (f: any) => app.createModule(f, "Sine", 'import("stdfaust.lib");\n' + code, 900, 500) });
-        while (scene.getModules().length < 1) await new Promise((r) => setTimeout(r, 20));
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 1) await new Promise((r) => setTimeout(r, 20));
         app.uploadUrl(app, null, 200, 120, location.origin + "/faust-modules/faustlib/Compressor.dsp");
-        while (scene.getModules().length < 2) await new Promise((r) => setTimeout(r, 20));
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 2) await new Promise((r) => setTimeout(r, 20));
         await new Promise((r) => setTimeout(r, 300));
         scene.setView(z, 100, 100);
-        return scene.getModules().map((m: any) => m.moduleId as string);
+        return scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => m.moduleId as string);
     }, zoom);
     await page.waitForTimeout(200);
     return { context, page, errors, sine: ids[0], comp: ids[1] };

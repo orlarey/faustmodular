@@ -76,7 +76,7 @@ const add = (page: Page, code = GAIN) => page.evaluate(async (code) => {
 }, code);
 const documentId = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.documents.current.id as string);
 const flush = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.documents.flush());
-const codes = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().map((m: any) =>
+const codes = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) =>
     /environment\{\n([\s\S]*)\n\}\.process/.exec(m.moduleFaust.getSource())?.[1] ?? m.moduleFaust.getSource()));
 const received = (stub: Page, type: string) => stub.evaluate((t) => (window as any).received.filter((m: any) => m.type == t), type);
 const waitReceived = (stub: Page, type: string, n = 1) => stub.waitForFunction(([t, k]) => (window as any).received.filter((m: any) => m.type == t).length >= (k as number), [type, n], { timeout: 30_000 });
@@ -175,7 +175,7 @@ describe("the resources edited in faustcode (stub of the same origin)", () => {
         await waitReceived(stub, "resource-renamed");
         expect((await received(stub, "resource-renamed"))[0]).toMatchObject({ document: doc, from: "Gain.dsp", to: "Level.dsp", name: "Level" });
         // its last instance removed: the resource stays; removed from the scene: told
-        await page.evaluate(() => { const s = (globalThis as any).faustPlayground.scene; s.getModules()[0].deleteModule(); });
+        await page.evaluate(() => { const s = (globalThis as any).faustPlayground.scene; s.getModules().filter((m: any) => m.moduleId != "output")[0].deleteModule(); });
         await flush(page);
         expect((await received(stub, "resource-removed")).length).toBe(0);
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.removeResource("Level"));
@@ -199,7 +199,7 @@ describe("the resources edited in faustcode (stub of the same origin)", () => {
         const added = (await received(stub, "applied"))[0];
         expect(added.error).toBeUndefined();
         expect(added).toMatchObject({ ok: true, instances: 1, file: "Echo.dsp" });
-        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().map((m: any) => m.moduleFaust.getName()))).toEqual(["Echo"]);
+        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => m.moduleFaust.getName()))).toEqual(["Echo"]);
         expect(await codes(page)).toEqual([GAIN]);
         expect(errors).toEqual([]);
         await context.close();
@@ -221,7 +221,7 @@ describe("the context menu of the stage: Modules, New module", () => {
         expect(stub.url()).toContain(`/faustcode/?open=faustmodular%3A${doc}%2FModule.dsp`);
         await stub.waitForLoadState();
         expect(await stub.evaluate(([d]) => (window as any).readResource(d, "Module.dsp"), [doc])).toContain("process = _;");
-        const module = await page.evaluate(() => { const m = (globalThis as any).faustPlayground.scene.getModules()[0]; return { x: m.moduleView.x, y: m.moduleView.y }; });
+        const module = await page.evaluate(() => { const m = (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0]; return { x: m.moduleView.x, y: m.moduleView.y }; });
         expect(module.x).toBeCloseTo(at.x, 0);
         expect(module.y).toBeCloseTo(at.y, 0);
         expect(errors).toEqual([]);

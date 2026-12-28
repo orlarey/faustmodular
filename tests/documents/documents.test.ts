@@ -6,6 +6,7 @@ import { storedCode } from "../../src/documents/DocumentFormat";
 import { sha1 } from "../../src/documents/Sha1";
 import { MemoryStore } from "../../src/documents/FileStore";
 import { wrapModuleCode } from "../../src/model/ModuleCode";
+import { newScene, OUTPUT_CODE, withAudioModules } from "../../src/model/AudioModules";
 import { PATCH_FORMAT, PatchFileV2 } from "../../src/model/PatchFormat";
 
 const faust = async () => ({ libfaust: "2.90.19", libraries: "env" });
@@ -14,8 +15,7 @@ function patchFile(name: string, x = 100): PatchFileV2 {
     return {
         format: PATCH_FORMAT, version: 2, sceneName: name,
         modules: [
-            { id: "input", kind: "input", name: "input", code: "", x: 10, y: 400, inputs: 0, outputs: 2, params: {}, acc: [] },
-            { id: "output", kind: "output", name: "output", code: "", x: 1300, y: 400, inputs: 2, outputs: 0, params: {}, acc: [] },
+            { ...newScene("", { x: 1300, y: 400 }).modules[0] },
             { id: "1", kind: "faust", name: "Osc", code: wrapModuleCode("Osc", "process = os.osc(440);"), x, y: 50, inputs: 0, outputs: 1, params: { "/Osc/f": 440 }, acc: [] },
         ],
         connections: [{ from: { module: "1", port: 0 }, to: { module: "output", port: 0 } }],
@@ -35,9 +35,7 @@ class FakeScene {
         try {
             const data = JSON.parse(json);
             if (data.format != PATCH_FORMAT) return false;
-            // the physical modules keep their channels; empty files keep their positions
-            const io = this.patch.modules.filter((m) => m.kind != "faust");
-            this.patch = { ...data, modules: data.modules.some((m: any) => m.kind != "faust") ? data.modules : [...io, ...data.modules] };
+            this.patch = withAudioModules(data, { input: { x: 0, y: 0 }, output: { x: 0, y: 0 } });
             this.sceneName = data.sceneName;
             return true;
         } catch {
@@ -78,14 +76,14 @@ class FakeStorage {
 const LIBRARY_OSC = 'process = os.osc(440);';            // the code of the library module Osc (patchFile)
 const OLD_OSC = 'process = os.osc(220);';                // a former version of it
 const library = async () => ({
-    modules: { "faust-modules/generators/Osc.dsp": await sha1(LIBRARY_OSC) },
+    modules: { "faust-modules/generators/Osc.dsp": await sha1(LIBRARY_OSC), "faust-modules/modular/Output.dsp": await sha1(OUTPUT_CODE) },
     history: { [await sha1(OLD_OSC)]: { path: "faust-modules/generators/Osc.dsp" } },
 });
 
 async function start(files = new MemoryStore(), legacyStorage: any = null) {
     const scene = new FakeScene();
     const documents = await Documents.start(scene, {
-        files, environment: faust, legacyStorage, untitled: "Untitled", library,
+        files, environment: faust, legacyStorage, untitled: "Untitled", library, blank: (name) => newScene(name, { x: 1300, y: 400 }),
         libraryCode: async (path) => path.endsWith("Osc.dsp") ? LIBRARY_OSC : "",
     });
     return { scene, documents, files };
@@ -93,7 +91,7 @@ async function start(files = new MemoryStore(), legacyStorage: any = null) {
 
 function withCode(name: string, code: string, x = 100): PatchFileV2 {
     const file = patchFile(name, x);
-    file.modules[2].code = wrapModuleCode("Osc", code);
+    file.modules[1].code = wrapModuleCode("Osc", code);
     return file;
 }
 
@@ -117,12 +115,12 @@ describe("documents", () => {
         const { scene, documents } = await start();
         await documents.importPatch(JSON.stringify(patchFile("Song")));
         const id = documents.current!.id;
-        scene.change((p) => { p.modules[2].x = 300; });
+        scene.change((p) => { p.modules[1].x = 300; });
         await documents.flush();
         expect(documents.dirty).toBe(true);
         expect((await documents.store.read(id)).working!.instances[0].x).toBe(300);
         expect((await documents.store.read(id)).committed.instances[0].x).toBe(100);
-        scene.change((p) => { p.modules[2].x = 100; });                                 // undone by hand
+        scene.change((p) => { p.modules[1].x = 100; });                                 // undone by hand
         await documents.flush();
         expect(documents.dirty).toBe(false);
         expect((await documents.store.read(id)).working).toBeNull();
@@ -131,7 +129,7 @@ describe("documents", () => {
     it("reopens the working copy after a restart, and Save makes it the committed copy", async () => {
         const first = await start();
         await first.documents.importPatch(JSON.stringify(patchFile("Song")));
-        first.scene.change((p) => { p.modules[2].x = 300; });
+        first.scene.change((p) => { p.modules[1].x = 300; });
         await first.documents.flush();
 
         const second = await start(first.files);
@@ -149,7 +147,7 @@ describe("documents", () => {
     it("reverts to the committed copy", async () => {
         const { scene, documents } = await start();
         await documents.importPatch(JSON.stringify(patchFile("Song")));
-        scene.change((p) => { p.modules[2].x = 300; p.connections = []; });
+        scene.change((p) => { p.modules[1].x = 300; p.connections = []; });
         await documents.flush();
         await documents.revert();
         expect(documents.dirty).toBe(false);
@@ -162,13 +160,13 @@ describe("documents", () => {
         const { scene, documents } = await start();
         await documents.importPatch(JSON.stringify(patchFile("Song")));
         const original = documents.current!.id;
-        scene.change((p) => { p.modules[2].x = 300; });
+        scene.change((p) => { p.modules[1].x = 300; });
         await documents.flush();
         const copy = await documents.saveAs("Song");
         expect(copy!.name).toBe("Song 2");
         expect(documents.current!.id).toBe(copy!.id);
         expect(documents.dirty).toBe(false);
-        expect(await documents.store.read(original)).toMatchObject({ working: null, committed: { instances: [{ x: 100 }] } });
+        expect(await documents.store.read(original)).toMatchObject({ working: null, committed: { instances: [{ x: 100 }, { id: "output" }] } });
         expect((await documents.store.read(copy!.id)).committed.instances[0].x).toBe(300);
     });
 
@@ -176,7 +174,7 @@ describe("documents", () => {
         const { scene, documents } = await start();
         await documents.importPatch(JSON.stringify(patchFile("Song")));
         const song = documents.current!.id;
-        scene.change((p) => { p.modules[2].x = 300; });
+        scene.change((p) => { p.modules[1].x = 300; });
         await documents.flush();
         await documents.importPatch(JSON.stringify(patchFile("Other", 700)));
         expect(documents.current!.name).toBe("Other");
@@ -354,7 +352,7 @@ describe("files of resources (SCENE-RESOURCES-SPEC)", () => {
 
     it("follows the scene: a code changed in the scene is written in its file", async () => {
         const { scene, documents, files, id } = await start();
-        scene.change((p) => { p.modules[2].code = wrapModuleCode("Osc", "process = os.osc(880);"); });
+        scene.change((p) => { p.modules[1].code = wrapModuleCode("Osc", "process = os.osc(880);"); });
         await documents.flush();
         expect(await resourceFile(files, id)).toBe("process = os.osc(880);");
     });
@@ -367,7 +365,7 @@ describe("files of resources (SCENE-RESOURCES-SPEC)", () => {
         expect(await documents.open(id)).toBe(true);
         expect(documents.dirty).toBe(true);
         expect(scene.patch.modules.find((m) => m.id == "1")!.code).toBe(wrapModuleCode("Osc", "process = os.osc(220);"));
-        expect(scene.patch.resources!.map((r) => r.name).sort()).toEqual(["Noise", "Osc"]);
+        expect(scene.patch.resources!.map((r) => r.name).sort()).toEqual(["Noise", "Osc", "Output"]);
         expect(await resourceFile(files, id)).toBe("process = os.osc(220);");          // not overwritten
     });
 
@@ -375,7 +373,7 @@ describe("files of resources (SCENE-RESOURCES-SPEC)", () => {
         const seen: Array<Map<string, string>> = [];
         const { scene, documents, files, id } = await start(new MemoryStore(), (f) => seen.push(f));
         await files.write(`documents/${id}/resources/Osc.dsp`, "process = os.osc(330);");    // faustcode
-        scene.change((p) => { p.modules[2].x = 222; });
+        scene.change((p) => { p.modules[1].x = 222; });
         await documents.flush();
         expect(await resourceFile(files, id)).toBe("process = os.osc(330);");
         expect(seen.at(-1)?.get("Osc.dsp")).toBe("process = os.osc(330);");
@@ -383,7 +381,7 @@ describe("files of resources (SCENE-RESOURCES-SPEC)", () => {
 
     it("Revert writes the files of the committed copy again", async () => {
         const { scene, documents, files, id } = await start();
-        scene.change((p) => { p.modules[2].code = wrapModuleCode("Osc", "process = os.osc(990);"); });
+        scene.change((p) => { p.modules[1].code = wrapModuleCode("Osc", "process = os.osc(990);"); });
         await documents.flush();
         await files.write(`documents/${id}/resources/Osc.dsp`, "process = os.osc(111);");
         await documents.revert();

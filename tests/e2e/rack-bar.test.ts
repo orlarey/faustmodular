@@ -31,7 +31,7 @@ beforeEach(async () => {
     ids = await page.evaluate(async () => {
         const g = globalThis as any, s = g.faustPlayground.scene;
         await s.history.flush();
-        s.clearScene();
+        await s.emptyScene();
         s.setView(1, 0, 0);
         const ids: Record<string, string> = {};
         for (const [i, name] of ["VCF", "VCA", "LFO"].entries()) {
@@ -167,14 +167,14 @@ describe("the title bar of a rack", () => {
         // another code under a name of the file: the modules added are renamed, their presets with them
         await page.evaluate(async (text) => {
             const g = globalThis as any, s = g.faustPlayground.scene;
-            s.clearScene();
+            await s.emptyScene();
             await s.addModuleFromCode("VCF", "process = _;", { x: 900, y: 600 });
             await s.history.flush();
             document.dispatchEvent(new CustomEvent("fileload", { detail: new File([text], "Bass_1.jfaust") }));
         }, text);
         await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.racks.list().length == 1, null, { timeout: 30_000 });
         await settled();
-        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().length)).toBe(3);
+        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length)).toBe(3);
         expect(await page.evaluate(() => document.getElementById("loadingPage")!.classList.contains("shown"))).toBe(false);
         const added = await rack();
         expect(added).toMatchObject({ name: "Bass/1", preset: "Preset 1" });
@@ -198,7 +198,7 @@ describe("the title bar of a rack", () => {
         expect(a.modules.some((m: string) => b.modules.includes(m))).toBe(false);
         await page.locator(".rack-remove").first().click();
         await settled();
-        expect(await page.evaluate(() => [(globalThis as any).faustPlayground.scene.racks.list().length, (globalThis as any).faustPlayground.scene.getModules().length])).toEqual([1, 3]);
+        expect(await page.evaluate(() => [(globalThis as any).faustPlayground.scene.racks.list().length, (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length])).toEqual([1, 3]);
         await undo();
         expect((await rack(0)).presets[0].values).toEqual(a.presets[0].values);
         // renamed, a resource keeps the presets of its instances

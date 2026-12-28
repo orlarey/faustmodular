@@ -44,22 +44,22 @@ describe("the modules already compiled", () => {
             g.lfo = (await s.addModuleFromCode("Lfo", 'import("stdfaust.lib");\nprocess = os.osc(2);', { x: 50, y: 100 })).moduleId;
             g.tone = (await s.addModuleFromCode("Tone", 'import("stdfaust.lib");\nprocess = os.osc(hslider("freq", 440, 50, 2000, 1));', { x: 400, y: 100 })).moduleId;
         });
-        expect(await compiled()).toBe(2);
+        expect(await compiled()).toBe(3);                    // the Output of the scene too
         await plug();
-        expect(await compiled()).toBe(3);
+        expect(await compiled()).toBe(4);
         await page.evaluate(async () => {
             const g = globalThis as any, s = g.faustPlayground.scene;
             s.patch.connectionsTo(g.tone).forEach((c: any) => s.patch.disconnect(c.id));
             await s.history.flush();
         });
         await plug();
-        expect(await compiled()).toBe(3);
-        const inputs = () => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().map((m: any) => m.moduleFaust.getDSP().getNumInputs()));
+        expect(await compiled()).toBe(4);
+        const inputs = () => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => m.moduleFaust.getDSP().getNumInputs()));
         expect(await inputs()).toEqual([0, 1]);
         await page.evaluate(() => (globalThis as any).faustPlayground.documents.flush());
         await page.waitForTimeout(500);
         await page.reload();
-        await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current && (globalThis as any).faustPlayground.scene.getModules().length == 2, null, { timeout: 60_000 });
+        await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current && (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 2, null, { timeout: 60_000 });
         expect(await compiled()).toBe(0);
         expect(await inputs()).toEqual([0, 1]);
         expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.patch.getConnections().length)).toBe(1);

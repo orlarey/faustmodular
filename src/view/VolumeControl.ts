@@ -1,99 +1,84 @@
 /*				VOLUMECONTROL.TS
-    The volume of the scene (audio/MasterVolume.ts) on the icon of the physical output module, as the depth of
-    a modulation port: a drag on the icon that starts vertically sets it (1 % per pixel up, 0.1 % with Shift; one
-    that starts horizontally moves the module), a label shows
-    its value while it is set, and the brightness of the icon shows it at rest (its tooltip gives the value).
-    Muted, or at 0 %, the icon is the crossed speaker; it glows while the safety limiter acts. The module is also
-    moved by its edge, around the icon.
+    The volume of the scene (audio/MasterVolume.ts) in the toolbar: a speaker and a slider.
+
+    - the slider goes from 0 to 100 % (1 % per step of the wheel or of the arrows, 0.1 % with Shift);
+    - a click on the speaker mutes the scene, or gives its sound back; muted, or at 0 %, the speaker is crossed;
+    - the speaker glows while the safety limiter acts.
 */
 
 import type { MasterVolume } from "../audio/MasterVolume";
-import { Utilitary } from "../Utilitary";
 
-const PER_PIXEL = 1;
-const FINE_PER_PIXEL = 0.1;
-const DIMMEST = 0.25;       // the opacity of the icon at 0 %
-const DECIDE = 4;           // px before the direction of a drag decides: volume (vertical) or move (horizontal)
+export interface VolumeTexts {
+    volume: string;
+    volumeMuted: string;
+    volumeHint: string;
+}
+
+const FINE = 0.1;
+const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>';
 
 export class VolumeControl {
-    readonly icon: HTMLElement;
-    private fLabel: HTMLElement;
+    readonly element = document.createElement("div");
+    private readonly fSpeaker = document.createElement("button");
+    private readonly fSlider = document.createElement("input");
+    private readonly fValue = document.createElement("span");
+    private fVolume: MasterVolume | null = null;
 
-    // moveModule: a drag started horizontally moves the module (PatchView.dragModuleFrom)
-    constructor(container: HTMLElement, private fVolume: MasterVolume, private fMoveModule?: (down: PointerEvent, now: PointerEvent) => void) {
-        this.icon = document.createElement("div");
-        this.icon.className = "volume-icon";
-        this.fLabel = document.createElement("div");
-        this.fLabel.className = "volume-label";
-        container.append(this.icon, this.fLabel);
-        this.attachDrag();
-        fVolume.onChange(() => this.show());
-        // the limiter acts: the speaker glows a moment
+    constructor(private fTexts: () => VolumeTexts) {
+        this.element.id = "volume";
+        this.fSpeaker.type = "button";
+        this.fSpeaker.className = "volume-speaker";
+        this.fSpeaker.innerHTML = SPEAKER;
+        this.fSlider.type = "range";
+        this.fSlider.min = "0";
+        this.fSlider.max = "100";
+        this.fSlider.step = String(FINE);
+        this.fSlider.className = "volume-slider";
+        this.fValue.className = "volume-value";
+        this.element.append(this.fSpeaker, this.fSlider, this.fValue);
+        this.fSpeaker.addEventListener("click", () => {
+            this.fVolume?.setMuted(!this.fVolume.muted);
+            this.fSpeaker.blur();           // the keyboard shortcuts of the scene
+        });
+        this.fSlider.addEventListener("input", () => this.fVolume?.setVolume(Math.round(this.fSlider.valueAsNumber)));
+        this.fSlider.addEventListener("pointerup", () => this.fSlider.blur());
+        const step = (up: boolean, fine: boolean) => this.fVolume?.setVolume(this.fVolume.volume + (up ? 1 : -1) * (fine ? FINE : 1));
+        this.fSlider.addEventListener("keydown", (e) => {
+            const up = e.key == "ArrowUp" || e.key == "ArrowRight";
+            if (!up && e.key != "ArrowDown" && e.key != "ArrowLeft") return;
+            e.preventDefault();
+            e.stopPropagation();            // not the scroll of the stage
+            step(up, e.shiftKey);
+        });
+        this.element.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            // Shift turns the wheel sideways in some browsers
+            const turn = e.deltaY || e.deltaX;
+            if (turn) step(turn < 0, e.shiftKey);
+        }, { passive: false });
+    }
+
+    attach(volume: MasterVolume): void {
+        this.fVolume = volume;
+        volume.onChange(() => this.show());
         let timer = 0;
-        fVolume.onLimit(() => {
-            this.icon.classList.add("limiting");
+        volume.onLimit(() => {
+            this.fSpeaker.classList.add("limiting");
             window.clearTimeout(timer);
-            timer = window.setTimeout(() => this.icon.classList.remove("limiting"), 300);
+            timer = window.setTimeout(() => this.fSpeaker.classList.remove("limiting"), 300);
         });
         this.show();
     }
 
-    show(): void {
-        const v = this.fVolume.volume;
-        const silent = this.fVolume.muted || v == 0;
-        this.icon.classList.toggle("muted", silent);
-        this.icon.style.opacity = String(silent ? 1 : DIMMEST + (1 - DIMMEST) * v / 100);
-        const text = VolumeControl.format(v);
-        this.fLabel.textContent = text;
-        const t = Utilitary.messageResource;
-        this.icon.title = `${t?.volume ?? "Volume"} ${text}${this.fVolume.muted ? " (" + (t?.volumeMuted ?? "muted") + ")" : ""}\n${t?.volumeHint ?? ""}`;
-        this.icon.dataset.volume = String(v);
-    }
-
-    static format(volume: number): string {
-        return (Number.isInteger(volume) ? String(volume) : volume.toFixed(1)) + " %";
-    }
-
-    // The first direction of a drag decides: mostly vertical, the volume; mostly horizontal, a move of the
-    // module (from where the press started). Undecided until the pointer has moved DECIDE px.
-    private attachDrag(): void {
-        this.icon.addEventListener("pointerdown", (e) => {
-            if (e.pointerType == "mouse" && e.button != 0) return;
-            e.stopPropagation();        // the module is not moved, unless the drag starts horizontally
-            e.preventDefault();
-            const down = e;
-            this.icon.setPointerCapture(e.pointerId);
-            let decided: "volume" | "move" | null = null;
-            let lastY = e.clientY;
-            let volume = this.fVolume.volume;
-            const move = (m: PointerEvent) => {
-                if (!decided) {
-                    const dx = m.clientX - down.clientX, dy = m.clientY - down.clientY;
-                    if (Math.hypot(dx, dy) < DECIDE) return;
-                    if (Math.abs(dx) > Math.abs(dy) && this.fMoveModule) {
-                        decided = "move";
-                        end();
-                        if (this.icon.hasPointerCapture(m.pointerId)) this.icon.releasePointerCapture(m.pointerId);
-                        this.fMoveModule(down, m);
-                        return;
-                    }
-                    decided = "volume";
-                    this.icon.parentElement?.classList.add("adjusting-volume");
-                }
-                // by steps from the previous position, so that pressing or releasing Shift does not jump
-                volume = Math.max(0, Math.min(100, volume + (lastY - m.clientY) * (m.shiftKey ? FINE_PER_PIXEL : PER_PIXEL)));
-                lastY = m.clientY;
-                this.fVolume.setVolume(volume);
-            };
-            const end = () => {
-                this.icon.removeEventListener("pointermove", move);
-                this.icon.removeEventListener("pointerup", end);
-                this.icon.removeEventListener("pointercancel", end);
-                this.icon.parentElement?.classList.remove("adjusting-volume");
-            };
-            this.icon.addEventListener("pointermove", move);
-            this.icon.addEventListener("pointerup", end);
-            this.icon.addEventListener("pointercancel", end);
-        });
+    private show(): void {
+        const { volume, muted } = this.fVolume!, t = this.fTexts();
+        const text = (Number.isInteger(volume) ? String(volume) : volume.toFixed(1)) + " %";
+        this.element.classList.toggle("muted", muted || volume == 0);
+        this.fSpeaker.setAttribute("aria-pressed", String(muted));
+        this.fSlider.value = String(volume);
+        this.fSlider.style.setProperty("--volume", volume + "%");
+        this.fValue.textContent = text;
+        this.element.title = `${t.volume} ${text}${muted ? ` (${t.volumeMuted})` : ""}\n${t.volumeHint}`;
     }
 }

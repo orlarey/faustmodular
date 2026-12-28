@@ -50,8 +50,8 @@ export class Resources {
     audioFailedOther: string;
     audioFailedTitle: string;
     moduleLimitWarning: string;
-    microphoneIdle: string;
-    microphoneOn: string;
+    microphoneRefused: string;
+    channelsAbsent: string;
     errorInputAPINotAvailable: string;
     errorAccSliderNotFound: string;
     errorAccelerometerNotFound: string;
@@ -228,8 +228,6 @@ export class Resources {
     rackExport: string;
     cableMove: string;
     cableMoveTitle: string;
-    cableSpeakers: string;
-    cableMicrophone: string;
     unplugInput: string;
     rackNew: string;
     rackMake: string;

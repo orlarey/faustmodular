@@ -133,8 +133,8 @@ export function migrateV1(draft: V1Draft, arityOf: (module: V1DraftModule) => Ar
 
     const warnings = [...draft.warnings];
     const patch = new Patch();
-    patch.addModule({ id: V1_INPUT_ID, kind: "input", name: "input", numInputs: 0, numOutputs: io.inputs });
-    patch.addModule({ id: V1_OUTPUT_ID, kind: "output", name: "output", numInputs: io.outputs, numOutputs: 0 });
+    patch.addModule({ id: V1_INPUT_ID, name: "input", numInputs: 0, numOutputs: io.inputs });
+    patch.addModule({ id: V1_OUTPUT_ID, name: "output", numInputs: io.outputs, numOutputs: 0 });
 
     for (const m of draft.modules) {
         const arity = arityOf(m);
@@ -144,7 +144,7 @@ export function migrateV1(draft: V1Draft, arityOf: (module: V1DraftModule) => Ar
         }
         try {
             patch.addModule({
-                id: m.id, kind: "faust", name: m.name, code: m.code, x: m.x, y: m.y,
+                id: m.id, name: m.name, code: m.code, x: m.x, y: m.y,
                 numInputs: arity.numInputs, numOutputs: arity.numOutputs,
                 params: m.params, acc: m.acc, factory: m.factory,
             });

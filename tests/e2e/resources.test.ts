@@ -38,7 +38,7 @@ async function open(): Promise<{ page: Page; errors: string[] }> {
 // The modules: id, name, user's code, and their parameters.
 const modules = (page: Page) => page.evaluate(() => {
     const { scene } = (globalThis as any).faustPlayground;
-    return scene.getModules().map((m: any) => {
+    return scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => {
         const source: string = m.moduleFaust.getSource();
         const code = /environment\{\n([\s\S]*)\n\}\.process/.exec(source)?.[1] ?? source;
         const params: Record<string, string> = {};
@@ -46,7 +46,7 @@ const modules = (page: Page) => page.evaluate(() => {
         return { id: m.moduleId as string, name: m.moduleFaust.getName() as string, code, params };
     });
 });
-const resources = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getResources().map((r: any) => r.name).sort());
+const resources = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getResources().map((r: any) => r.name).filter((n: string) => n != "Output").sort());
 const add = (page: Page, name: string, code: string) => page.evaluate(async ([name, code]) => {
     const m = await (globalThis as any).faustPlayground.scene.addModuleFromCode(name, code, { x: 200 + Math.random() * 400, y: 200 });
     return typeof m == "string" ? m : m.moduleId as string;
@@ -103,11 +103,11 @@ describe("the resources of a scene", () => {
             file.modules.push({ id: "2", kind: "faust", name: "Gain", code: wrap(g2), x: 400, y: 100, inputs: 1, outputs: 1, params: { "/Gain/gain": 0.2 }, acc: [] });
             await scene.recallScene(JSON.stringify(file));
         }, [GAIN, GAIN2]);
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 2, null, { timeout: 60_000 });
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 2, null, { timeout: 60_000 });
         const ms = await modules(page);
         expect(ms.map((m) => [m.name, m.code, m.params])).toEqual([["Gain", GAIN, { "/Gain/gain": "0.1" }], ["Gain-2", GAIN2, { "/Gain-2/gain": "0.2" }]]);
         // the last instance of Gain-2 removed: the resource stays, then is removed
-        await page.evaluate(() => { const s = (globalThis as any).faustPlayground.scene; s.getModules()[1].deleteModule(); });
+        await page.evaluate(() => { const s = (globalThis as any).faustPlayground.scene; s.getModules().filter((m: any) => m.moduleId != "output")[1].deleteModule(); });
         expect(await resources(page)).toEqual(["Gain", "Gain-2"]);
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.removeResource("Gain-2"));
         expect(await resources(page)).toEqual(["Gain"]);

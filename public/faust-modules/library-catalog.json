@@ -4,6 +4,7 @@
   {
    "name": "Modular",
    "families": [
+    "Inputs and outputs",
     "Sources",
     "Timbre",
     "Level",
@@ -49,6 +50,36 @@
   }
  ],
  "modules": [
+  {
+   "path": "faust-modules/modular/Input.dsp",
+   "name": "Input",
+   "functions": [
+    "Input"
+   ],
+   "family": "Inputs and outputs",
+   "summary": "Audio input: two channels of the microphone, with a gain",
+   "description": "- Two channels of the sound card; the browser asks for the microphone when a cable leaves the module\n- Gain in dB; Mute\n- Channels: the pair of inputs of the sound card; a microphone of one channel is on both 1 and 2\n- The last 8 inputs of the program are the channels of the sound card (declare microphone \"8\"): they have no jack",
+   "inlets": [],
+   "outlets": [
+    "left",
+    "right"
+   ]
+  },
+  {
+   "path": "faust-modules/modular/Output.dsp",
+   "name": "Output",
+   "functions": [
+    "Output"
+   ],
+   "family": "Inputs and outputs",
+   "summary": "Audio output: two signals to the speakers, with a level",
+   "description": "- Two signals to the sound card; the Outputs of a scene add up\n- Level: the gain is its square, as the volume of the scene; an envelope dropped on it makes a fade\n- Channels: the pair of outputs of the sound card, 1 + 2 for the main speakers\n- The last 8 outputs of the program are the channels of the sound card (declare speakers \"8\"): they have no jack",
+   "inlets": [
+    "left",
+    "right"
+   ],
+   "outlets": []
+  },
   {
    "path": "faust-modules/modular/VCO.dsp",
    "name": "VCO",

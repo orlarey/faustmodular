@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { busPairs, Connection, MAX_CHANNELS, Patch, PatchError, PatchEvent } from "../../src/model/Patch";
 
-// Patch with physical I/O and Faust modules given as [id, inputs, outputs].
+// Patch with a source, a destination and modules given as [id, inputs, outputs].
 function makePatch(modules: Array<[string, number, number]>, io = { inputs: 2, outputs: 2 }): Patch {
     const patch = new Patch();
-    patch.addModule({ id: "input", kind: "input", name: "input", numInputs: 0, numOutputs: io.inputs });
-    patch.addModule({ id: "output", kind: "output", name: "output", numInputs: io.outputs, numOutputs: 0 });
+    patch.addModule({ id: "input", name: "input", numInputs: 0, numOutputs: io.inputs });
+    patch.addModule({ id: "output", name: "output", numInputs: io.outputs, numOutputs: 0 });
     for (const [id, numInputs, numOutputs] of modules) {
         patch.addModule({ id, name: id, numInputs, numOutputs });
     }
@@ -50,14 +50,6 @@ describe("modules", () => {
         expect(() => patch.addModule({ name: "a", numInputs: MAX_CHANNELS, numOutputs: MAX_CHANNELS })).not.toThrow();
         expect(() => patch.addModule({ name: "b", numInputs: MAX_CHANNELS + 1, numOutputs: 1 })).toThrow(PatchError);
         expect(() => patch.addModule({ name: "c", numInputs: 1, numOutputs: 1.5 })).toThrow(PatchError);
-    });
-
-    it("gives physical I/O modules ports on one side only, and at most one of each", () => {
-        const patch = makePatch([]);
-        expect(() => patch.addModule({ kind: "input", name: "in2", numInputs: 0, numOutputs: 2 })).toThrow(PatchError);
-        const other = new Patch();
-        expect(() => other.addModule({ kind: "input", name: "in", numInputs: 1, numOutputs: 2 })).toThrow(PatchError);
-        expect(() => other.addModule({ kind: "output", name: "out", numInputs: 2, numOutputs: 1 })).toThrow(PatchError);
     });
 
     it("generates unique numeric ids after existing ones", () => {

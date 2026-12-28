@@ -88,7 +88,7 @@ describe.skipIf(!present)("faustcode: Open… and Revert to saved", () => {
         await fc.click(".open-volume[data-volume=faustmodular]");
         await expect.poll(() => rows(fc)).toContain("Untitled");
         await fc.locator(".open-dialog .open-row", { hasText: "Untitled" }).click();
-        await expect.poll(() => rows(fc)).toEqual(["Gain"]);
+        await expect.poll(() => rows(fc)).toEqual(["Gain", "Output"]);
         expect(await crumbs(fc)).toBe("faustmodular ▸ Untitled");
         await fc.locator(".open-dialog .open-row", { hasText: "Gain" }).click();
         await expect.poll(() => label(fc), { timeout: 30_000 }).toBe("Gain.dsp — faustmodular ▸ Untitled ▸ Gain");
@@ -98,7 +98,7 @@ describe.skipIf(!present)("faustcode: Open… and Revert to saved", () => {
         await fc.click("#session-label");
         await fc.waitForSelector(".open-dialog");
         await expect.poll(() => crumbs(fc)).toBe("faustmodular ▸ Untitled");
-        await expect.poll(() => rows(fc)).toEqual(["✓ Gain"]);
+        await expect.poll(() => rows(fc)).toEqual(["✓ Gain", "Output"]);
         // Backspace in the empty search: up one level; Escape closes
         await fc.focus(".open-search");
         await fc.keyboard.press("Backspace");

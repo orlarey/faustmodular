@@ -43,7 +43,7 @@ function state(page: Page): Promise<PageState> {
     return page.evaluate(() => {
         const s = (globalThis as any).faustPlayground.scene;
         return {
-            modules: s.patch.getModules().filter((m: any) => m.kind == "faust").map((m: any) => `${m.id}:${m.name}:${m.numInputs}x${m.numOutputs}`),
+            modules: s.patch.getModules().filter((m: any) => m.id != "output").map((m: any) => `${m.id}:${m.name}:${m.numInputs}x${m.numOutputs}`),
             connections: s.patch.getConnections().map((c: any) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`).sort(),
             wires: s.audioGraph.getWireCount().wires,
             paths: document.querySelectorAll("#svgCanvas path").length,
@@ -116,10 +116,10 @@ function cableMisalignment(page: Page): Promise<number> {
 const cleanScene = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.app.menu.cleanScene(() => { }));
 
 describe("application", () => {
-    it("starts with stereo physical input and output modules", async () => {
+    it("starts with an Output, a module as the others, with no jack for the speakers", async () => {
         const { page, errors } = await openApp();
-        const io = await page.evaluate(() => (globalThis as any).faustPlayground.scene.patch.getModules().map((m: any) => `${m.kind}:${m.numInputs}x${m.numOutputs}`));
-        expect(io).toEqual(["output:2x0", "input:0x2"]);
+        const io = await page.evaluate(() => (globalThis as any).faustPlayground.scene.patch.getModules().map((m: any) => `${m.id}:${m.name}:${m.numInputs}x${m.numOutputs}`));
+        expect(io).toEqual(["output:Output:2x0"]);
         expect(errors).toEqual([]);
         await page.close();
     }, 120_000);
@@ -136,7 +136,7 @@ describe("application", () => {
         // RMS of the reverb output (the harp plays by itself)
         const rms = await page.evaluate(async () => {
             const s = (globalThis as any).faustPlayground.scene;
-            const node = s.audioGraph.getNode(s.getModules()[1].moduleId);
+            const node = s.audioGraph.getNode(s.getModules().filter((m: any) => m.moduleId != "output")[1].moduleId);
             await node.context.resume();
             const analyser = node.context.createAnalyser();
             node.connect(analyser);
@@ -157,8 +157,8 @@ describe("application", () => {
         expect(before.modules).toHaveLength(6);
         expect(before.wires).toBe(9);
         const saved = await page.evaluate(() => (globalThis as any).faustPlayground.scene.saveScene(true));
-        // version 4: with the resources of the scene (SCENE-RESOURCES-SPEC)
-        expect(JSON.parse(saved)).toMatchObject({ format: "faustplayground-patch", version: 4 });
+        // version 6: with the resources of the scene (SCENE-RESOURCES-SPEC), its Output a module (RACK-SPEC)
+        expect(JSON.parse(saved)).toMatchObject({ format: "faustplayground-patch", version: 6 });
         expect(JSON.parse(saved).resources.length).toBeGreaterThan(0);
         await cleanScene(page);
         expect(await state(page)).toEqual({ modules: [], connections: [], wires: 0, paths: 0 });
@@ -188,7 +188,7 @@ describe("application", () => {
                 await page.locator(".context-submenu .context-menu-item", { hasText: labels[file] }).click();
             }
             const faust = saved.modules.filter((m: any) => m.kind == "faust");
-            await page.waitForFunction((n) => (globalThis as any).faustPlayground.scene.getModules().length == n, faust.length, { timeout: 60_000 });
+            await page.waitForFunction((n) => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == n, faust.length, { timeout: 60_000 });
             await page.waitForFunction(() => document.getElementById("loadingPage")!.style.visibility == "hidden");
             const s = await state(page);
             expect(s.modules, file).toEqual(faust.map((m: any) => `${m.id}:${m.name}:${m.inputs}x${m.outputs}`));
@@ -233,8 +233,6 @@ describe("application", () => {
     it("opens a patch in place of the current scene, and keeps the scene when the file cannot be read", async () => {
         const { page, errors } = await openApp();
         await loadExample(page, "patch_light.json");
-        // a direct connection between the physical input and output must go too
-        await page.evaluate(() => (globalThis as any).faustPlayground.scene.patch.connect({ module: "input", port: 0 }, { module: "output", port: 0 }));
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.markSaved());     // no confirmation here (see below)
         const file = await page.evaluate(async () => (await fetch("/json/Modulation_Example.json")).text());
         await page.evaluate((j) => (globalThis as any).faustPlayground.scene.recallScene(j), file);
@@ -260,7 +258,7 @@ describe("application", () => {
         expect(await unsaved()).toBe(false);                     // just opened: a new, clean document
         // a parameter moved through the interface
         await page.evaluate(() => {
-            const c = (globalThis as any).faustPlayground.scene.getModules()[0].moduleControles[0];
+            const c = (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleControles[0];
             c.faustInterfaceView.slider.value = "3";
             c.faustInterfaceView.slider.dispatchEvent(new Event("input"));
         });
@@ -394,8 +392,8 @@ describe("application", () => {
                 await app.compileFaust({ name, sourceCode: code, x, y: 300, callback: (f: any) => app.createModule(f, name, code, x, 300) });
             }
         });
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 2);
-        const a = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules()[0].moduleId);
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 2);
+        const a = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId);
         const from = [await centerOf(page, portSelector(a, "out", 0)), await centerOf(page, portSelector(a, "out", 1))];
         const to = [await centerOf(page, portSelector("output", "in", 1)), await centerOf(page, portSelector("output", "in", 0))];
         const cdp = await page.context().newCDPSession(page);
@@ -421,7 +419,7 @@ describe("application", () => {
             const code = "process = 0.1;";
             await app.compileFaust({ name: "C", sourceCode: code, x: 500, y: 600, callback: (f: any) => app.createModule(f, "C", code, 500, 600) });
         });
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 4);
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 4);
         const before = await state(page);
         // as a string: Vitest would rewrite a dynamic import() inside a function
         const result = await page.evaluate(`(async () => {
@@ -430,7 +428,7 @@ describe("application", () => {
             s.updatePatchFromModules(false);
             const results = [];
             for (const forceStereo of [false, true]) {
-                const exported = exportFaust(s.patch, { name: "Exported", forceStereo });
+                const exported = exportFaust(s.patch, { name: "Exported", channels: { inputs: 2, outputs: 2 }, forceStereo });
                 let json = null;
                 await globalThis.faustPlayground.app.compileFaust({ name: "X", sourceCode: exported.code, x: 0, y: 0, callback: (f) => { json = JSON.parse(f.json); } });
                 results.push({ declared: [exported.inputs, exported.outputs], compiled: json && [json.inputs, json.outputs] });
@@ -489,7 +487,7 @@ describe("application", () => {
         // Echo 1x1 -> 1x2: its connections are kept
         await page.evaluate(() => {
             const s = (globalThis as any).faustPlayground.scene;
-            s.getModules().find((m: any) => m.moduleFaust.getName() == "Echo").update("Echo", "process = _ <: _, *(0.5);");
+            s.getModules().filter((m: any) => m.moduleId != "output").find((m: any) => m.moduleFaust.getName() == "Echo").update("Echo", "process = _ <: _, *(0.5);");
         });
         await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.patch.getModule("1").numOutputs == 2, null, { timeout: 30_000 });
         expect(await state(page)).toMatchObject({
@@ -501,14 +499,14 @@ describe("application", () => {
         // Volume 2x2 -> 1x1: the connections of its second input and output are removed, with a message
         await page.evaluate(() => {
             const s = (globalThis as any).faustPlayground.scene;
-            s.getModules().find((m: any) => m.moduleFaust.getName() == "Volume").update("Volume", "process = *(0.5);");
+            s.getModules().filter((m: any) => m.moduleId != "output").find((m: any) => m.moduleFaust.getName() == "Volume").update("Volume", "process = *(0.5);");
         });
         await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.patch.getModule("3").numOutputs == 1, null, { timeout: 30_000 });
         expect(await state(page)).toMatchObject({ connections: ["1:0>3:0", "2:0>1:0", "3:0>output:0"], wires: 3, paths: 3 });
         expect(await page.evaluate(() => document.getElementById("dialogue")!.textContent)).toMatch(/2 connection/);
         expect(await cableMisalignment(page)).toBeLessThan(1);
 
-        await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().find((m: any) => m.moduleFaust.getName() == "Volume").deleteModule());
+        await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").find((m: any) => m.moduleFaust.getName() == "Volume").deleteModule());
         expect(await state(page)).toEqual({ modules: ["1:Echo:1x2", "2:SOscillator:0x1"], connections: ["2:0>1:0"], wires: 1, paths: 1 });
         expect(errors).toEqual([]);
         await page.close();
@@ -533,10 +531,10 @@ describe("widget modulation (scene API)", () => {
     async function addModule(page: Page, name: string, code: string, x: number): Promise<string> {
         return page.evaluate(async ([n, c, xx]) => {
             const { app, scene } = (globalThis as any).faustPlayground;
-            const before = scene.getModules().length;
+            const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
             await app.compileFaust({ name: n, sourceCode: c, x: xx, y: 300, callback: (f: any) => app.createModule(f, n, c, xx, 300) });
-            while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[before].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId;
         }, [name, code, x] as [string, string, number]);
     }
 
@@ -594,14 +592,14 @@ describe("widget modulation (scene API)", () => {
         expect(await outputOf(page, gain)).toBeCloseTo(0.6, 3);
         expect(await page.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleFaust.getDSP() === (globalThis as any).dspBefore, gain)).toBe(true);
 
-        // saved (version 4: with the resources), then recalled: same modulation, same values
+        // saved, then recalled: same modulation, same values
         const saved = await page.evaluate(() => (globalThis as any).faustPlayground.scene.saveScene(false));
-        expect(JSON.parse(saved).version).toBe(4);
+        expect(JSON.parse(saved).version).toBe(6);
         await cleanScene(page);
         await page.evaluate((json) => (globalThis as any).faustPlayground.scene.recallScene(json), saved);
         const recalled = await page.evaluate(() => {
             const s = (globalThis as any).faustPlayground.scene;
-            const m = s.getModules().find((x: any) => x.moduleFaust.getName() == "Gain");
+            const m = s.getModules().filter((m: any) => m.moduleId != "output").find((x: any) => x.moduleFaust.getName() == "Gain");
             return { id: m.moduleId, inputs: m.moduleFaust.getDSP().getNumInputs(), modulations: s.patch.getModule(m.moduleId).modulations.map((x: any) => x.spec.mode) };
         });
         expect(recalled).toMatchObject({ inputs: 2, modulations: ["modulate"] });
@@ -615,10 +613,10 @@ describe("widget modulation (interface)", () => {
     async function addModule(page: Page, name: string, code: string, x: number, y = 250): Promise<string> {
         return page.evaluate(async ([n, c, xx, yy]) => {
             const { app, scene } = (globalThis as any).faustPlayground;
-            const before = scene.getModules().length;
+            const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
             await app.compileFaust({ name: n, sourceCode: c, x: xx, y: yy, callback: (f: any) => app.createModule(f, n, c, xx, yy) });
-            while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[before].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId;
         }, [name, code, x, y] as [string, string, number, number]);
     }
 
@@ -886,7 +884,7 @@ describe("widget modulation (interface)", () => {
             const osc = await addModule(page, "Osc", 'import("stdfaust.lib"); process = vgroup("Osc", os.osc(hslider("freq[unit:Hz]", 440, 50, 2000, 1)));', 650);
             return { page, errors, osc };
         })();
-        const lfo = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules()[0].moduleId);
+        const lfo = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId);
         const from = await centerOf(page, portSelector(lfo, "out", 0));
         const freq = await centerOf(page, await widget(page, osc, "freq"));
         const cdp = await page.context().newCDPSession(page);
@@ -906,10 +904,10 @@ describe("widget styles", () => {
     async function addModule(page: Page, name: string, code: string, x: number): Promise<string> {
         return page.evaluate(async ([n, c, xx]) => {
             const { app, scene } = (globalThis as any).faustPlayground;
-            const before = scene.getModules().length;
+            const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
             await app.compileFaust({ name: n, sourceCode: c, x: xx, y: 200, callback: (f: any) => app.createModule(f, n, c, xx, 200) });
-            while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[before].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId;
         }, [name, code, x] as [string, string, number]);
     }
     const value = (page: Page, m: string, label: string) => page.evaluate(([m, label]) =>
@@ -922,10 +920,10 @@ describe("widget styles", () => {
             with { shape = hslider("Shape [style:menu{'sine':0;'triangle':1;'square':2;'saw':3}]", 0, 0, 3, 1); };`, 150);
         const gate = await addModule(page, "Gate", `process = vgroup("Gate", _ * hslider("Level [style:radio{'off':0;'half':0.5;'full':1}]", 1, 0, 1, 0.5));`, 600);
         await flush(page);
-        const menu = page.locator("select.choice-menu");
+        const menu = page.locator('[data-widget^="/LFO/"] select.choice-menu');
         expect(await menu.locator("option").allTextContents()).toEqual(["sine", "triangle", "square", "saw"]);
         expect(await page.locator(".choice-radios label").allTextContents()).toEqual(["off", "half", "full"]);
-        expect(await page.locator(".control-choice input.choice-slider").evaluateAll((s) => s.map((e) => getComputedStyle(e).display))).toEqual(["none", "none"]);
+        expect(await page.locator('[data-widget^="/LFO/"] input.choice-slider, [data-widget^="/Gate/"] input.choice-slider').evaluateAll((s) => s.map((e) => getComputedStyle(e).display))).toEqual(["none", "none"]);
         expect(await page.locator(".choice-radios input:checked").evaluate((e) => e.parentElement!.textContent)).toBe("full");
 
         await menu.selectOption({ label: "square" });
@@ -943,7 +941,7 @@ describe("widget styles", () => {
         // saved and recalled: the menu shows the saved value
         const saved = await page.evaluate(() => (globalThis as any).faustPlayground.scene.saveScene(false));
         await page.evaluate((json) => (globalThis as any).faustPlayground.scene.recallScene(json), saved);
-        expect(await page.locator("select.choice-menu").evaluate((s: HTMLSelectElement) => s.options[s.selectedIndex].text)).toBe("square");
+        expect(await page.locator('[data-widget^="/LFO/"] select.choice-menu').evaluate((s: HTMLSelectElement) => s.options[s.selectedIndex].text)).toBe("square");
         expect(await page.locator(".choice-radios input:checked").evaluate((e) => e.parentElement!.textContent)).toBe("half");
         expect(errors).toEqual([]);
         await page.close();
@@ -991,8 +989,8 @@ describe("widget styles", () => {
         await page.evaluate((json) => (globalThis as any).faustPlayground.scene.recallScene(json), saved);
         const recalled = await page.evaluate(() => {
             const s = (globalThis as any).faustPlayground.scene;
-            const c = s.getModules()[0].moduleControles.find((c: any) => c.itemParam.label == "Rate");
-            return { value: Number(c.value), dsp: s.getModules()[0].moduleFaust.getDSP().getParamValue(c.itemParam.address) };
+            const c = s.getModules().filter((m: any) => m.moduleId != "output")[0].moduleControles.find((c: any) => c.itemParam.label == "Rate");
+            return { value: Number(c.value), dsp: s.getModules().filter((m: any) => m.moduleId != "output")[0].moduleFaust.getDSP().getParamValue(c.itemParam.address) };
         });
         expect(recalled.value).toBe(3.17);
         expect(errors).toEqual([]);
@@ -1012,8 +1010,8 @@ describe("widget styles", () => {
         }, [source, value, scope]);
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.audioGraph.getNode("output").context.resume());
         // the value 0.5: the number, and three quarters of the LEDs over [-1, 1]
-        await page.waitForFunction(() => document.querySelector(".display-bar .value")?.textContent == "0.50", null, { timeout: 10_000 });
-        const lit = await page.locator(".display-bar .bar-fill").evaluate((e: HTMLElement) => 1 - parseFloat(e.style.clipPath.split(" ")[1]) / e.parentElement!.offsetWidth);
+        await page.waitForFunction(() => Array.from(document.querySelectorAll(".display-bar .value")).some((v) => v.textContent == "0.50"), null, { timeout: 10_000 });
+        const lit = await page.locator('.display-bar:has(.label:text-is("Value")) .bar-fill').evaluate((e: HTMLElement) => 1 - parseFloat(e.style.clipPath.split(" ")[1]) / e.parentElement!.offsetWidth);
         expect(Math.abs(lit - 0.75)).toBeLessThan(0.03);
         // the oscilloscope draws a line (at 0.5 for a constant): lit pixels in its canvas
         await page.waitForFunction(() => {
@@ -1039,7 +1037,7 @@ describe("widget styles", () => {
             s.patch.connect({ module: a, port: 0 }, { module: b, port: 0 });
         }, [source, value]);
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.audioGraph.getNode("output").context.resume());
-        await page.waitForFunction(() => document.querySelector(".display-bar .value")?.textContent == "0.50", null, { timeout: 10_000 });
+        await page.waitForFunction(() => Array.from(document.querySelectorAll(".display-bar .value")).some((v) => v.textContent == "0.50"), null, { timeout: 10_000 });
         expect(errors).toEqual([]);
         await page.close();
     }, 120_000);
@@ -1049,10 +1047,10 @@ describe("duplication", () => {
     // creates a module from code, returns its id
     const create = (page: Page, name: string, code: string, x: number, y = 100) => page.evaluate(async ([n, c, xx, yy]) => {
         const { app, scene } = (globalThis as any).faustPlayground;
-        const before = scene.getModules().length;
+        const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
         await app.compileFaust({ name: n, sourceCode: c, x: xx, y: yy, callback: (f: any) => app.createModule(f, n, c, xx, yy) });
-        while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-        return scene.getModules()[before].moduleId as string;
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+        return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId as string;
     }, [name, code, x, y] as [string, string, number, number]);
     const modulate = (page: Page, from: string, to: string, label: string) => page.evaluate(async ([f, o, l]) => {
         const s = (globalThis as any).faustPlayground.scene;
@@ -1067,12 +1065,12 @@ describe("duplication", () => {
         const s = (globalThis as any).faustPlayground.scene;
         const file = s.describePatch();
         return {
-            modules: file.modules.filter((m: any) => m.kind == "faust").map((m: any) => ({ id: m.id, name: m.name, x: m.x, y: m.y, params: m.params, modulations: (m.modulations ?? []).map((x: any) => x.mode) })),
+            modules: file.modules.filter((m: any) => m.id != "output").map((m: any) => ({ id: m.id, name: m.name, x: m.x, y: m.y, params: m.params, modulations: (m.modulations ?? []).map((x: any) => x.mode) })),
             connections: file.connections.map((c: any) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`),
             selection: s.patchView.getSelection(),
         };
     });
-    const count = (page: Page, n: number) => page.waitForFunction((k) => (globalThis as any).faustPlayground.scene.patch.getModules().filter((m: any) => m.kind == "faust").length == k, n);
+    const count = (page: Page, n: number) => page.waitForFunction((k) => (globalThis as any).faustPlayground.scene.patch.getModules().filter((m: any) => m.id != "output").length == k, n);
 
     it("the ⧉ button duplicates a module with its settings and its modulation, fed as the original, undone in one step", async () => {
         const { page, errors } = await openApp();
@@ -1154,21 +1152,21 @@ describe("duplication", () => {
 describe("context menu and clipboard", () => {
     const create = (page: Page, name: string, code: string, x: number, y = 120) => page.evaluate(async ([n, c, xx, yy]) => {
         const { app, scene } = (globalThis as any).faustPlayground;
-        const before = scene.getModules().length;
+        const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
         await app.compileFaust({ name: n, sourceCode: c, x: xx, y: yy, callback: (f: any) => app.createModule(f, n, c, xx, yy) });
-        while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-        return scene.getModules()[before].moduleId as string;
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+        return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId as string;
     }, [name, code, x, y] as [string, string, number, number]);
     const patch = (page: Page) => page.evaluate(() => {
         const s = (globalThis as any).faustPlayground.scene;
         const file = s.describePatch();
         return {
-            modules: file.modules.filter((m: any) => m.kind == "faust").map((m: any) => ({ id: m.id, name: m.name, x: m.x, y: m.y, modulations: (m.modulations ?? []).length })),
+            modules: file.modules.filter((m: any) => m.id != "output").map((m: any) => ({ id: m.id, name: m.name, x: m.x, y: m.y, modulations: (m.modulations ?? []).length })),
             connections: file.connections.map((c: any) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`),
             selection: s.patchView.getSelection(),
         };
     });
-    const count = (page: Page, n: number) => page.waitForFunction((k) => (globalThis as any).faustPlayground.scene.patch.getModules().filter((m: any) => m.kind == "faust").length == k, n);
+    const count = (page: Page, n: number) => page.waitForFunction((k) => (globalThis as any).faustPlayground.scene.patch.getModules().filter((m: any) => m.id != "output").length == k, n);
     const title = (page: Page, id: string) => page.evaluate((m) => "#" + (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id + " h6", id);
     const choose = async (page: Page, label: string) => {
         await page.locator(".context-menu-item", { hasText: new RegExp("^" + label) }).click();
@@ -1227,11 +1225,12 @@ describe("context menu and clipboard", () => {
         await page.waitForFunction((m) => (globalThis as any).faustPlayground.scene.patch.getModule(m).modulations.length == 0, b);
         let p = await patch(page);
         expect(p.connections).toEqual([]);
-        // the physical output: unplug only
+        // the Output is a module as the others: it can be unplugged, copied, duplicated, put in a rack, deleted
         await page.evaluate(([x]) => (globalThis as any).faustPlayground.scene.patch.connect({ module: x, port: 0 }, { module: "output", port: 1 }), [a]);
-        await page.click("#moduleOutput", { button: "right" });
+        await page.click(await title(page, "output"), { button: "right" });
         const enabled = await page.locator(".context-menu-item:not(:disabled)").allTextContents();
-        expect(enabled.map((l) => l.replace(/[⌘⇧⌫].*|Ctrl.*|Del$/, "").trim())).toEqual(["Paste", "Unplug (remove all the cables)"]);
+        expect(enabled.map((l) => l.replace(/[⌘⇧⌫].*|Ctrl.*|Del$/, "").trim())).toEqual(expect.arrayContaining(["Copy", "Duplicate", "Unplug (remove all the cables)", "Delete"]));
+        expect(enabled.some((l) => /speakers/.test(l))).toBe(false);
         await choose(page, "Unplug \\(");
         expect((await patch(page)).connections).toEqual([]);
         // Delete: the selection
@@ -1248,7 +1247,7 @@ describe("context menu and clipboard", () => {
         const { a } = await scene(page);
         await page.mouse.click(600, 600);
         await page.keyboard.press("ControlOrMeta+a");
-        expect((await patch(page)).selection).toHaveLength(3);
+        expect((await patch(page)).selection).toHaveLength(4);                  // the Output too
         await page.evaluate((x) => (globalThis as any).faustPlayground.scene.patchView.select([x]), a);
         await page.keyboard.press("ControlOrMeta+c");
         await page.mouse.move(650, 520);
@@ -1275,8 +1274,8 @@ process = vgroup("Demo", hgroup("[0]Oscillator", os.osc(hslider("[0]Freq[unit:Hz
         const id = await page.evaluate(async (code) => {
             const { app, scene } = (globalThis as any).faustPlayground;
             await app.compileFaust({ name: "Demo", sourceCode: code, x: 200, y: 80, callback: (f: any) => app.createModule(f, "Demo", code, 200, 80) });
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[0].moduleId as string;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId as string;
         }, CODE);
         const container = "#" + await page.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id, id);
         // the sections and their levels; "Demo" (the module) is not one
@@ -1341,7 +1340,7 @@ process = vgroup("Demo", hgroup("[0]Oscillator", os.osc(hslider("[0]Freq[unit:Hz
         // a widget in a section is modulated as any other: its port at its height
         const curve = await page.evaluate(async (m) => {
             const s = (globalThis as any).faustPlayground.scene;
-            const source = s.patch.getModules().find((x: any) => x.kind == "input").id;
+            const source = (await s.addModuleFromCode("Source", "process = 0.5;", { x: 20, y: 700 })).moduleId;
             const address = s.widgetsOf(s.getModuleById(m)).find((w: any) => w.label == "Curve").address;
             await s.modulate({ module: source, port: 0 }, m, address, "modulate");
             return address;
@@ -1365,8 +1364,8 @@ process = vgroup("Synth", tgroup("[0]Pages", vgroup("[0]Osc", hgroup("[0]Main", 
         const id = await page.evaluate(async (c) => {
             const { app, scene } = (globalThis as any).faustPlayground;
             await app.compileFaust({ name: "Synth", sourceCode: c, x: 200, y: 80, callback: (f: any) => app.createModule(f, "Synth", c, 200, 80) });
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[0].moduleId as string;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId as string;
         }, CODE);
         const container = "#" + await page.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id, id);
         const value = (label: string) => page.evaluate(([m, l]) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleControles.find((c: any) => c.itemParam.label == l).value, [id, label]);
@@ -1401,7 +1400,7 @@ process = vgroup("Synth", tgroup("[0]Pages", vgroup("[0]Osc", hgroup("[0]Main", 
         // beside the two knobs and not over them
         const freq = await page.evaluate(async (m) => {
             const s = (globalThis as any).faustPlayground.scene;
-            const source = s.patch.getModules().find((x: any) => x.kind == "input").id;
+            const source = (await s.addModuleFromCode("Source", "process = 0.5;", { x: 20, y: 700 })).moduleId;
             const address = s.widgetsOf(s.getModuleById(m)).find((w: any) => w.label == "freq").address;
             await s.modulate({ module: source, port: 0 }, m, address, s.allowedModesOf(m, address)[0]);
             return address;
@@ -1437,10 +1436,10 @@ describe("cables over the modules", () => {
         const [lfo, reverb] = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const add = async (f: string, x: number) => {
-                const n = scene.getModules().length;
+                const n = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 app.uploadUrl(app, null, x, 120, location.origin + "/faust-modules/" + f);
-                while (scene.getModules().length == n) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[n].moduleId as string;
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == n) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[n].moduleId as string;
             };
             const lfo = await add("modular/LFO.dsp", 40), reverb = await add("faustlib/DattorroReverb.dsp", 380);
             for (const label of ["Prefilter", "Decay Rate", "Level"]) {
@@ -1499,8 +1498,8 @@ process = vgroup("Wahoo", os.sawtooth(hslider("[0]freq", 112, 20, 1000, 1)) * hs
         const id = await page.evaluate(async (c) => {
             const { app, scene } = (globalThis as any).faustPlayground;
             await app.compileFaust({ name: "Wahoo", sourceCode: c, x: 200, y: 80, callback: (f: any) => app.createModule(f, "Wahoo", c, 200, 80) });
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[0].moduleId as string;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId as string;
         }, code);
         const container = "#" + await page.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id, id);
         const layout = await page.evaluate((c) => {
@@ -1558,10 +1557,10 @@ describe("driven buttons", () => {
         const adsr = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const add = async (f: string, x: number) => {
-                const n = scene.getModules().length;
+                const n = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 app.uploadUrl(app, null, x, 80, location.origin + "/faust-modules/modular/" + f);
-                while (scene.getModules().length == n) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[n].moduleId as string;
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == n) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[n].moduleId as string;
             };
             const clock = await add("Clock.dsp", 100), adsr = await add("ADSR.dsp", 420);
             const gate = scene.widgetsOf(scene.getModuleById(adsr)).find((w: any) => w.label == "Gate").address;
@@ -1596,10 +1595,10 @@ describe("Scope", () => {
         const [vco, scope] = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const add = async (f: string, x: number) => {
-                const n = scene.getModules().length;
+                const n = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 app.uploadUrl(app, null, x, 80, location.origin + "/faust-modules/" + f);
-                while (scene.getModules().length == n) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[n].moduleId as string;
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == n) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[n].moduleId as string;
             };
             const v = await add("modular/SineVCO.dsp", 100), s = await add("display/Scope.dsp", 420);
             scene.patch.connect({ module: v, port: 0 }, { module: s, port: 0 });
@@ -1664,7 +1663,7 @@ describe("library", () => {
         expect(rows).toEqual([
             // the stores followed (none) first, and one to add (no family)
             "# Stores", undefined,
-            "# Modular", "Sources", "Timbre", "Level", "Control", "Time", "Random and pitch", "Measure",
+            "# Modular", "Inputs and outputs", "Sources", "Timbre", "Level", "Control", "Time", "Random and pitch", "Measure",
             "# FaustPlayground", "Harps", "Winds", "Bars and bowls", "Noises and oscillators", "Instruments with reverb",
             "Filters", "Echoes and reverbs", "Modulations", "Level and dynamics", "Spatialization and multichannel", "Modulation sources",
             "# Faust libraries", "Lib reverbs", "Lib dynamics", "Lib filters", "Lib equalizers", "Lib pedals", "Lib saturation", "Lib delays", "Lib effects", "Lib oscillators", "Lib drums", "Lib physical models", "Lib analysis",
@@ -1679,7 +1678,7 @@ describe("library", () => {
         expect(await page.locator("#libraryDescription .libraryText").textContent()).toMatch(/comb filter/i);
         // double click: added to the scene
         await page.locator("#libraryModules a", { hasText: "Comb" }).dblclick();
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 1);
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1);
         // the family chosen is remembered
         await page.reload();
         await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current);
@@ -1700,10 +1699,10 @@ describe("modules of the Faust libraries", () => {
         const [played, byHand] = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const add = async (f: string, x: number, y = 80) => {
-                const n = scene.getModules().length;
+                const n = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 app.uploadUrl(app, null, x, y, location.origin + "/faust-modules/" + f);
-                while (scene.getModules().length == n) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[n].moduleId as string;
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == n) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[n].moduleId as string;
             };
             const clock = await add("modular/Clock.dsp", 60), seq = await add("modular/Sequencer.dsp", 330);
             const guitar = await add("faustlib/GuitarModel.dsp", 640), reference = await add("faustlib/GuitarModel.dsp", 640, 420);
@@ -1774,14 +1773,14 @@ describe("filters, equalizers and pedals of the Faust libraries", () => {
         expect(await familyNames("Lib pedals")).toEqual(expect.arrayContaining(["Klon Centaur", "Fulltone OCD", "MXR Phase 90", "Auto Wah", "Crybaby"]));
         expect(await familyNames("Lib equalizers")).toEqual(expect.arrayContaining(["Low Shelf", "Peak EQ", "Crossover 3", "Spectral Tilt", "Parametric EQ"]));
         await page.locator("#libraryModules a", { hasText: "Crossover 3" }).dblclick();
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 1);
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1);
         const result = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
-            const crossover = scene.getModules()[0];
+            const crossover = scene.getModules().filter((m: any) => m.moduleId != "output")[0];
             const names = Array.from(crossover.moduleView.getModuleContainer().querySelectorAll(".port-label-out")).map((l: any) => l.textContent);
             app.uploadUrl(app, null, 400, 80, location.origin + "/faust-modules/faustlib/SVFFilter.dsp");
-            while (scene.getModules().length == 1) await new Promise((r) => setTimeout(r, 20));
-            const svf = scene.getModules()[1];
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 1) await new Promise((r) => setTimeout(r, 20));
+            const svf = scene.getModules().filter((m: any) => m.moduleId != "output")[1];
             return {
                 names,
                 outputs: crossover.moduleView.fOutputPorts.length,
@@ -1814,10 +1813,10 @@ describe("drums, analyzers, saturators and delays of the Faust libraries", () =>
         const result = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const add = async (f: string, x: number, y = 80) => {
-                const n = scene.getModules().length;
+                const n = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 app.uploadUrl(app, null, x, y, location.origin + "/faust-modules/" + f);
-                while (scene.getModules().length == n) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[n].moduleId as string;
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == n) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[n].moduleId as string;
             };
             const modulate = async (from: string, port: number, to: string, label: string) => {
                 const address = scene.widgetsOf(scene.getModuleById(to)).find((w: any) => w.label == label).address;
@@ -1869,8 +1868,8 @@ describe("typing the value of a slider or a knob", () => {
         const id = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             app.uploadUrl(app, null, 400, 120, location.origin + "/faust-modules/modular/VCF.dsp");
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[0].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId;
         });
         const sel = "#" + await page.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id, id);
         const control = (label: string) => page.evaluate(([m, l]) => {
@@ -1908,8 +1907,8 @@ describe("typing the value of a slider or a knob", () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const code = 'process = _ * hslider("Level[style:knob]", 0.5, 0, 2, 0.001);';
             await app.compileFaust({ name: "K", sourceCode: code, x: 100, y: 500, callback: (f: any) => app.createModule(f, "K", code, 100, 500) });
-            while (scene.getModules().length < 2) await new Promise((r) => setTimeout(r, 20));
-            return "#" + scene.getModules()[1].moduleView.fModuleContainer.id;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 2) await new Promise((r) => setTimeout(r, 20));
+            return "#" + scene.getModules().filter((m: any) => m.moduleId != "output")[1].moduleView.fModuleContainer.id;
         });
         await page.locator(`${knob} .value`).dblclick();
         await page.locator(`${knob} input.value-input`).fill("1.234");
@@ -1950,7 +1949,7 @@ describe("toolbar, File menu, context menu of the stage", () => {
         await page.locator("#documentsButtonMenu").click();
         await page.locator(".context-menu-item", { hasText: "Open a scene" }).click();
         await (await chooser).setFiles({ name: "Hum.dsp", mimeType: "text/plain", buffer: Buffer.from('import("stdfaust.lib"); process = os.osc(100) * 0.1;') });
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 1, null, { timeout: 60_000 });
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1, null, { timeout: 60_000 });
         expect(errors).toEqual([]);
         await page.close();
     }, 120_000);
@@ -1962,9 +1961,9 @@ describe("toolbar, File menu, context menu of the stage", () => {
         const chooser = page.waitForEvent("filechooser");
         await page.locator(".context-menu .context-menu-item", { hasText: ".dsp" }).click();
         await (await chooser).setFiles({ name: "Beep.dsp", mimeType: "text/plain", buffer: Buffer.from('import("stdfaust.lib"); process = os.osc(440) * 0.1;') });
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 1, null, { timeout: 60_000 });
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1, null, { timeout: 60_000 });
         const module = await page.evaluate(() => {
-            const m = (globalThis as any).faustPlayground.scene.getModules()[0];
+            const m = (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0];
             return { name: m.moduleView.fTitle?.textContent ?? m.patchID, x: m.moduleView.x, y: m.moduleView.y };
         });
         expect(module.x).toBeCloseTo(at.x, 0);
@@ -1977,10 +1976,10 @@ describe("toolbar, File menu, context menu of the stage", () => {
 describe("alignment guides", () => {
     const create = (page: Page, name: string, code: string, x: number, y: number) => page.evaluate(async ([n, c, xx, yy]) => {
         const { app, scene } = (globalThis as any).faustPlayground;
-        const before = scene.getModules().length;
+        const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
         await app.compileFaust({ name: n, sourceCode: c, x: xx, y: yy, callback: (f: any) => app.createModule(f, n, c, xx, yy) });
-        while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-        return scene.getModules()[before].moduleId as string;
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+        return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId as string;
     }, [name, code, x, y] as [string, string, number, number]);
     const box = (page: Page, id: string) => page.evaluate((m) => {
         const r = (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.getBoundingClientRect();
@@ -2043,8 +2042,8 @@ describe("modular library", () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const code = 'process = vgroup("Half", _ + 0.5);';
             await app.compileFaust({ name: "Half", sourceCode: code, x: 300, y: 200, callback: (f: any) => app.createModule(f, "Half", code, 300, 200) });
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[0].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId;
         });
         const value = await page.evaluate(async (m) => {
             const node = (globalThis as any).faustPlayground.scene.audioGraph.getNode(m);
@@ -2066,10 +2065,10 @@ describe("modular library", () => {
         const labels = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const add = async (f: string, x: number) => {
-                const before = scene.getModules().length;
+                const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 app.uploadUrl(app, null, x, 100, location.origin + "/faust-modules/modular/" + f);
-                while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[before];
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[before];
             };
             const names = (m: any) => Array.from(m.moduleView.getModuleContainer().querySelectorAll(".port-label"))
                 .map((l: any) => `${l.classList.contains("port-label-in") ? "in" : "out"}:${l.textContent}`);
@@ -2099,10 +2098,10 @@ describe("modular library", () => {
         const result = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const add = async (x: number) => {
-                const before = scene.getModules().length;
+                const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 app.uploadUrl(app, null, x, 100, location.origin + "/faust-modules/modular/SineVCO.dsp");
-                while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[before].moduleId as string;
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId as string;
             };
             const set = (m: string, label: string, v: number) => {
                 const module = scene.getModuleById(m);
@@ -2152,8 +2151,8 @@ describe("modular library", () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const code = 'process = vgroup("Level", 0.5);';
             await app.compileFaust({ name: "Level", sourceCode: code, x: 100, y: 100, callback: (f: any) => app.createModule(f, "Level", code, 100, 100) });
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            const level = scene.getModules()[0].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            const level = scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId;
             scene.patch.connect({ module: level, port: 0 }, { module: "output", port: 0 });
             const node = scene.audioGraph.getNode(level);
             const ctx = node.context as AudioContext;
@@ -2175,10 +2174,10 @@ describe("modular library", () => {
             await read();
             const start = performance.now();
             // a module from the library, then a modulation (which recompiles the modulated module)
-            const before = scene.getModules().length;
+            const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
             app.uploadUrl(app, null, 400, 100, location.origin + "/faust-modules/modular/SineVCO.dsp");
-            while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-            const vco = scene.getModules()[before].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+            const vco = scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId;
             const gain = scene.widgetsOf(scene.getModuleById(vco)).find((w: any) => w.label == "Gain").address;
             await scene.modulate({ module: level, port: 0 }, vco, gain, "modulate");
             await new Promise((r) => setTimeout(r, 700));
@@ -2198,10 +2197,10 @@ describe("modular library", () => {
         const result = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             const create = async (name: string, code: string, x: number) => {
-                const before = scene.getModules().length;
+                const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
                 await app.compileFaust({ name, sourceCode: code, x, y: 100, callback: (f: any) => app.createModule(f, name, code, x, 100) });
-                while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-                return scene.getModules()[before].moduleId as string;
+                while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+                return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId as string;
             };
             // a constant 0.5 set by a slider, modulated by 0: the same value before and after
             const level = await create("Level", 'process = vgroup("Level", hslider("g", 0.5, 0, 1, 0.01));', 100);
@@ -2243,10 +2242,10 @@ describe("modular library", () => {
         const { page, errors } = await openApp();
         const add = (file: string, x: number, y: number) => page.evaluate(async ([f, xx, yy]) => {
             const { app, scene } = (globalThis as any).faustPlayground;
-            const before = scene.getModules().length;
+            const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
             app.uploadUrl(app, null, xx, yy, location.origin + "/faust-modules/modular/" + f);
-            while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[before].moduleId as string;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId as string;
         }, [file, x, y] as [string, number, number]);
         const clock = await add("Clock.dsp", 40, 80);
         const seq = await add("Sequencer.dsp", 300, 80);

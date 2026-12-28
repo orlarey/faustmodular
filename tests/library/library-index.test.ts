@@ -5,7 +5,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node.js script
-import { currentHashes, libraryCatalog, libraryPaths } from "../../scripts/build-library-index.mjs";
+import { audioModulesSource, currentHashes, libraryCatalog, libraryPaths } from "../../scripts/build-library-index.mjs";
 import { sha1 } from "../../src/documents/Sha1";
 
 const root = path.resolve(__dirname, "../..");
@@ -19,6 +19,10 @@ describe("library index", () => {
     it("uses the hash of the documents", async () => {
         const [p, hash] = Object.entries(index.modules)[0] as [string, string];
         expect(await sha1(readFileSync(path.join(root, "public", p), "utf8"))).toBe(hash);
+    });
+
+    it("gives the application the codes of Input and Output", () => {
+        expect(readFileSync(path.join(root, "src/model/AudioModulesCode.ts"), "utf8")).toBe(audioModulesSource());
     });
 
     it("keeps past versions apart from the current ones", () => {

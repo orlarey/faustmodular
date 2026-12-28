@@ -1,6 +1,6 @@
 {
  "format": "faustmodular-library-index",
- "version": "3.74.0",
+ "version": "3.75.0",
  "modules": {
   "faust-modules/combined/AtonalSoftHarp.dsp": "59b720b0182dcb8620051f144b53fdff18413e8b",
   "faust-modules/combined/Birds.dsp": "6258c885677f1c2ebb6396c48aa4ff536927f279",
@@ -198,6 +198,7 @@
   "faust-modules/modular/Divider.dsp": "a3e4147187407140f437b503ccd50aeba269524c",
   "faust-modules/modular/Fade.dsp": "213d7f9fcfe7f1abf7e851f9aac070e545a9f316",
   "faust-modules/modular/Gates.dsp": "567cc11fb3746c5f2434a97b8f0fae670fef46eb",
+  "faust-modules/modular/Input.dsp": "0163e0e9c443b98e36a49bb8b873d991ca01abbe",
   "faust-modules/modular/LFO.dsp": "dc90e8538bdbdab09d31b8f0abe7f298f2f29819",
   "faust-modules/modular/Logic.dsp": "9dff86c1832275e4926dc0f56e56f8189c5ffca3",
   "faust-modules/modular/MidiClock.dsp": "4588c554e3d25832d5f60d79219de8dabadf6d43",
@@ -207,6 +208,7 @@
   "faust-modules/modular/Noise.dsp": "4b5a8ebd19c76731846541bf7bcc065ddaade7bf",
   "faust-modules/modular/NoiseColors.dsp": "ec69d3690d5101f6668a327d027720cdb09055cd",
   "faust-modules/modular/Offset.dsp": "bbc672d995915564f2e8c873af943f50af77cfb2",
+  "faust-modules/modular/Output.dsp": "bb601a9a9610204ace7d9df721d0711deefb1dd0",
   "faust-modules/modular/Push.dsp": "13d0a22f6f52de20326e40071201df78fbdfaa8e",
   "faust-modules/modular/Quantizer.dsp": "fa559feaff36b759463dfd0f7ca186d60770aeac",
   "faust-modules/modular/RandomValues.dsp": "1b6a7b99c8e177c1efb5e487eb2ca15dd8f66a5a",

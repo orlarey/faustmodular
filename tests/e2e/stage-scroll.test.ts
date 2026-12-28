@@ -18,7 +18,7 @@ beforeAll(async () => {
     page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(server.resolvedUrls!.local[0]);
-    await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current && (globalThis as any).faustPlayground.scene.getModules().length == 1, null, { timeout: 60_000 });
+    await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current && (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1, null, { timeout: 60_000 });
     await page.waitForTimeout(500);
 }, 90_000);
 
@@ -63,7 +63,7 @@ describe("the stage", () => {
     }, 60_000);
 
     it("leaves the arrows to a slider that has the focus, and takes them back after a click on the stage", async () => {
-        const slider = page.locator(".moduleFaust input[type=range]:visible").first();
+        const slider = page.locator('[data-widget*="/freq"] input[type=range]:visible').first();
         await slider.focus();
         const before = await slider.inputValue();
         await page.keyboard.press("ArrowRight");
@@ -106,8 +106,8 @@ describe("the stage", () => {
     }, 60_000);
 
     it("is moved by the hand, over a module too, which stays in its place", async () => {
-        const title = (await page.locator(".moduleFaust:not(#moduleInput):not(#moduleOutput) .module-title").boundingBox())!;
-        const place = () => page.evaluate(() => { const v = (globalThis as any).faustPlayground.scene.getModules()[0].moduleView; return [v.x, v.y]; });
+        const title = (await page.locator('.moduleFaust .module-title:text-is("SineVCO")').boundingBox())!;
+        const place = () => page.evaluate(() => { const v = (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleView; return [v.x, v.y]; });
         const before = await place();
         const x = title.x + title.width / 2, y = title.y + title.height / 2;
         for (const button of ["left", "middle"] as const) {
@@ -122,7 +122,7 @@ describe("the stage", () => {
             expect(await place()).toEqual(before);
         }
         // without Space, the module is moved again
-        const now = (await page.locator(".moduleFaust:not(#moduleInput):not(#moduleOutput) .module-title").boundingBox())!;
+        const now = (await page.locator('.moduleFaust .module-title:text-is("SineVCO")').boundingBox())!;
         await page.mouse.move(now.x + now.width / 2, now.y + now.height / 2);
         await page.mouse.down();
         await page.mouse.move(now.x + now.width / 2 + 200, now.y + now.height / 2, { steps: 4 });

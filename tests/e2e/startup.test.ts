@@ -45,71 +45,72 @@ async function open(query = "", reuse?: BrowserContext): Promise<{ context: Brow
 
 const microphone = (page: Page) => page.evaluate(() => ({
     calls: (window as any).__microphone as number,
-    state: (globalThis as any).faustPlayground.scene.audioInputState as string,
-    shown: document.querySelector("#moduleInput")!.getAttribute("data-microphone"),
-    outputs: (globalThis as any).faustPlayground.scene.patch.getModule("input").numOutputs as number,
+    state: (globalThis as any).faustPlayground.scene.microphoneState as string,
+    shown: document.querySelector("[data-microphone]")?.getAttribute("data-microphone") ?? null,
 }));
+// a module Input of the library; its id
+const addInput = (page: Page, x = 60) => page.evaluate(async (x) => {
+    const s = (globalThis as any).faustPlayground.scene, code = await (await fetch("faust-modules/modular/Input.dsp")).text();
+    return (await s.addModuleFromCode("Input", code, { x, y: 100 })).moduleId as string;
+}, x);
+const plug = (page: Page, from: string, to: string) => page.evaluate(([a, b]) => { (globalThis as any).faustPlayground.scene.patch.connect({ module: a, port: 0 }, { module: b, port: 0 }); }, [from, to]);
+const unplug = (page: Page, from: string) => page.evaluate((a) => { const p = (globalThis as any).faustPlayground.scene.patch; p.connectionsFrom(a).forEach((c: any) => p.disconnect(c.id)); }, from);
+const until = (page: Page, state: string) => page.waitForFunction((s) => (globalThis as any).faustPlayground.scene.microphoneState == s, state, { timeout: 5000 });
 
 describe("startup", () => {
     it("asks no other site and no microphone", async () => {
         const { context, page, hosts, errors } = await open();
         await page.waitForTimeout(1500);
         expect([...hosts]).toEqual([new URL(url).host]);
-        expect(await microphone(page)).toMatchObject({ calls: 0, state: "idle", shown: "idle" });
+        expect(await microphone(page)).toEqual({ calls: 0, state: "idle", shown: null });
         expect(await page.locator(".messageContainer").count()).toBe(0);
         expect(errors).toEqual([]);
         await context.close();
     }, 60_000);
 
-    it("asks for the microphone when a cable leaves the input module", async () => {
+    it("asks for the microphone when a cable leaves an Input, once for two of them; closes it after the last cable", async () => {
         const { context, page, errors } = await open();
-        const id = await page.evaluate(async () => {
-            const { app, scene } = (globalThis as any).faustPlayground;
-            const before = scene.getModules().length;
-            const code = 'process = vgroup("Thru", _);';
-            await app.compileFaust({ name: "Thru", sourceCode: code, x: 400, y: 200, callback: (f: any) => app.createModule(f, "Thru", code, 400, 200) });
-            while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[before].moduleId as string;
-        });
-        expect((await microphone(page)).calls).toBe(0);
-        await page.evaluate((m) => (globalThis as any).faustPlayground.scene.patch.connect({ module: "input", port: 0 }, { module: m, port: 0 }), id);
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.audioInputState == "on");
-        const m = await microphone(page);
-        expect(m).toMatchObject({ calls: 1, state: "on", shown: "on" });
-        expect(m.outputs).toBeGreaterThanOrEqual(1);
-        // asked once: another cable asks nothing
-        await page.evaluate((mm) => (globalThis as any).faustPlayground.scene.patch.connect({ module: "input", port: 0 }, { module: mm, port: 0 }), id).catch(() => { });
-        expect((await microphone(page)).calls).toBe(1);
-        // the last cable removed: the microphone closed (its tracks stopped), a moment later
-        await page.evaluate(() => {
-            const { scene } = (globalThis as any).faustPlayground;
-            const tracks = (scene as any).fMicrophone.getTracks();
-            (window as any).__tracks = tracks;
-            scene.patch.connectionsFrom("input").forEach((c: any) => scene.patch.disconnect(c.id));
-        });
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.audioInputState == "idle", null, { timeout: 5000 });
+        const a = await addInput(page), b = await addInput(page, 400);
+        expect(await microphone(page)).toEqual({ calls: 0, state: "idle", shown: "idle" });
+        await plug(page, a, "output");
+        await until(page, "on");
+        await plug(page, b, "output");
+        expect(await microphone(page)).toEqual({ calls: 1, state: "on", shown: "on" });
+        // one cable left, then drawn again within a moment: it stays open
+        await unplug(page, a);
+        await unplug(page, b);
+        await page.waitForTimeout(300);
+        await plug(page, b, "output");
+        await page.waitForTimeout(1200);
+        expect(await microphone(page)).toEqual({ calls: 1, state: "on", shown: "on" });
+        await page.evaluate(() => { (window as any).__tracks = (globalThis as any).faustPlayground.scene.soundCard.fStream.stream.getTracks(); });
+        await unplug(page, b);
+        await until(page, "idle");
         expect(await page.evaluate(() => (window as any).__tracks.every((t: MediaStreamTrack) => t.readyState == "ended"))).toBe(true);
-        expect(await microphone(page)).toMatchObject({ state: "idle", shown: "idle" });
+        // the signal of a module that reads the microphone and sends to the speakers itself goes somewhere: no cable needed
+        await page.evaluate(() => (globalThis as any).faustPlayground.scene.addModuleFromCode("Direct", 'declare microphone "2";\ndeclare speakers "2";\nprocess = _, _;', { x: 700, y: 100 }));
+        await until(page, "on");
+        expect((await microphone(page)).calls).toBe(2);
         expect(errors).toEqual([]);
         await context.close();
     }, 60_000);
 
-    it("asks for the microphone on a click on the input module, not on a move of it", async () => {
+    it("shows a microphone refused on the Input; a click on its title asks again", async () => {
         const { context, page, errors } = await open();
-        const box = (await page.locator("#moduleInput").boundingBox())!;
-        // a move: no microphone
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 5 });
-        await page.mouse.up();
-        expect((await microphone(page)).calls).toBe(0);
-        const moved = (await page.locator("#moduleInput").boundingBox())!;
-        await page.mouse.click(moved.x + moved.width / 2, moved.y + moved.height / 2);
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.audioInputState == "on");
-        expect(await microphone(page)).toMatchObject({ calls: 1, state: "on", shown: "on" });
-        // a click again, no cable from it: off
-        await page.mouse.click(moved.x + moved.width / 2, moved.y + moved.height / 2);
-        expect(await microphone(page)).toMatchObject({ state: "idle", shown: "idle" });
+        await page.evaluate(() => {
+            const devices = navigator.mediaDevices as any, real = devices.getUserMedia.bind(devices);
+            devices.getUserMedia = (c: any) => (window as any).__allowed ? real(c) : Promise.reject(new Error("refused"));
+        });
+        const id = await addInput(page);
+        await plug(page, id, "output");
+        await until(page, "refused");
+        expect((await microphone(page)).shown).toBe("refused");
+        expect(await page.locator(".messageContainer").count()).toBe(1);
+        await page.evaluate(() => { (window as any).__allowed = true; });
+        const container = await page.evaluate((i) => (globalThis as any).faustPlayground.scene.getModuleById(i).moduleView.fModuleContainer.id, id);
+        await page.locator(`#${container} h6`).click();
+        await until(page, "on");
+        expect((await microphone(page)).shown).toBe("on");
         expect(errors).toEqual([]);
         await context.close();
     }, 60_000);
@@ -132,10 +133,10 @@ describe("search of the modules", () => {
         await page.keyboard.press("ArrowDown");
         const second = (await results())[1];
         expect(await page.locator("#libraryDescription .libraryName").textContent()).toBe(second);
-        const before = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().length);
+        const before = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length);
         await page.keyboard.press("Enter");
-        await page.waitForFunction((n) => (globalThis as any).faustPlayground.scene.getModules().length > n, before, { timeout: 60_000 });
-        expect(await page.evaluate(() => { const ms = (globalThis as any).faustPlayground.scene.getModules(); return ms[ms.length - 1].moduleFaust.getName(); })).toBe(second.replace(/\s+/g, ""));
+        await page.waitForFunction((n) => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length > n, before, { timeout: 60_000 });
+        expect(await page.evaluate(() => { const ms = (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output"); return ms[ms.length - 1].moduleFaust.getName(); })).toBe(second.replace(/\s+/g, ""));
         // nothing found: a message; Escape clears the search, and the family chosen comes back
         await page.locator("#librarySearch").fill("xyzzy");
         expect(await page.locator("#libraryModules .librarySearchNone").count()).toBe(1);
@@ -157,14 +158,14 @@ describe("scene of the first visit", () => {
     const scene = (page: Page) => page.evaluate(() => {
         const { scene, documents } = (globalThis as any).faustPlayground;
         return {
-            modules: scene.getModules().map((m: any) => m.moduleFaust.getName()),
+            modules: scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => m.moduleFaust.getName()),
             connections: scene.patch.getConnections().map((c: any) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`).sort(),
             dirty: documents.dirty as boolean,
             undo: scene.history.canUndo() as boolean,
             documents: documents.store.list().length as number,
         };
     });
-    const loaded = (page: Page) => page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length > 0, null, { timeout: 60_000 });
+    const loaded = (page: Page) => page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length > 0, null, { timeout: 60_000 });
 
     it("is a SineVCO to the left and right outputs, clean, played by its gate", async () => {
         const { context, page, errors } = await open();
@@ -216,7 +217,7 @@ describe("scene of the first visit", () => {
         // modified (a value): kept
         await second.page.evaluate(() => {
             const { scene } = (globalThis as any).faustPlayground;
-            const module = scene.getModules()[0];
+            const module = scene.getModules().filter((m: any) => m.moduleId != "output")[0];
             const controler = module.moduleControles.find((c: any) => c.itemParam.label == "freq");
             controler.faustInterfaceView.slider.value = "1000";
             controler.faustInterfaceView.slider.dispatchEvent(new Event("input"));

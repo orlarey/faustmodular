@@ -30,7 +30,7 @@ afterAll(async () => {
 const GAIN = 'import("stdfaust.lib");\nprocess = *(hslider("gain", 0.5, 0, 1, 0.01));';
 const QUARTER = 'import("stdfaust.lib");\nprocess = *(hslider("gain", 0.5, 0, 1, 0.01)) : *(0.25);';
 
-const codes = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().map((m: any) => m.moduleFaust.getSource().split("\n").slice(1, -1).join("\n")));
+const codes = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => m.moduleFaust.getSource().split("\n").slice(1, -1).join("\n")));
 
 describe.skipIf(!present)("faustmodular and the real faustcode (same origin)", () => {
     it("the pencil opens the resource in faustcode; a save updates all its instances; a code with errors is not sent", async () => {

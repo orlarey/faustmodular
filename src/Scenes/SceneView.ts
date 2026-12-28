@@ -12,11 +12,10 @@ export class SceneView {
     **************************  INITIALIZATION **************************
     ********************************************************************/
     //expor: Export = new Export()
-    inputOutputModuleContainer: HTMLDivElement;
     sceneSensor: HTMLDivElement;
     dropElementScene: HTMLElement;
     fSceneContainer: HTMLDivElement;
-    // the cables, the physical and the Faust modules, zoomed and moved together (Scene.setView)
+    // the cables and the modules, zoomed and moved together (Scene.setView)
     fStage: HTMLDivElement;
 
     initNormalScene(scene: Scene) {
@@ -41,13 +40,6 @@ export class SceneView {
         uploadDiv.id = "upload";
         uploadDiv.className = "uploading";
         head.appendChild(uploadDiv);
-        //----------- INPUT OUTPUT MODULES
-
-        var inputOutputModuleContainer: HTMLDivElement = document.createElement("div");
-        inputOutputModuleContainer.id = "inputOutputModuleContainer";
-        stage.appendChild(inputOutputModuleContainer);
-        this.inputOutputModuleContainer = inputOutputModuleContainer;
-
         //----------- MODULES
         var moduleContainer: HTMLElement = document.createElement("section");
         moduleContainer.id = "modules";

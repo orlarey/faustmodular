@@ -56,8 +56,8 @@ async function sceneWithClock(page: import("playwright").Page, search = "?starte
         await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             app.uploadUrl(app, null, 300, 150, location.origin + "/faust-modules/modular/SyncClock.dsp");
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            const id = scene.getModules()[0].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            const id = scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId;
             while (!scene.audioGraph.getNode(id)) await new Promise((r) => setTimeout(r, 20));
             scene.patch.connect({ module: id, port: 0 }, { module: "output", port: 0 });
             scene.patch.connect({ module: id, port: 0 }, { module: "output", port: 1 });
@@ -176,7 +176,7 @@ describe("recording from the transport", () => {
         await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             app.uploadUrl(app, null, 300, 400, location.origin + "/faust-modules/modular/SyncClock.dsp");
-            while (scene.getModules().length < 2) await new Promise((r) => setTimeout(r, 20));
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 2) await new Promise((r) => setTimeout(r, 20));
         });
         await page.waitForTimeout(600);
         const beforeAgain = gh.head;
@@ -185,7 +185,7 @@ describe("recording from the transport", () => {
         // already in the store: the dialog says it will be replaced
         await page.locator(".publishDialog button", { hasText: "Publish" }).click();
         for (let i = 0; i < 200 && gh.head == beforeAgain; i++) await new Promise((r) => setTimeout(r, 50));
-        expect(JSON.parse(gh.files().get("scenes/Horloge/Horloge.jfaust")!).modules.filter((m: any) => m.kind == "faust").length).toBe(2);
+        expect(JSON.parse(gh.files().get("scenes/Horloge/Horloge.jfaust")!).modules.filter((m: any) => m.id != "output").length).toBe(2);
         // ?recording= at the head of the branch: the version of the recording (one module), found by its SHA-1
         const recall = await context.newPage();
         recall.on("pageerror", (e) => errors.push(e.message));
@@ -193,7 +193,7 @@ describe("recording from the transport", () => {
         await recall.waitForFunction(() => {
             const fp = (globalThis as any).faustPlayground;
             // a new document (named "Horloge 2" if the name is taken in this browser), with the one module of the recording
-            return /^Horloge( \d+)?$/.test(fp?.documents?.current?.name ?? "") && fp.scene.getModules().length == 1;
+            return /^Horloge( \d+)?$/.test(fp?.documents?.current?.name ?? "") && fp.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1;
         }, null, { timeout: 60_000 });
         // said so: the scene of the recording, the one it was made with
         await recall.waitForFunction(() => document.body.innerText.includes("as it was when it was recorded"), null, { timeout: 10_000 });
@@ -239,7 +239,7 @@ describe("recording from the transport", () => {
             const { stores, app, scene } = (globalThis as any).faustPlayground;
             await stores.follow("o/r");
             if (!(await app.menu.fileMenu.addPlayer("o/r", "materials/Bruit/Bruit.json"))) throw new Error("no player");
-            const module = scene.getModules()[0];
+            const module = scene.getModules().filter((m: any) => m.moduleId != "output")[0];
             const id = module.moduleId;
             while (!scene.audioGraph.getNode(id)) await new Promise((r) => setTimeout(r, 20));
             const node = scene.audioGraph.getNode(id);
@@ -251,7 +251,7 @@ describe("recording from the transport", () => {
             await new Promise((r) => setTimeout(r, 300));
         });
         // its code: the soundfile at a commit of the store, its trace
-        const code = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules()[0].moduleFaust.getSource());
+        const code = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleFaust.getSource());
         expect(code).toMatch(/soundfile\("\[url:\{'https:\/\/raw\.githubusercontent\.com\/o\/r\/[0-9a-f]{40}\/materials\/Bruit\/Bruit\.flac'\}\]", 2\)/);
         expect(code).toContain('declare uses "o/r:materials/Bruit/Bruit.json";');
         // one bar recorded (WAV): the material, sample for sample (one step of 24 bits apart at most)

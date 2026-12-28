@@ -52,10 +52,10 @@ describe("store, publishing", () => {
             const { app, scene, documents } = (globalThis as any).faustPlayground;
             await documents.rename("Ma scène");
             app.uploadUrl(app, null, 300, 150, location.origin + "/faust-modules/modular/SineVCO.dsp");
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
             const code = 'process = vgroup("MyOsc",environment{\ndeclare name "MyOsc";\nimport("stdfaust.lib");\nprocess = os.osc(220) * 0.1;\n}.process);';
             await app.compileFaust({ name: "MyOsc", sourceCode: code, x: 300, y: 400, callback: (f: any) => app.createModule(f, "MyOsc", code, 300, 400) });
-            while (scene.getModules().length < 2) await new Promise((r) => setTimeout(r, 20));
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 2) await new Promise((r) => setTimeout(r, 20));
         });
         // no store in writing: File > Publish… says how to get one
         await page.locator('li.storeFamily[data-family="store:o/r"] .storeAccess.read').waitFor({ timeout: 30_000 });
@@ -87,14 +87,14 @@ describe("store, publishing", () => {
         expect(gh.files().has("modules/SineVCO/SineVCO.dsp")).toBe(false);
         expect(gh.files().has("scenes/Ma-scene/Ma-scene.jfaust")).toBe(true);
         const scene = JSON.parse(gh.files().get("scenes/Ma-scene/Ma-scene.jfaust")!);
-        expect(scene.modules.map((m: any) => m.name).filter((n: string) => n != "input" && n != "output").sort()).toEqual(["MyOsc", "SineVCO"]);
+        expect(scene.modules.map((m: any) => m.name).filter((n: string) => n != "Output").sort()).toEqual(["MyOsc", "SineVCO"]);
         const sceneCommit = gh.head;
         const link = await page.evaluate(() => navigator.clipboard.readText());
         expect(link).toBe(url + "?scene=https://github.com/o/r/blob/" + sceneCommit + "/scenes/Ma-scene/Ma-scene.jfaust");
         // the token kept in the browser, the store followed
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem("faustmodular:store-tokens")!))).toEqual({ "o/r": "good" });
         // a module of the library, from its context menu: published, as asked
-        const title = await page.evaluate(() => "#" + (globalThis as any).faustPlayground.scene.getModules()[0].moduleView.fModuleContainer.id + " h6");
+        const title = await page.evaluate(() => "#" + (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleView.fModuleContainer.id + " h6");
         await page.click(title, { button: "right" });
         await page.locator(".context-menu-item", { hasText: /^Publish to my store/ }).click();
         await page.waitForFunction((c) => (globalThis as any).faustPlayground.stores.get("o/r")?.store?.index.modules.length == 2, null, { timeout: 30_000 });
@@ -109,7 +109,7 @@ describe("store, publishing", () => {
         other.on("pageerror", (e) => errors.push(e.message));
         await other.goto(link.replace("?scene=", "?starter=0&scene="));
         await other.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current?.name == "Ma scène", null, { timeout: 60_000 });
-        await other.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 2, null, { timeout: 60_000 });
+        await other.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 2, null, { timeout: 60_000 });
         expect(errors).toEqual([]);
         await context.close();
     }, 180_000);

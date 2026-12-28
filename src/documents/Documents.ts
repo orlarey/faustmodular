@@ -19,7 +19,8 @@
     The operations are serialized; the pending step of the history is recorded first.
 */
 
-import { PatchFileV2, PATCH_FORMAT, PATCH_VERSION } from "../model/PatchFormat";
+import { PatchFileV2, PATCH_FORMAT, PATCH_VERSION_AUDIO } from "../model/PatchFormat";
+import { OUTPUT_CODE, OUTPUT_ID } from "../model/AudioModules";
 import { NO_PROVENANCE, Provenance } from "../model/Resources";
 import { ResourceLink, ResourceLinkHost, ResourceMessage } from "./ResourceLink";
 import { DocumentFormatError, DocumentV5, FaustEnvironment, documentContent, documentFromPatch, mergeResourceFiles, patchFromDocument, resourceTexts } from "./DocumentFormat";
@@ -57,6 +58,7 @@ export interface DocumentsOptions {
     untitled?: string;                                  // name of a new document
     notify?: (message: string) => void;
     library?: () => Promise<LibraryIndex>;              // the modules of the library
+    blank?: (name: string) => PatchFileV2;              // a new document (an empty scene by default)
     starter?: () => string | null;                      // the patch of the first visit (documents/Starter.ts)
     libraryCode?: (path: string) => Promise<string>;    // the code of a module of the library
     // files of resources of the open document changed by someone else (faustcode): file -> text
@@ -382,7 +384,7 @@ export class Documents {
         await this.flush();
         return this.serialized(async () => {
             const name = this.store.uniqueName(this.fOptions.untitled ?? "Untitled");
-            const empty: PatchFileV2 = { format: PATCH_FORMAT, version: PATCH_VERSION, sceneName: name, modules: [], connections: [] };
+            const empty: PatchFileV2 = this.fOptions.blank?.(name) ?? { format: PATCH_FORMAT, version: PATCH_VERSION_AUDIO, sceneName: name, modules: [], connections: [] };
             await this.dropIfBlank();
             let started = false;
             if (starter) {
@@ -404,7 +406,7 @@ export class Documents {
     // The document of the first visit (create), replaced as an empty one while it is not modified.
     private fStarter: string | null = null;
 
-    // The open document is blank: empty, clean (a new document nobody used). It is replaced, rather
+    // The open document is blank: clean, with nothing but the Output of a new scene (a new document nobody used). It is replaced, rather
     // than kept, by a new document or a file opened.
     private async dropIfBlank(): Promise<void> {
         const current = this.fCurrent;
@@ -413,7 +415,9 @@ export class Documents {
         const starter = current.id == this.fStarter;
         this.fStarter = null;
         if (working || committed.legacy !== undefined) return;
-        if (!starter && (committed.instances.length > 0 || committed.connections.length > 0)) return;
+        const output = await sha1(OUTPUT_CODE);
+        const isNew = (i: { id: string; resource: string }) => i.id == OUTPUT_ID && committed.resources.some((r) => r.name == i.resource && r.code == output);
+        if (!starter && (committed.connections.length > 0 || committed.instances.some((i) => !isNew(i)))) return;
         await this.store.setTrashed(current.id, true);
         await this.store.emptyTrashOf(current.id);
         this.fCurrent = null;

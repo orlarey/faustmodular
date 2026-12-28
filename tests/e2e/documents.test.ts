@@ -48,19 +48,19 @@ const info = (page: Page) => page.evaluate(() => {
     return {
         name: documents.current.name, dirty: documents.dirty, header: document.getElementById("PatchName")!.textContent,
         names: documents.store.list().map((d: any) => d.name).sort(), trash: documents.store.list(true).map((d: any) => d.name),
-        modules: scene.getModules().map((m: any) => m.moduleFaust.getName()).sort(),
+        modules: scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => m.moduleFaust.getName()).sort(),
     };
 });
 // moves the first slider of the first module through the interface, and waits for the saves
 const moveSlider = async (page: Page, value: string) => {
     await page.evaluate((v) => {
-        const c = (globalThis as any).faustmodular.scene.getModules()[0].moduleControles[0];
+        const c = (globalThis as any).faustmodular.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleControles[0];
         c.faustInterfaceView.slider.value = v;
         c.faustInterfaceView.slider.dispatchEvent(new Event("input"));
     }, value);
     await page.evaluate(() => (globalThis as any).faustmodular.documents.flush());
 };
-const sliderValue = (page: Page) => page.evaluate(() => (globalThis as any).faustmodular.scene.getModules()[0].moduleControles[0].faustInterfaceView.slider.value);
+const sliderValue = (page: Page) => page.evaluate(() => (globalThis as any).faustmodular.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleControles[0].faustInterfaceView.slider.value);
 
 describe("documents", () => {
     it("keeps the working copy across a reload; Cmd/Ctrl-S commits it; undo back makes it clean", async () => {
@@ -78,22 +78,14 @@ describe("documents", () => {
         expect(await info(page)).toMatchObject({ name: "Modulation_Example", dirty: true });
         expect(await sliderValue(page)).toBe("7");
 
-        // the physical modules: where they were, then where they were moved
-        const physical = () => page.evaluate(() => {
-            const s = (globalThis as any).faustmodular.scene;
-            return [s.fAudioInput, s.fAudioOutput].map((m: any) => [m.moduleView.x, m.moduleView.y]);
-        });
-        const placed = await physical();
-        expect(placed[0]).toEqual([10, 450]);
-        await page.evaluate(() => { const s = (globalThis as any).faustmodular.scene; s.moveModule(s.fAudioOutput, 900, 300); });
-        await page.evaluate(() => (globalThis as any).faustmodular.documents.flush());
-        await reload(page);
-        expect(await physical()).toEqual([placed[0], [900, 300]]);
-        // out of the window (a large scene, zoomed out or moved): kept there, not brought back into the window
-        await page.evaluate(() => { const s = (globalThis as any).faustmodular.scene; s.moveModule(s.fAudioInput, -400, 1500); s.moveModule(s.fAudioOutput, 2600, 1700); });
-        await page.evaluate(() => (globalThis as any).faustmodular.documents.flush());
-        await reload(page);
-        expect(await physical()).toEqual([[-400, 1500], [2600, 1700]]);
+        // the Output, that the file (version 3) does not have as a module: where it was moved, out of the window too
+        const output = () => page.evaluate(() => { const v = (globalThis as any).faustmodular.scene.getModuleById("output").moduleView; return [v.x, v.y]; });
+        for (const at of [[900, 300], [2600, 1700]]) {
+            await page.evaluate(([x, y]) => { const s = (globalThis as any).faustmodular.scene; s.moveModule(s.getModuleById("output"), x, y); }, at);
+            await page.evaluate(() => (globalThis as any).faustmodular.documents.flush());
+            await reload(page);
+            expect(await output()).toEqual(at);
+        }
 
         await page.mouse.click(700, 860);                   // the stage has the focus
         await page.keyboard.press("Control+s");
@@ -181,7 +173,7 @@ describe("documents", () => {
         let disk = await files(page);
         const written = JSON.parse(disk.files["Ma scène.jfaust"]);
         expect(written.sceneName).toBe("Ma scène");
-        expect(written.modules.filter((m: any) => m.kind == "faust").length).toBeGreaterThan(0);
+        expect(written.modules.filter((m: any) => m.id != "output").length).toBeGreaterThan(0);
         expect((await info(page)).header).toBe("Ma scène");
         // Save (Ctrl-S) after a change: the same file, no picker
         await moveSlider(page, "8");
@@ -265,7 +257,7 @@ describe("documents", () => {
         const versions = () => page.evaluate(() => (globalThis as any).faustmodular.documents.store.listModules().map((m: any) => `${m.name}:${m.versions.length}`).sort());
         // a module of the library is not a user module
         await page.evaluate(() => document.dispatchEvent(new CustomEvent("dbltouchlib", { detail: location.origin + "/faust-modules/effects/Echo.dsp" })));
-        await page.waitForFunction(() => (globalThis as any).faustmodular.scene.getModules().length == 1);
+        await page.waitForFunction(() => (globalThis as any).faustmodular.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1);
         await page.evaluate(() => (globalThis as any).faustmodular.documents.flush());
         expect(await versions()).toEqual([]);
         await page.locator("#libraryButtonMenu").click();
@@ -276,7 +268,7 @@ describe("documents", () => {
         // edited as faustcode does: a new user module, named after it
         const edit = (code: string) => page.evaluate(async (c) => {
             const { scene, documents } = (globalThis as any).faustmodular;
-            const error = await scene.editModuleCode(scene.getModules()[0], c);
+            const error = await scene.editModuleCode(scene.getModules().filter((m: any) => m.moduleId != "output")[0], c);
             await documents.flush();
             return error;
         }, code);
@@ -287,20 +279,20 @@ describe("documents", () => {
         expect(await versions()).toEqual(["Echo:2"]);
 
         // back to the first version (undo): ↑ updates to the latest one
-        const update = page.locator(".moduleFaust > .update");
+        const update = page.locator(".moduleFaust > .update:visible");
         await page.evaluate(() => (globalThis as any).faustmodular.scene.undo());
         await page.evaluate(() => (globalThis as any).faustmodular.documents.flush());
         await expect.poll(() => update.isVisible()).toBe(true);
         await page.locator("#closeButton").click();
         await update.click();
         await expect.poll(() => update.isVisible()).toBe(false);
-        expect(await page.evaluate(() => (globalThis as any).faustmodular.scene.getModules()[0].moduleFaust.getSource())).toContain("ef.echo(1, 0.5, 0.5)");
+        expect(await page.evaluate(() => (globalThis as any).faustmodular.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleFaust.getSource())).toContain("ef.echo(1, 0.5, 0.5)");
 
         // double click in My modules: an instance of the latest version; rename in place
         await page.locator("#libraryButtonMenu").click();
         await page.locator("#userLibrarySelect li.userModule a", { hasText: "Echo" }).dblclick();
-        await page.waitForFunction(() => (globalThis as any).faustmodular.scene.getModules().length == 2);
-        expect(await page.evaluate(() => (globalThis as any).faustmodular.scene.getModules()[1].moduleFaust.getSource())).toContain("ef.echo(1, 0.5, 0.5)");
+        await page.waitForFunction(() => (globalThis as any).faustmodular.scene.getModules().filter((m: any) => m.moduleId != "output").length == 2);
+        expect(await page.evaluate(() => (globalThis as any).faustmodular.scene.getModules().filter((m: any) => m.moduleId != "output")[1].moduleFaust.getSource())).toContain("ef.echo(1, 0.5, 0.5)");
         await page.locator("#userLibrarySelect li.userModule").hover();
         await page.locator("#userLibrarySelect .userModuleRename").click();
         await page.locator("#userLibrarySelect input.userModuleName").fill("Slow echo");

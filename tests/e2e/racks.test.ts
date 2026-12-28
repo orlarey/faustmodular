@@ -34,10 +34,9 @@ async function scene(names: string[]): Promise<Ids> {
     return page.evaluate(async (names) => {
         const s = (globalThis as any).faustPlayground.scene;
         await s.history.flush();
-        s.clearScene();
+        await s.emptyScene();
         s.setView(1, 0, 0);
-        s.moveModule(s.fAudioInput, 10, 950);
-        s.moveModule(s.fAudioOutput, 1650, 950);
+        s.moveModule(s.getModuleById("output"), 1650, 950);
         const ids: Record<string, string> = {};
         for (const [i, name] of names.entries()) {
             const code = await (await fetch(`faust-modules/modular/${name}.dsp`)).text();
@@ -258,7 +257,7 @@ describe("the gestures", () => {
         await page.getByText("Delete the rack and its modules").click();
         await settled();
         expect((await racks()).length).toBe(1);
-        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().length)).toBe(1);
+        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length)).toBe(1);
     }, 60_000);
 
     it("a module added over a rack goes in it", async () => {
@@ -350,9 +349,9 @@ describe("the commands", () => {
             await documents.flush();
             return scene.saveScene(false) as string;
         });
-        expect(JSON.parse(saved)).toMatchObject({ version: 5, racks: [{ x: 150, y: 60, modules: [ids.VCF, ids.VCA] }, { modules: [] }] });
+        expect(JSON.parse(saved)).toMatchObject({ version: 6, racks: [{ x: 150, y: 60, modules: [ids.VCF, ids.VCA] }, { modules: [] }] });
         await page.reload();
-        await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current && (globalThis as any).faustPlayground.scene.getModules().length == 3, null, { timeout: 60_000 });
+        await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current && (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 3, null, { timeout: 60_000 });
         await page.waitForTimeout(300);
         expect((await racks())).toMatchObject([{ x: 150, y: 60, modules: [ids.VCF, ids.VCA] }, { x: 900, y: 60, modules: [] }]);
         expect([await box(ids.VCF), await box(ids.VCA)]).toEqual(places);

@@ -1,8 +1,6 @@
-// The volume of the scene (src/audio/MasterVolume.ts, src/view/VolumeControl.ts) on the icon of the output module:
-// a vertical drag on the icon sets it (Shift: fine), its brightness shows it, the signal sent to the device is
-// scaled by (v / 100)²; it is remembered by the browser after a reload; a double click mutes the scene by the
-// gain (the audio keeps running); the edge of the module still moves it, as a drag on the speaker that starts
-// horizontally. The safety limiter after it: transparent
+// The volume of the scene (src/audio/MasterVolume.ts) in the toolbar (src/view/VolumeControl.ts): its slider, the wheel and the
+// arrows (Shift: fine) set it, the signal sent to the device is scaled by (v / 100)²; it is remembered by the browser after a
+// reload; a click on the speaker mutes the scene by the gain (the audio keeps running). The safety limiter after it: transparent
 // under −1 dBFS, a peak brought down to −1 dBFS, NaN silenced, its action shown on the speaker.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, Browser, BrowserContext, Page } from "playwright";
@@ -38,35 +36,17 @@ async function open(context?: BrowserContext): Promise<{ context: BrowserContext
 
 const volume = (page: Page) => page.evaluate(() => {
     const scene = (globalThis as any).faustPlayground.scene;
-    const icon = document.querySelector("#moduleOutput .volume-icon") as HTMLElement;
     return {
         volume: scene.masterVolume.volume as number,
         muted: scene.masterVolume.muted as boolean,
         target: scene.masterVolume.gain() as number,
         gain: scene.masterVolume.node.gain.value as number,
         state: scene.masterVolume.node.context.state as string,
-        opacity: Number(icon.style.opacity),
-        crossed: icon.classList.contains("muted"),
-        x: scene.getAudioOutput().moduleView.x as number,
+        crossed: document.querySelector("#volume")!.classList.contains("muted"),
+        slider: (document.querySelector("#volume .volume-slider") as HTMLInputElement).valueAsNumber,
         stored: localStorage.getItem("faustmodular-volume"),
     };
 });
-
-// A vertical drag on the icon of the output module, by dy pixels (down: lower).
-async function dragIcon(page: Page, dy: number, shift = false): Promise<boolean> {
-    const box = (await page.locator("#moduleOutput .volume-icon").boundingBox())!;
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    if (shift) await page.keyboard.down("Shift");
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + dy / 2, { steps: 4 });
-    await page.mouse.move(x, y + dy, { steps: 4 });
-    const labelShown = await page.evaluate(() => getComputedStyle(document.querySelector("#moduleOutput .volume-label")!).opacity != "0"
-        && document.querySelector("#moduleOutput .content")!.classList.contains("adjusting-volume"));
-    await page.mouse.up();
-    if (shift) await page.keyboard.up("Shift");
-    return labelShown;
-}
 
 describe("volume of the scene", () => {
     it("has a perceptual curve, from 0 to 100 %", () => {
@@ -78,41 +58,46 @@ describe("volume of the scene", () => {
         expect(clampVolume(42.04)).toBe(42);
     });
 
-    it("is set by a vertical drag on the icon, shown by its brightness, remembered after a reload", async () => {
+    it("is set by the slider, the wheel and the arrows, and remembered after a reload", async () => {
         const { context, page, errors } = await open();
-        const start = await volume(page);
-        expect(start.volume).toBe(100);
-        expect(start.gain).toBe(1);
-        expect(start.opacity).toBe(1);
-
-        // down 60 px: 40 %, a label while it is set; the module did not move
-        expect(await dragIcon(page, 60)).toBe(true);
+        expect(await volume(page)).toMatchObject({ volume: 100, gain: 1, slider: 100, crossed: false });
+        // a press on the slider, at 40 % of its length
+        const box = (await page.locator("#volume .volume-slider").boundingBox())!;
+        await page.mouse.click(box.x + 4 + 0.4 * (box.width - 8), box.y + box.height / 2);
         await page.waitForTimeout(200);
         let v = await volume(page);
-        expect(v.volume).toBe(40);
-        expect(v.target).toBeCloseTo(0.16, 6);
-        expect(v.gain).toBeCloseTo(0.16, 2);
-        expect(v.opacity).toBeCloseTo(0.25 + 0.75 * 0.4, 6);
-        expect(v.x).toBe(start.x);
-        expect(v.stored).toBe("40");
-        expect(await page.locator("#moduleOutput .volume-icon").getAttribute("title")).toContain("40 %");
-
-        // with Shift, 0.1 % per pixel: up 50 px gives 45 %
-        await dragIcon(page, -50, true);
-        expect((await volume(page)).volume).toBe(45);
-        // bounded: down far gives 0 %, the crossed icon
-        await dragIcon(page, 400);
-        v = await volume(page);
-        expect(v.volume).toBe(0);
-        expect(v.crossed).toBe(true);
-        await dragIcon(page, -45);
-        expect((await volume(page)).volume).toBe(45);
+        expect(Math.abs(v.volume - 40)).toBeLessThanOrEqual(2);
+        expect(v.target).toBeCloseTo(volumeGain(v.volume), 6);
+        expect(v.gain).toBeCloseTo(v.target, 2);
+        expect(v.stored).toBe(String(v.volume));
+        // the wheel over it: 1 % for each step, 0.1 % with Shift; the stage does not move
+        const at = v.volume, view = await page.evaluate(() => (globalThis as any).faustPlayground.scene.view);
+        await page.mouse.wheel(0, -10);
+        await page.mouse.wheel(0, -10);
+        expect((await volume(page)).volume).toBe(at + 2);
+        await page.keyboard.down("Shift");
+        await page.mouse.wheel(0, 10);
+        await page.keyboard.up("Shift");
+        expect((await volume(page)).volume).toBeCloseTo(at + 1.9, 6);
+        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.view)).toEqual(view);
+        // the arrows
+        await page.locator("#volume .volume-slider").focus();
+        await page.keyboard.press("ArrowUp");
+        expect((await volume(page)).volume).toBeCloseTo(at + 2.9, 6);
+        await page.keyboard.press("Shift+ArrowDown");
+        expect((await volume(page)).volume).toBeCloseTo(at + 2.8, 6);
+        // 0 %: the crossed speaker
+        await page.keyboard.press("Home");
+        await page.evaluate(() => (globalThis as any).faustPlayground.scene.masterVolume.setVolume(0));
+        expect(await volume(page)).toMatchObject({ volume: 0, slider: 0, crossed: true });
+        await page.evaluate(() => (globalThis as any).faustPlayground.scene.masterVolume.setVolume(45));
+        expect(await page.locator("#volume").getAttribute("title")).toContain("45 %");
 
         // a reload: the volume of the browser, not of the scene
         await page.close();
         const again = await open(context);
         v = await volume(again.page);
-        expect(v.volume).toBe(45);
+        expect(v).toMatchObject({ volume: 45, slider: 45 });
         expect(v.gain).toBeCloseTo(volumeGain(45), 6);
         expect(errors).toEqual([]);
         expect(again.errors).toEqual([]);
@@ -123,11 +108,11 @@ describe("volume of the scene", () => {
         const { context, page, errors } = await open();
         const result = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
-            const before = scene.getModules().length;
+            const before = scene.getModules().filter((m: any) => m.moduleId != "output").length;
             const code = 'process = vgroup("Half", 0.5);';
             await app.compileFaust({ name: "Half", sourceCode: code, x: 300, y: 100, callback: (f: any) => app.createModule(f, "Half", code, 300, 100) });
-            while (scene.getModules().length == before) await new Promise((r) => setTimeout(r, 20));
-            const id = scene.getModules()[before].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == before) await new Promise((r) => setTimeout(r, 20));
+            const id = scene.getModules().filter((m: any) => m.moduleId != "output")[before].moduleId;
             scene.patch.connect({ module: id, port: 0 }, { module: "output", port: 0 });
             const ctx = scene.masterVolume.node.context as AudioContext;
             await ctx.resume();
@@ -158,37 +143,23 @@ describe("volume of the scene", () => {
         await context.close();
     }, 120_000);
 
-    it("is muted by a double click, the audio running; the edge of the module moves it", async () => {
+    it("is muted by a click on the speaker, the audio running", async () => {
         const { context, page, errors } = await open();
-        await dragIcon(page, 30);
-        await page.dblclick("#moduleOutput .volume-icon");
+        await page.evaluate(() => (globalThis as any).faustPlayground.scene.masterVolume.setVolume(70));
+        await page.click("#volume .volume-speaker");
         await page.waitForTimeout(200);
         let v = await volume(page);
-        expect(v.muted).toBe(true);
-        expect(v.volume).toBe(70);
+        expect(v).toMatchObject({ muted: true, volume: 70, state: "running", crossed: true });
         expect(v.gain).toBeLessThan(1e-3);
-        expect(v.state).toBe("running");
-        expect(v.crossed).toBe(true);
-        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.isMute)).toBe(true);
-        await page.dblclick("#moduleOutput .volume-icon");
+        await page.click("#volume .volume-speaker");
         await page.waitForTimeout(200);
         v = await volume(page);
-        expect(v.muted).toBe(false);
+        expect(v).toMatchObject({ muted: false, crossed: false });
         expect(v.gain).toBeCloseTo(volumeGain(70), 2);
-        expect(v.crossed).toBe(false);
-
-        // the edge, around the icon: a move of the module, not of the volume
-        const box = (await page.locator("#moduleOutput").boundingBox())!;
-        await page.mouse.move(box.x + 4, box.y + 4);
-        await page.mouse.down();
-        await page.mouse.move(box.x - 100, box.y + 4, { steps: 5 });
-        await page.mouse.up();
-        const moved = await volume(page);
-        expect(moved.x).toBeLessThan(v.x - 90);
-        expect(moved.volume).toBe(70);
         expect(errors).toEqual([]);
         await context.close();
     }, 120_000);
+
     it("is followed by a safety limiter: transparent under −1 dBFS, peaks brought down, NaN silenced", async () => {
         const { context, page, errors } = await open();
         const result = await page.evaluate(async () => {
@@ -218,7 +189,7 @@ describe("volume of the scene", () => {
             const level = async (x: number) => { source.port.postMessage(x); await new Promise((r) => setTimeout(r, 300)); await read(); await new Promise((r) => setTimeout(r, 300)); return read(); };
             const quiet = await level(0.5);
             const loud = await level(4);
-            const glowing = document.querySelector("#moduleOutput .volume-icon")!.classList.contains("limiting");
+            const glowing = document.querySelector("#volume .volume-speaker")!.classList.contains("limiting");
             const nan = await level(NaN);
             const back = await level(0.5);
             return { quiet, loud, glowing, nan, back };
@@ -230,36 +201,6 @@ describe("volume of the scene", () => {
         expect(result!.glowing).toBe(true);
         expect(result!.nan).toEqual({ peak: 0, bad: 0 });
         expect(result!.back.peak).toBeCloseTo(0.5, 3);       // the gain came back
-        expect(errors).toEqual([]);
-        await context.close();
-    }, 120_000);
-    it("follows the first direction of a drag on the speaker: vertical, the volume; horizontal, a move", async () => {
-        const { context, page, errors } = await open();
-        const icon = (await page.locator("#moduleOutput .volume-icon").boundingBox())!;
-        const x = icon.x + icon.width / 2, y = icon.y + icon.height / 2;
-        const start = await volume(page);
-        // horizontal first (then anywhere): the module follows, the volume stays
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-        await page.mouse.move(x - 12, y + 2, { steps: 3 });
-        await page.mouse.move(x - 150, y + 40, { steps: 6 });
-        await page.mouse.up();
-        let v = await volume(page);
-        expect(v.volume).toBe(start.volume);
-        expect(Math.abs(v.x - (start.x - 150))).toBeLessThan(5);        // within the magnetism of the other modules
-        const y0 = await page.evaluate(() => (globalThis as any).faustPlayground.scene.getAudioOutput().moduleView.y);
-        // mostly vertical first (a little sideways): the volume, the module stays
-        const moved = (await page.locator("#moduleOutput .volume-icon").boundingBox())!;
-        const mx = moved.x + moved.width / 2, my = moved.y + moved.height / 2;
-        await page.mouse.move(mx, my);
-        await page.mouse.down();
-        await page.mouse.move(mx + 3, my + 8, { steps: 3 });
-        await page.mouse.move(mx + 20, my + 30, { steps: 4 });
-        await page.mouse.up();
-        v = await volume(page);
-        expect(v.volume).toBe(start.volume - 30);
-        expect(Math.abs(v.x - (start.x - 150))).toBeLessThan(5);        // within the magnetism of the other modules
-        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getAudioOutput().moduleView.y)).toBe(y0);
         expect(errors).toEqual([]);
         await context.close();
     }, 120_000);

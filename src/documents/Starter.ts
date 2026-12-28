@@ -7,6 +7,7 @@
 */
 
 import { wrapModuleCode } from "../model/ModuleCode";
+import { OUTPUT_ID } from "../model/AudioModules";
 import { ModuleFileV2, PatchFileV2 } from "../model/PatchFormat";
 
 export const STARTER_MODULE = "SineVCO";
@@ -31,13 +32,10 @@ export function starterWanted(search: string): boolean {
     return params.get("starter") != "0" && params.get("link") != "faustcode";
 }
 
-// The scene of the first visit, from the empty scene (its input and output modules, where they are): the
-// SineVCO at `at`, its output to the first two inputs of the output module (one if it has one).
+// The scene of the first visit, from a new scene (its Output): the SineVCO at `at`, its output to both inputs of the Output.
 export function starterPatch(empty: PatchFileV2, at: { x: number; y: number }): PatchFileV2 {
-    const output = empty.modules.find((m) => m.kind == "output");
     const id = "1";
     const module: ModuleFileV2 = { id, kind: "faust", name: STARTER_MODULE, code: wrapModuleCode(STARTER_MODULE, STARTER_CODE), x: at.x, y: at.y, inputs: 0, outputs: 1, params: {}, acc: [] };
-    const ports = Math.min(2, output?.inputs ?? 2);
-    const connections = output ? Array.from({ length: ports }, (_, port) => ({ from: { module: id, port: 0 }, to: { module: output.id, port } })) : [];
+    const connections = [0, 1].map((port) => ({ from: { module: id, port: 0 }, to: { module: OUTPUT_ID, port } }));
     return { ...empty, modules: [...empty.modules, module], connections: [...empty.connections, ...connections] };
 }

@@ -39,7 +39,7 @@ describe("the compilation of a module", () => {
             }).observe(document.body, { subtree: true, childList: true, attributes: true });
         });
         await load("Tone.dsp", 'import("stdfaust.lib");\nprocess = os.osc(hslider("freq", 440, 50, 2000, 1));');
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().length == 1, null, { timeout: 30_000 });
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length == 1, null, { timeout: 30_000 });
         expect(await page.evaluate(() => (globalThis as any).seen)).toContain("Compiling Tone…");
         expect(await page.evaluate(() => document.getElementById("compileStatus")!.classList.contains("shown"))).toBe(false);
         expect(page.workers().length).toBeGreaterThan(0);

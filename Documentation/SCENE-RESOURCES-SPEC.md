@@ -45,7 +45,7 @@ Le 16 novembre 2026 :
 # Le modèle
 
 ```adt
-Document   ::= Doc(id, name, faust, generator, resources, instances, connections, io)
+Document   ::= Doc(id, name, faust, generator, resources, instances, connections)
 Resource   ::= Res(name, code, provenance)        (* name : unique dans la scène *)
 Provenance ::= Builtin(path)                       (* module livré *)
              | User(moduleId, version)             (* module utilisateur, à cette version *)

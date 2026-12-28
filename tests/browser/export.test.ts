@@ -35,8 +35,8 @@ describe("export versus live graph", () => {
             context.destination.channelInterpretation = "discrete";
             const patch = new Patch();
             const graph = new AudioGraph(context, patch);
-            patch.addModule({ id: "input", kind: "input", name: "input", numInputs: 0, numOutputs: 2 });
-            patch.addModule({ id: "output", kind: "output", name: "output", numInputs: 2, numOutputs: 0 });
+            patch.addModule({ id: "input", name: "In", code: 'declare microphone "2"; process = _, _;', numInputs: 0, numOutputs: 2 });
+            patch.addModule({ id: "output", name: "Out", code: 'declare speakers "2"; process = _, _;', numInputs: 2, numOutputs: 0 });
             const buffer = context.createBuffer(2, LENGTH, RATE);
             inputs.forEach((signal, c) => buffer.copyToChannel(signal, c));
             const source = new AudioBufferSourceNode(context, { buffer });
@@ -103,7 +103,7 @@ describe("export versus live graph", () => {
             context.destination.channelInterpretation = "discrete";
             const patch = new Patch();
             const graph = new AudioGraph(context, patch);
-            patch.addModule({ id: "output", kind: "output", name: "output", numInputs: 2, numOutputs: 0 });
+            patch.addModule({ id: "output", name: "Out", code: 'declare speakers "2"; process = _, _;', numInputs: 2, numOutputs: 0 });
             graph.setNode("output", context.destination);
             // modulation sources first, then the modulated modules (acyclic: sources → targets → output)
             const sources: string[] = [];

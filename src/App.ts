@@ -155,13 +155,11 @@ export class App {
             module.createFaustInterface();
 
             //set listener to recompile when dropping faust code on the module
-            if (name != "input" && name != "output") {
-                module.moduleView.fModuleContainer.ondrop = (e) => {
-                    e.stopPropagation();
-                    this.styleOnDragEnd()
-                    this.uploadOn(this, module, 0, 0, e)
-                };
-            }
+            module.moduleView.fModuleContainer.ondrop = (e) => {
+                e.stopPropagation();
+                this.styleOnDragEnd()
+                this.uploadOn(this, module, 0, 0, e)
+            };
             module.moduleView.fModuleContainer.ondragover = () => {
                 module.moduleView.fModuleContainer.style.opacity = "1";
                 module.moduleView.fModuleContainer.style.boxShadow = "0 0 40px rgb(255, 0, 0)";

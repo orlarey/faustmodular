@@ -33,7 +33,7 @@ async function open(n: number): Promise<{ page: Page; errors: string[] }> {
     await page.evaluate(async (n) => {
         const { scene } = (globalThis as any).faustPlayground;
         const file = JSON.parse(scene.saveScene(false));
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < n - 1; i++) {               // the Output is one of them
             const id = String(i + 1);
             file.modules.push({ id, kind: "faust", name: "Osc" + id, code: 'import("stdfaust.lib");\nprocess = os.osc(440) * 0.001;', x: (i % 20) * 140, y: 60 + Math.floor(i / 20) * 120, inputs: 0, outputs: 1, params: {}, acc: [] });
         }
@@ -43,7 +43,7 @@ async function open(n: number): Promise<{ page: Page; errors: string[] }> {
     return { page, errors };
 }
 
-const failed = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.audioFailed).length as number);
+const failed = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output" && m.audioFailed).length as number);
 const messages = (page: Page) => page.locator("#dialogue .message").allTextContents();
 
 describe("the limit of modules", () => {
@@ -61,7 +61,7 @@ describe("the limit of modules", () => {
         // as many modules removed as are silent: they all start again
         await page.evaluate((k) => {
             const { scene } = (globalThis as any).faustPlayground;
-            scene.getModules().filter((m: any) => !m.audioFailed).slice(0, k).forEach((m: any) => m.deleteModule());
+            scene.getModules().filter((m: any) => m.moduleId != "output" && !m.audioFailed).slice(0, k).forEach((m: any) => m.deleteModule());
         }, silent);
         await expect.poll(() => failed(page), { timeout: 20_000 }).toBe(0);
         await page.waitForTimeout(1000);

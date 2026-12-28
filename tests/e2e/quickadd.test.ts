@@ -34,7 +34,7 @@ async function open(): Promise<{ context: BrowserContext; page: Page; errors: st
     return { context, page, errors };
 }
 
-const count = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().length as number);
+const count = (page: Page) => page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length as number);
 const names = (page: Page) => page.locator(".quick-add-item .quick-add-name").allTextContents();
 
 describe("quick add", () => {
@@ -51,7 +51,7 @@ describe("quick add", () => {
         await expect.poll(() => count(page), { timeout: 60_000 }).toBe(before + 1);
         const placed = await page.evaluate(() => {
             const { scene } = (globalThis as any).faustPlayground;
-            const m = scene.getModules()[scene.getModules().length - 1];
+            const m = scene.getModules().filter((m: any) => m.moduleId != "output")[scene.getModules().filter((m: any) => m.moduleId != "output").length - 1];
             return { at: scene.toStage(650, 450), x: m.moduleView.x, y: m.moduleView.y };
         });
         expect(placed.x).toBeCloseTo(placed.at.x, 0);
@@ -66,7 +66,7 @@ describe("quick add", () => {
         await page.keyboard.type("echo");
         const echo = (await names(page))[0];
         await page.keyboard.press("Enter");
-        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().some((m: any) => /echo/i.test(m.moduleView.fTitle?.textContent ?? "")), null, { timeout: 60_000 });
+        await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").some((m: any) => /echo/i.test(m.moduleView.fTitle?.textContent ?? "")), null, { timeout: 60_000 });
         // Tab, the pointer over the empty stage
         await page.mouse.move(400, 650);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -84,7 +84,7 @@ describe("quick add", () => {
 
     it("does not open on a double click on a module", async () => {
         const { context, page, errors } = await open();
-        const sel = await page.evaluate(() => "#" + (globalThis as any).faustPlayground.scene.fAudioOutput.moduleView.fModuleContainer.id);
+        const sel = await page.evaluate(() => "#" + (globalThis as any).faustPlayground.scene.getModuleById("output").moduleView.fModuleContainer.id);
         const box = (await page.locator(sel).boundingBox())!;
         await page.mouse.dblclick(box.x + box.width / 2, box.y + 12);
         await page.waitForTimeout(200);

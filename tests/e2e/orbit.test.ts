@@ -36,10 +36,10 @@ async function open(context?: BrowserContext): Promise<{ context: BrowserContext
 function add(page: Page, file: string, x: number, y: number): Promise<string> {
     return page.evaluate(async ([f, xx, yy]) => {
         const { app, scene } = (globalThis as any).faustPlayground;
-        const n = scene.getModules().length;
+        const n = scene.getModules().filter((m: any) => m.moduleId != "output").length;
         app.uploadUrl(app, null, xx, yy, location.origin + "/faust-modules/" + f);
-        while (scene.getModules().length == n) await new Promise((r) => setTimeout(r, 20));
-        return scene.getModules()[n].moduleId as string;
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length == n) await new Promise((r) => setTimeout(r, 20));
+        return scene.getModules().filter((m: any) => m.moduleId != "output")[n].moduleId as string;
     }, [file, x, y] as [string, number, number]);
 }
 
@@ -89,8 +89,8 @@ describe("the Orbit interface of a module", () => {
         const plain = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             await app.compileFaust({ name: "Thru", sourceCode: "process = _;", x: 100, y: 500, callback: (f: any) => app.createModule(f, "Thru", "process = _;", 100, 500) });
-            while (scene.getModules().length < 2) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[1].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 2) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[1].moduleId;
         });
         expect(await page.locator(await containerOf(page, plain) + " .orbit-toggle").isVisible()).toBe(false);
         expect(errors).toEqual([]);
@@ -166,8 +166,8 @@ describe("the Orbit interface of a module", () => {
         });
         await page.close();
         const { page: again } = await open(context);
-        await again.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules()[0]?.orbit, null, { timeout: 60_000 });
-        const id = await again.evaluate(() => (globalThis as any).faustPlayground.scene.getModules()[0].moduleId);
+        await again.waitForFunction(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0]?.orbit, null, { timeout: 60_000 });
+        const id = await again.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId);
         const settings = await again.evaluate((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).orbitSettings(), id);
         expect([settings.width, settings.height]).toEqual([440, 400]);
         const restored = await point(again, id, "Pitch");
@@ -232,7 +232,7 @@ describe("the Orbit interface of a module", () => {
         await page.evaluate((m) => (globalThis as any).faustPlayground.scene.patchView.select([m]), vcf);
         await page.evaluate((s) => (document.querySelector(s + " .orbit-host") as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, composed: true })), sel);
         await page.waitForTimeout(200);
-        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().length)).toBe(1);
+        expect(await page.evaluate(() => (globalThis as any).faustPlayground.scene.getModules().filter((m: any) => m.moduleId != "output").length)).toBe(1);
         expect(errors).toEqual([]);
         await context.close();
     }, 120_000);

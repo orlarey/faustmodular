@@ -18,7 +18,6 @@ import type { Publishing } from "../store/Publishing";
 import { Recorder } from "../audio/Recorder";
 import { APP_TITLE } from "../Version";
 import { saveAs } from "file-saver";
-import { OUTPUT_ID } from "../Scenes/SceneClass";
 import { storedCode } from "../documents/DocumentFormat";
 import { faustWasmEnv } from "../Main";
 
@@ -105,8 +104,8 @@ export class Menu {
             var scene = Utilitary.currentScene;
             var recorder = new Recorder({
                 context: Utilitary.audioContext as AudioContext, sync,
-                source: () => scene.masterVolume!.limiter ?? scene.masterVolume!.node,
-                channels: () => recordedChannels(scene),
+                source: () => scene.masterVolume.limiter ?? scene.masterVolume.node,
+                channels: () => scene.usedChannels(),
                 scene: () => scene.sceneName,
                 generator: APP_TITLE,
                 libfaust: () => { try { return faustWasmEnv.faustCompiler.version(); } catch { return ""; } },
@@ -533,7 +532,7 @@ export class Menu {
     //removing all modules from the scene
     cleanScene(callBack: () => void) {
 
-        this.sceneCurrent.clearScene();
+        void this.sceneCurrent.emptyScene();
         callBack();
     }
 
@@ -656,12 +655,4 @@ export class Menu {
 
         }
     }
-}
-
-// The channels recorded: those of the output the cables reach (2 at least, the device's at most).
-function recordedChannels(scene: any): number {
-    var device = scene.masterVolume?.node?.channelCount ?? 2;
-    var used = 0;
-    for (const c of scene.patch.getConnections()) if (c.to.module == OUTPUT_ID) used = Math.max(used, c.to.port + 1);
-    return Math.min(device, Math.max(2, used));
 }

@@ -1,4 +1,4 @@
-// Documents in a memory store: format version 4, committed and working copies, names, trash,
+// Documents in a memory store: format version 7, committed and working copies, names, trash,
 // codes and environments (src/documents/).
 import { describe, expect, it } from "vitest";
 import { DocumentStore } from "../../src/documents/DocumentStore";
@@ -14,8 +14,7 @@ function patch(code = 'import("stdfaust.lib");\nprocess = os.osc(440);'): PatchF
     return {
         format: "faustplayground-patch", version: 3, sceneName: "Test",
         modules: [
-            { id: "input", kind: "input", name: "input", code: "", x: 10, y: 400, inputs: 0, outputs: 1, params: {}, acc: [] },
-            { id: "output", kind: "output", name: "output", code: "", x: 1300, y: 400, inputs: 2, outputs: 0, params: {}, acc: [] },
+            { id: "output", kind: "faust", name: "Out", code: wrapModuleCode("Out", "process = _, _;"), x: 1300, y: 400, inputs: 2, outputs: 0, params: {}, acc: [] },
             { id: "2", kind: "faust", name: "Volume", code: wrapModuleCode("Volume", "process = *(hslider(\"v\",0.5,0,1,0.01));"), x: 300, y: 50, inputs: 1, outputs: 1, params: { "/Volume/v": 0.25 }, acc: [] },
             {
                 id: "1", kind: "faust", name: "Osc", code: wrapModuleCode("Osc", code), x: 100, y: 50, inputs: 0, outputs: 1, params: {}, acc: [],
@@ -30,26 +29,26 @@ function patch(code = 'import("stdfaust.lib");\nprocess = os.osc(440);'): PatchF
     };
 }
 
-describe("document format 5", () => {
+describe("document format 7", () => {
     it("replaces the codes by their hashes, unwrapped, in resources, and converts back to the same patch", async () => {
         const { document, codes } = await documentFromPatch(patch(), "Doc", faust);
-        expect(document.version).toBe(5);
-        expect(document.instances.map((i) => [i.id, i.resource])).toEqual([["1", "Osc"], ["2", "Volume"], ["3", "Raw"]]);  // in the order of the ids
-        expect(document.io).toEqual({ input: { x: 10, y: 400 }, output: { x: 1300, y: 400 } });
+        expect(document.version).toBe(7);
+        expect(document.instances.map((i) => [i.id, i.resource])).toEqual([["1", "Osc"], ["2", "Volume"], ["3", "Raw"], ["output", "Out"]]);  // in the order of the ids
+        expect("io" in document).toBe(false);
         expect(document.connections).toEqual(["1:0>2:0", "2:0>output:0"]);
-        expect(document.resources.map((r) => [r.name, r.file, r.wrapped])).toEqual([["Osc", "Osc.dsp", true], ["Raw", "Raw.dsp", false], ["Volume", "Volume.dsp", true]]);
+        expect(document.resources.map((r) => [r.name, r.file, r.wrapped])).toEqual([["Osc", "Osc.dsp", true], ["Out", "Out.dsp", true], ["Raw", "Raw.dsp", false], ["Volume", "Volume.dsp", true]]);
         const osc = document.resources[0];
         expect(codes.get(osc.code)).toBe('import("stdfaust.lib");\nprocess = os.osc(440);');
         expect(osc.code).toBe(await sha1('import("stdfaust.lib");\nprocess = os.osc(440);'));
-        expect(codes.get(document.resources[1].code)).toBe("process = _;");                // not in the wrapped form: as it is
+        expect(codes.get(document.resources[2].code)).toBe("process = _;");                // not in the wrapped form: as it is
 
         const back = patchFromDocument(parseDocument(JSON.parse(JSON.stringify(document))), (h) => codes.get(h));
         const original = patch();
-        const byId = (p: PatchFileV2) => Object.fromEntries(p.modules.map((m) => [m.id, { ...m, outputs: m.kind == "faust" ? m.outputs : 0, inputs: m.kind == "faust" ? m.inputs : 0 }]));
+        const byId = (p: PatchFileV2) => Object.fromEntries(p.modules.map((m) => [m.id, m]));
         expect(byId(back)).toEqual(byId(original));
         expect(back.connections.map((c) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`).sort()).toEqual(["1:0>2:0", "2:0>output:0"]);
-        expect(back.version).toBe(4);
-        expect(back.resources!.map((r) => r.name)).toEqual(["Osc", "Raw", "Volume"]);
+        expect(back.version).toBe(6);
+        expect(back.resources!.map((r) => r.name)).toEqual(["Osc", "Out", "Raw", "Volume"]);
     });
 
     it("shares a resource among the instances of the same name and code; a name held by two codes is suffixed", async () => {
@@ -58,10 +57,10 @@ describe("document format 5", () => {
         file.modules.push({ ...volume, id: "4", params: { "/Volume/v": 0.75 } });
         file.modules.push({ ...volume, id: "5", code: wrapModuleCode("Volume", "process = *(0.5);"), params: { "/Volume/v": 0.1 } });
         const { document } = await documentFromPatch(file, "Doc", faust);
-        expect(document.resources.map((r) => r.name)).toEqual(["Osc", "Raw", "Volume", "Volume-2"]);
+        expect(document.resources.map((r) => r.name)).toEqual(["Osc", "Out", "Raw", "Volume", "Volume-2"]);
         expect(document.instances.map((i) => [i.id, i.resource, i.params])).toEqual([
             ["1", "Osc", {}], ["2", "Volume", { "/Volume/v": 0.25 }], ["3", "Raw", {}],
-            ["4", "Volume", { "/Volume/v": 0.75 }], ["5", "Volume-2", { "/Volume-2/v": 0.1 }],
+            ["4", "Volume", { "/Volume/v": 0.75 }], ["5", "Volume-2", { "/Volume-2/v": 0.1 }], ["output", "Out", {}],
         ]);
     });
 
@@ -89,7 +88,8 @@ describe("document format 5", () => {
             io: { input: { x: 0, y: 0 }, output: { x: 0, y: 0 } }, connections: [],
         };
         const d = parseDocument(v4);
-        expect(d.version).toBe(5);
+        expect(d.version).toBe(7);
+        expect(d.io).toEqual({ input: { x: 0, y: 0 }, output: { x: 0, y: 0 } });     // converted when it is opened
         expect(d.resources.map((r) => [r.name, r.file, r.code])).toEqual([["VCO", "VCO.dsp", "h1"], ["VCO-2", "VCO-2.dsp", "h2"]]);
         expect(d.instances.map((i) => [i.resource, i.params])).toEqual([["VCO", { "/VCO/f": 1 }], ["VCO-2", { "/VCO-2/f": 2 }]]);
     });
@@ -111,7 +111,7 @@ describe("document format 5", () => {
 
     it("rejects malformed documents with the location of the problem", () => {
         expect(() => parseDocument({ format: "faustmodular-document", version: 4, name: "x", instances: [{ id: "1" }], connections: [] })).toThrow(/instances\[0\]\.name/);
-        expect(() => parseDocument({ format: "faustmodular-document", version: 7, name: "x" })).toThrow(/version 7/);
+        expect(() => parseDocument({ format: "faustmodular-document", version: 8, name: "x" })).toThrow(/version 8/);
         expect(() => parseDocument({ format: "faustmodular-document", version: 5, name: "x", instances: [], connections: [] })).toThrow(/resources/);
         expect(() => parseDocument({ format: "faustmodular-document", version: 4, name: "x", instances: [], connections: ["bad"] })).toThrow(/connections/);
         expect(parseDocument({ format: "faustmodular-document", version: 4, name: "Old", legacy: "{}" }).legacy).toBe("{}");
@@ -182,10 +182,10 @@ describe("document store", () => {
     it("stores each code once and collects the codes no document references", async () => {
         const { store, files, document, entry } = await withDocument();
         const codesBefore = await files.list("codes");
-        expect(codesBefore).toHaveLength(3);
+        expect(codesBefore).toHaveLength(4);
         const { codes: other } = await documentFromPatch(patch("process = no.noise;"), "Other", faust);
         await store.putCodes(other);
-        expect(await files.list("codes")).toHaveLength(4);         // only the new oscillator code
+        expect(await files.list("codes")).toHaveLength(5);         // only the new oscillator code
         expect(await store.collect()).toBe(1);
         expect(await files.list("codes")).toEqual(codesBefore);
         // a code referenced by the working copy only is kept
@@ -193,7 +193,7 @@ describe("document store", () => {
         await store.putCodes(nextCodes);
         await store.writeWorking(entry.id, next);
         expect(await store.collect()).toBe(0);
-        expect(document.instances).toHaveLength(3);
+        expect(document.instances).toHaveLength(4);
     });
 
     it("stores an environment of libraries once, identified by its manifest", async () => {

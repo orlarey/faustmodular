@@ -4,10 +4,12 @@ import { exportFaust, unexportedModules } from "../../src/export/FaustExporter";
 import { Patch } from "../../src/model/Patch";
 import { compileJson, renderConstant, widgetAddresses } from "../helpers/faust";
 
+// A patch with a module that gives the channels of the microphone, and one that sends its inputs to the speakers.
 function makePatch(io = { inputs: 2, outputs: 2 }): Patch {
     const patch = new Patch();
-    patch.addModule({ id: "input", kind: "input", name: "input", numInputs: 0, numOutputs: io.inputs });
-    patch.addModule({ id: "output", kind: "output", name: "output", numInputs: io.outputs, numOutputs: 0 });
+    const bus = (n: number) => `par(i, ${n}, _)`;
+    if (io.inputs > 0) patch.addModule({ id: "input", name: "In", code: `declare microphone "${io.inputs}"; process = ${bus(io.inputs)};`, numInputs: 0, numOutputs: io.inputs });
+    patch.addModule({ id: "output", name: "Out", code: `declare speakers "${io.outputs}"; process = ${bus(io.outputs)};`, numInputs: io.outputs, numOutputs: 0 });
     return patch;
 }
 
@@ -43,7 +45,7 @@ describe("Faust export", () => {
         expect(r.out).toEqual([[4, 4], [0, 0], [3, 3]]);
     });
 
-    it("uses the physical inputs that are connected, keeping their numbers", async () => {
+    it("feeds the modules that read the microphone, keeping the numbers of its channels", async () => {
         const patch = makePatch({ inputs: 2, outputs: 2 });
         add(patch, "fx", "*(10)", 1, 1);
         patch.connect(port("input", 1), port("fx", 0));
@@ -84,7 +86,7 @@ describe("Faust export", () => {
     });
 
     it("leaves out the modules that do not reach the output", async () => {
-        const patch = makePatch();
+        const patch = makePatch({ inputs: 0, outputs: 2 });
         add(patch, "used", "0.25", 0, 1);
         add(patch, "lost", 'hslider("lost", 0.5, 0, 1, 0.01)', 0, 1);
         add(patch, "end", "*(2)", 1, 1);
@@ -96,7 +98,31 @@ describe("Faust export", () => {
         expect((await run(patch, [], 1)).out).toEqual([[0.25], [0]]);
     });
 
-    it("adapts the physical channels to stereo with the bus rule when asked", async () => {
+    it("has the channels of the sound card when they are given: the others of a module are silent", async () => {
+        const patch = makePatch({ inputs: 4, outputs: 4 });
+        [0, 1, 2, 3].forEach((i) => patch.connect(port("input", i), port("output", (i + 2) % 4)));
+        const result = exportFaust(patch, { name: "Test", channels: { inputs: 3, outputs: 2 } });
+        expect([result.inputs, result.outputs]).toEqual([3, 2]);
+        expect((await renderConstant("export", result.code, [1, 2, 3], 1)).map((c) => c[0])).toEqual([3, 0]);
+    });
+
+    it("adds up the modules that send to the speakers; one with outputs of its own, a modulation, the timeline", async () => {
+        const patch = makePatch({ inputs: 2, outputs: 2 });
+        // three inputs that are not ports: beat, run (0 in an exported program), then the microphone; two outputs that are not
+        add(patch, "both", '1', 0, 0);
+        patch.updateModule("both", { code: 'declare sync "beat; run";\ndeclare microphone "1";\ndeclare speakers "2";\nprocess(x, b, r, m) = x * hslider("g", 1, 0, 4, 0.1), b + r + m, x + 10;' });
+        patch.setArity("both", 1, 1);
+        add(patch, "c", "2, 3", 0, 2);
+        patch.addModulation("both", "/both/g", { target: "g", mode: "scale", min: 0, max: 4, exponential: false });
+        patch.connect(port("c", 0), port("both", 0));
+        patch.connect(port("c", 1), port("both", 1));
+        patch.connect(port("both", 0), port("output", 1));
+        const r = await run(patch, [100, 0], 1);
+        expect([r.inputs, r.outputs]).toEqual([1, 2]);
+        expect(r.out).toEqual([[100], [2 * 3 + 12]]);
+    });
+
+    it("adapts the channels to stereo with the bus rule when asked", async () => {
         const patch = makePatch({ inputs: 1, outputs: 4 });
         add(patch, "A", "_ <: _, *(2), *(3), *(4)", 1, 4);
         patch.connect(port("input", 0), port("A", 0));

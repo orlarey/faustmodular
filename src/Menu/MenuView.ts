@@ -6,6 +6,7 @@
  
 import { TransportView } from "../sync/TransportView";
 import { DspMeterView } from "../view/DspMeterView";
+import { VolumeControl } from "../view/VolumeControl";
 import { AccelerometerEditView } from "./AccelerometerEditView";
 import { LoadView } from "./LoadView";
 import { LibraryView } from "./LibraryView";
@@ -33,6 +34,7 @@ export class MenuView {
     zoomFitButton: HTMLElement;
     transport: TransportView;
     dspMeter: DspMeterView;
+    volume: VolumeControl;
     accButton: HTMLElement;
     loadButton: HTMLElement;
     saveButton: HTMLElement;
@@ -187,6 +189,14 @@ export class MenuView {
             return { dspMeter: t.dspMeter, dspDropouts: t.dspDropouts, dspNoDropouts: t.dspNoDropouts, dspSuspended: t.dspSuspended };
         }, () => Utilitary.currentScene ? Utilitary.currentScene.getModules().length : 0);
         buttonsMenu.appendChild(this.dspMeter.element);
+
+        // the volume of the scene, and its limiter (audio/MasterVolume.ts)
+        this.volume = new VolumeControl(() => {
+            var t = Utilitary.messageResource;
+            return { volume: t.volume, volumeMuted: t.volumeMuted, volumeHint: t.volumeHint };
+        });
+        this.volume.attach(Utilitary.currentScene.masterVolume);
+        buttonsMenu.appendChild(this.volume.element);
 
         this.HTMLButtonsMenu.push(documentsButton, libraryButtonMenu, loadButtonMenu, saveButtonMenu, exportButtonMenu);
 

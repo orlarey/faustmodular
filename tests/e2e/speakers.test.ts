@@ -35,11 +35,11 @@ async function open(): Promise<{ context: BrowserContext; page: Page; errors: st
         const { app, scene } = (globalThis as any).faustPlayground;
         const code = 'import("stdfaust.lib");\nprocess = vgroup("Sine", os.osc(440) * 0.1);';
         await app.compileFaust({ name: "Sine", sourceCode: code, x: 300, y: 450, callback: (f: any) => app.createModule(f, "Sine", code, 300, 450) });
-        while (scene.getModules().length < 1) await new Promise((r) => setTimeout(r, 20));
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 1) await new Promise((r) => setTimeout(r, 20));
         app.uploadUrl(app, null, 300, 80, location.origin + "/faust-modules/faustlib/Compressor.dsp");
-        while (scene.getModules().length < 2) await new Promise((r) => setTimeout(r, 20));
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 2) await new Promise((r) => setTimeout(r, 20));
         await new Promise((r) => setTimeout(r, 300));
-        return scene.getModules().map((m: any) => m.moduleId as string);
+        return scene.getModules().filter((m: any) => m.moduleId != "output").map((m: any) => m.moduleId as string);
     });
     return { context, page, errors, sine: ids[0], comp: ids[1] };
 }
@@ -116,7 +116,11 @@ describe("output to the speakers", () => {
 
     it("does not send the microphone to the speakers; a drag from an output still draws a cable", async () => {
         const { context, page, errors, sine } = await open();
-        const mic = (await page.locator("#moduleInput .port-output").first().boundingBox())!;
+        const input = await page.evaluate(async () => {
+            const s = (globalThis as any).faustPlayground.scene, code = await (await fetch("/faust-modules/modular/Input.dsp")).text();
+            return s.getModuleById((await s.addModuleFromCode("Input", code, { x: 20, y: 300 })).moduleId).moduleView.fModuleContainer.id as string;
+        });
+        const mic = (await page.locator(`#${input} .port-output`).first().boundingBox())!;
         await page.mouse.click(mic.x + mic.width / 2, mic.y + mic.height / 2);
         await page.waitForSelector(".context-menu");
         expect((await menu(page)).slice(0, 3).every((i) => !i.enabled)).toBe(true);
@@ -124,7 +128,7 @@ describe("output to the speakers", () => {
         // a drag from the Sine to the speaker: a cable, no menu
         const sel = await page.evaluate((m) => "#" + (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id, sine);
         const from = (await page.locator(`${sel} .port-output`).first().boundingBox())!;
-        const to = (await page.locator("#moduleOutput .port-input").nth(1).boundingBox())!;
+        const to = (await page.locator(`${await page.evaluate(() => "#" + (globalThis as any).faustPlayground.scene.getModuleById("output").moduleView.fModuleContainer.id)} .port-input`).nth(1).boundingBox())!;
         await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
         await page.mouse.down();
         await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });

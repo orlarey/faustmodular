@@ -1,7 +1,7 @@
 /*				AUDIOGRAPH.TS
     Web Audio rendering of a Patch (see Documentation/multi-io/PLAN.md, section 2.4).
 
-    Each module gets a processing node (Faust DSP, microphone source or destination)
+    Each module gets a processing node (its Faust DSP)
     framed by two native nodes:
 
         ChannelMergerNode(numInputs) --> node --> fader (GainNode) --> ChannelSplitterNode(numOutputs)
@@ -11,8 +11,9 @@
     by Web Audio. Feedback connections (Patch.analyze) go through a DelayNode, without
     which Web Audio would cut the cycle; its delay is one render quantum (128 samples).
 
-    A module may have reserved inputs (src/sync/SyncInputs.ts): channels of its merger after those of its ports, fed
-    by a source given by the scene (the Timeline node of faust-sync), not by connections.
+    A module may have reserved inputs (src/model/AudioModules.ts): channels of its merger after those of its ports, fed
+    by sources given by the scene (the Timeline node of faust-sync, the microphone), not by connections; and reserved
+    outputs, channels of its splitter after those of its ports, that go to a node given by the scene (the speakers).
 
     A merger always receives a silent source (a ConstantSourceNode at 0, shared): a module whose inputs
     are not connected still computes. Without it, Web Audio hands the Faust node an empty input, and
@@ -55,18 +56,23 @@ interface Fading {
     retire: () => void;
 }
 
-// The reserved inputs of a module: the outputs of `source` that feed them, in order.
-export interface ReservedInputs {
-    source: AudioNode;
-    outputs: number[];
+// The reserved inputs of a module, in order: the output of a node that feeds each of them.
+export type ReservedInputs = Array<{ source: AudioNode; output: number }>;
+
+// The reserved outputs of a module: `count` channels, to the inputs 0, 1, ... of `target`.
+export interface ReservedOutputs {
+    target: AudioNode;
+    count: number;
 }
+
+const sameReserved = (a: ReservedInputs, b: ReservedInputs) => a.length == b.length && a.every((r, i) => r.source === b[i].source && r.output == b[i].output);
 
 interface ModulePorts {
     node: AudioNode;
     numInputs: number;
-    reserved: number;                 // reserved inputs, after the ports
-    reservedSource?: AudioNode;       // their source, connected to the merger
+    reserved: ReservedInputs;         // reserved inputs, after the ports
     numOutputs: number;
+    sent: number;                     // reserved outputs, after the ports
     merger?: ChannelMergerNode;       // feeds the inputs of `node`
     fader?: GainNode;                 // between `node` and the splitter, 1 out of a crossfade
     splitter?: ChannelSplitterNode;   // fed by the outputs of `node`
@@ -88,11 +94,13 @@ export class AudioGraph {
     private fMeters = new Map<ModuleId, { splitter: ChannelSplitterNode; analysers: AnalyserNode[] }>();
     private fMeterBuffer: Float32Array<ArrayBuffer> | null = null;
     private fSilence: AudioNode | null = null;
-    private fReserved: (id: ModuleId) => ReservedInputs | null = () => null;
+    private fReserved: (id: ModuleId) => ReservedInputs = () => [];
+    private fReservedOutputs: (id: ModuleId) => ReservedOutputs | null = () => null;
 
-    // The reserved inputs of the modules (the scene); to be set before the modules get their nodes.
-    setReservedInputs(provider: (id: ModuleId) => ReservedInputs | null): void {
-        this.fReserved = provider;
+    // The reserved inputs and outputs of the modules (the scene); to be set before the modules get their nodes.
+    setReserved(inputs: (id: ModuleId) => ReservedInputs, outputs: (id: ModuleId) => ReservedOutputs | null): void {
+        this.fReserved = inputs;
+        this.fReservedOutputs = outputs;
     }
 
     // The silent source feeding every merger (created once).
@@ -119,7 +127,7 @@ export class AudioGraph {
         const module = this.fPatch.getModule(id);
         if (node && replaced && ports && module && ports.fader && ports.node !== node
             && ports.numInputs == totalInputs(module) && ports.numOutputs == module.numOutputs
-            && ports.reserved == (this.fReserved(id)?.outputs.length ?? 0)) {
+            && sameReserved(ports.reserved, this.fReserved(id)) && ports.sent == (this.fReservedOutputs(id)?.count ?? 0)) {
             this.crossfade(ports, node, replaced);
             return;
         }
@@ -187,25 +195,34 @@ export class AudioGraph {
         this.reconcile();
     }
 
-    // The merger of a module: its ports, then its reserved inputs fed by their source; none without inputs.
-    private merger(numInputs: number, reserved: ReservedInputs | null): ChannelMergerNode | undefined {
-        const count = numInputs + (reserved?.outputs.length ?? 0);
+    // The merger of a module: its ports, then its reserved inputs fed by their sources; none without inputs.
+    private merger(numInputs: number, reserved: ReservedInputs): ChannelMergerNode | undefined {
+        const count = numInputs + reserved.length;
         if (count == 0) return undefined;
         const merger = this.fContext.createChannelMerger(count);
         this.silence()?.connect(merger, 0, 0);
-        reserved?.outputs.forEach((output, r) => reserved.source.connect(merger, output, numInputs + r));
+        reserved.forEach(({ source, output }, r) => source.connect(merger, output, numInputs + r));
         return merger;
     }
 
+    // The splitter of a module: its ports, then its reserved outputs connected to their node; none without outputs.
+    private splitter(numOutputs: number, sent: ReservedOutputs | null): ChannelSplitterNode | undefined {
+        const count = numOutputs + (sent?.count ?? 0);
+        if (count == 0) return undefined;
+        const splitter = this.fContext.createChannelSplitter(count);
+        for (let i = 0; i < count - numOutputs; i++) splitter.connect(sent!.target, numOutputs + i, i);
+        return splitter;
+    }
+
     private buildPorts(id: ModuleId, node: AudioNode, numInputs: number, numOutputs: number): ModulePorts {
-        const reserved = this.fReserved(id);
-        const ports: ModulePorts = { node, numInputs, reserved: reserved?.outputs.length ?? 0, reservedSource: reserved?.source, numOutputs, fading: [] };
+        const reserved = this.fReserved(id), sent = this.fReservedOutputs(id);
+        const ports: ModulePorts = { node, numInputs, reserved, numOutputs, sent: sent?.count ?? 0, fading: [] };
         // the node may not have the ports yet: a module without audio input gets its first input with
         // a modulation, before its new DSP replaces the node (setNode)
         ports.merger = this.merger(numInputs, reserved);
         if (ports.merger && node.numberOfInputs > 0) ports.merger.connect(node);
-        if (numOutputs > 0) {
-            ports.splitter = this.fContext.createChannelSplitter(numOutputs);
+        ports.splitter = this.splitter(numOutputs, sent);
+        if (ports.splitter) {
             ports.fader = this.fader(1);
             ports.fader.connect(ports.splitter);
             if (node.numberOfOutputs > 0) node.connect(ports.fader);
@@ -218,28 +235,27 @@ export class AudioGraph {
     // rewired the downstream modules, and Web Audio could render a quantum between the removal of a
     // wire and its replacement: a quantum of silence downstream.
     private resizePorts(id: ModuleId, ports: ModulePorts, numInputs: number, numOutputs: number): void {
-        const reserved = this.fReserved(id);
-        if (ports.numInputs != numInputs || ports.reserved != (reserved?.outputs.length ?? 0)) {
+        const reserved = this.fReserved(id), sent = this.fReservedOutputs(id);
+        if (ports.numInputs != numInputs || !sameReserved(ports.reserved, reserved)) {
             if (ports.merger) {
                 const merger = ports.merger;
                 merger.disconnect();
                 if (this.fSilence) safely(() => this.fSilence!.disconnect(merger));
-                if (ports.reservedSource) safely(() => ports.reservedSource!.disconnect(merger));
+                ports.reserved.forEach(({ source, output }) => safely(() => source.disconnect(merger, output)));
                 ports.merger = undefined;
             }
             ports.merger = this.merger(numInputs, reserved);
             if (ports.merger && ports.node.numberOfInputs > 0) ports.merger.connect(ports.node);
             ports.fading.forEach((f) => f.merger = undefined);      // they lost their inputs (fading out)
             ports.numInputs = numInputs;
-            ports.reserved = reserved?.outputs.length ?? 0;
-            ports.reservedSource = reserved?.source;
+            ports.reserved = reserved;
         }
-        if (ports.numOutputs != numOutputs) {
+        if (ports.numOutputs != numOutputs || ports.sent != (sent?.count ?? 0)) {
             const faders = [ports.fader, ...ports.fading.map((f) => f.fader)].filter((f): f is GainNode => !!f);
             faders.forEach((f) => f.disconnect());
-            ports.splitter = undefined;
-            if (numOutputs > 0) {
-                ports.splitter = this.fContext.createChannelSplitter(numOutputs);
+            if (ports.splitter) ports.splitter.disconnect();
+            ports.splitter = this.splitter(numOutputs, sent);
+            if (ports.splitter) {
                 if (!ports.fader) {
                     ports.fader = this.fader(1);
                     if (ports.node.numberOfOutputs > 0) ports.node.connect(ports.fader);
@@ -247,6 +263,7 @@ export class AudioGraph {
                 [ports.fader, ...ports.fading.map((f) => f.fader)].forEach((f) => f.connect(ports.splitter!));
             }
             ports.numOutputs = numOutputs;
+            ports.sent = sent?.count ?? 0;
         }
     }
 
@@ -304,7 +321,7 @@ export class AudioGraph {
             const splitter = this.fPorts.get(id)?.splitter;
             if (!splitter || this.fMeters.has(id)) continue;
             const analysers: AnalyserNode[] = [];
-            for (let i = 0; i < splitter.numberOfOutputs; i++) {
+            for (let i = 0; i < this.fPorts.get(id)!.numOutputs; i++) {
                 const analyser = this.fContext.createAnalyser();
                 analyser.fftSize = METER_SIZE;
                 safely(() => splitter.connect(analyser, i));
@@ -348,12 +365,13 @@ export class AudioGraph {
             ports.merger.disconnect();
             const merger = ports.merger;
             if (this.fSilence) safely(() => this.fSilence!.disconnect(merger));
-            if (ports.reservedSource) safely(() => ports.reservedSource!.disconnect(merger));
+            ports.reserved.forEach(({ source, output }) => safely(() => source.disconnect(merger, output)));
         }
         if (ports.fader) {
             if (ports.node.numberOfOutputs > 0) safely(() => ports.node.disconnect(ports.fader!));
             ports.fader.disconnect();
         }
+        if (ports.sent > 0) ports.splitter?.disconnect();
         // a crossfade cut short: the old nodes go at once
         ports.fading.forEach((fading) => this.retire(fading));
         ports.fading = [];

@@ -113,29 +113,30 @@ describe("the storage of the racks", () => {
     };
     const RACKS = [{ id: "r1", name: "Bass", x: 60, y: 110, modules: ["2", "1"], presets: [{ name: "Loud", values: { "1": { "/M1/g": 0.5 } } }], preset: "Loud" }, { id: "r4", name: "r4", x: 0, y: 900, modules: [] }];
 
-    it("a patch file: version 5 with racks, as before without", () => {
-        expect(file([]).version).toBe(4);
+    it("a patch file: version 6, the table of the racks only if there are some", () => {
+        expect(file([]).version).toBe(6);
         expect("racks" in file([])).toBe(false);
-        expect(file(RACKS).version).toBe(5);
+        expect(file(RACKS).version).toBe(6);
+        expect(parsePatchV2({ ...file(RACKS), version: 5 }).racks).toEqual(RACKS);                  // 3.72.0 to 3.74.0
         expect(parsePatchV2(file(RACKS)).racks).toEqual(RACKS);
         expect(parsePatchV2(normalizePatch(file(RACKS))).racks).toEqual(RACKS);
         expect(parsePatchV2(file([])).racks).toEqual([]);
         expect(parsePatchV2(file([{ id: "r9", x: 1, y: 2, modules: [] }])).racks).toEqual([{ id: "r9", name: "Rack 1", x: 1, y: 2, modules: [] }]);    // 3.72.0
         expect(() => parsePatchV2(file([{ ...RACKS[0], presets: [{ name: "P", values: { "1": { g: "x" } } }] }]))).toThrow(/presets\[0\]\.values/);
         expect(() => parsePatchV2({ ...file([]), racks: [{ id: "r1", name: "r1", x: "0", y: 0, modules: [] }] })).toThrow(/racks\[0\]\.x/);
-        expect(() => parsePatchV2({ ...file([]), version: 6 })).toThrow(/version/);
+        expect(() => parsePatchV2({ ...file([]), version: 7 })).toThrow(/version/);
     });
-    it("a document: version 6 with racks, as before without, and back", async () => {
+    it("a document: version 7, the table of the racks only if there are some, and back", async () => {
         const environment = { libfaust: "", libraries: null };
         const plain = await documentFromPatch(file([]), "S", environment);
-        expect(plain.document.version).toBe(5);
+        expect(plain.document.version).toBe(7);
         expect("racks" in plain.document).toBe(false);
         const { document, codes } = await documentFromPatch(file(RACKS), "S", environment);
-        expect(document.version).toBe(6);
+        expect(document.version).toBe(7);
         const read = parseDocument(JSON.parse(JSON.stringify(document)));
         expect(read).toEqual(document);
         expect(patchFromDocument(read, (h) => codes.get(h)).racks).toEqual(RACKS);
-        expect(patchFromDocument(read, (h) => codes.get(h)).version).toBe(5);
+        expect(patchFromDocument(read, (h) => codes.get(h)).version).toBe(6);
         expect(() => parseDocument({ ...document, racks: 3 })).toThrow(/racks/);
     });
 });

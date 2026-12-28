@@ -151,7 +151,7 @@ const MAC = typeof navigator != "undefined" && /Mac|iPhone|iPad/.test(navigator.
 const modKey = (e: { metaKey: boolean; ctrlKey: boolean }) => MAC ? e.metaKey : e.ctrlKey;
 const LIFT_MARGIN = 12;                 // px of a module kept under the pointer that takes it out of its rack
 const ORBIT_PORT_TOP = 13;              // from the title to the first port of a modulation, beside the keys of the Orbit
-const INTERACTIVE = "input, textarea, select, button, a, .close, .minus, .max, .edit, .update, .duplicate, .orbit-toggle, .display-grip, .orbit-frame, .value-editable, .volume-icon";
+const INTERACTIVE = "input, textarea, select, button, a, .close, .minus, .max, .edit, .update, .duplicate, .orbit-toggle, .display-grip, .orbit-frame, .value-editable";
 
 export class PatchView {
     private fCables = new Map<ConnectionId, SVGPathElement>();
@@ -254,7 +254,7 @@ export class PatchView {
         return Array.from(this.fSelection);
     }
 
-    // The module whose container holds this element (a Faust module, or the physical input or output).
+    // The module whose container holds this element.
     moduleOf(element: Element | null): ModuleId | undefined {
         for (let e = element; e; e = e.parentElement) {
             const id = this.fContainers.get(e as HTMLElement);
@@ -701,7 +701,7 @@ export class PatchView {
     signalOf(output: PortRef): Signal {
         return signalOf(output, (id) => {
             const state = this.fPatch.getModule(id), view = this.fLookup(id)?.moduleView;
-            if (!state || !view || state.kind != "faust") return null;
+            if (!state || !view) return null;
             const cables = this.fPatch.connectionsTo(id);
             return {
                 signals: view.signals, outlets: view.outlets,
@@ -897,15 +897,6 @@ export class PatchView {
         this.endAutoScroll();
     }
 
-    // A drag of a module started elsewhere (the speaker of the output module, a drag that starts horizontally):
-    // from where the press started, to where the pointer is.
-    dragModuleFrom(down: PointerEvent, id: ModuleId, now: PointerEvent): void {
-        const module = this.fLookup(id);
-        if (!module) return;
-        this.startModuleDrag(down, module);
-        this.onPointerMove(now);
-    }
-
     // The drag starts: the modules leave their racks at their own height, the point pressed still under the pointer (it
     // may have been below that height).
     private liftModules(drag: ModuleDrag): void {
@@ -968,7 +959,7 @@ export class PatchView {
             else if (!this.fRackView?.isRacked(id)) others.push(this.stageRect(container));
         });
         others.push(...this.rackFrames());
-        const ids = items.slice().sort((a, b) => a.left - b.left).map((item) => item.module.moduleId).filter((mid) => this.fPatch.getModule(mid)?.kind == "faust");
+        const ids = items.slice().sort((a, b) => a.left - b.left).map((item) => item.module.moduleId);
         this.fModuleDrags.set(e.pointerId, { clicked: module, startX: e.clientX, startY: e.clientY, items, moved: false, rects, others, ids, target: null });
         this.beginAutoScroll(e);
     }

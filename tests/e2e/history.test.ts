@@ -47,14 +47,8 @@ describe("undo and redo", () => {
     it("undoes and redoes connections, parameter values, positions and module removals", async () => {
         const { page, errors } = await openWithPatch();
         const initial = await state(page);
-        // the microphone and the speakers, where the page shows them (they must not move on undo)
-        const physical = () => page.evaluate(() => {
-            const s = (globalThis as any).faustmodular.scene;
-            return [s.fAudioInput, s.fAudioOutput].map((m: any) => [m.moduleView.x, m.moduleView.y, m.moduleView.getModuleContainer().style.left]);
-        });
-        const placed = await physical();
-        expect(placed[0][0]).toBe(10);
-        expect(["input", "output"].map((id) => initial.io.find((io: any) => io.id == id)).map((io: any) => [io.x, io.y])).toEqual(placed.map((p) => [p[0], p[1]]));
+        // the Output, where the page shows it
+        expect(initial.modules.some((m: any) => m.id == "output")).toBe(true);
         expect(await page.evaluate(() => (globalThis as any).faustmodular.scene.history.canUndo())).toBe(false);
 
         // a disconnection
@@ -87,13 +81,12 @@ describe("undo and redo", () => {
         // a module removed: undo creates it again, with its id, parameters and connections
         await page.evaluate(() => (globalThis as any).faustmodular.scene.getModuleById("1").deleteModule());
         await flush(page);
-        expect((await state(page)).modules.map((m: any) => m.id)).toEqual(["2", "3"]);
+        expect((await state(page)).modules.map((m: any) => m.id)).toEqual(["2", "3", "output"]);
         await undo(page);
         expect(await state(page)).toEqual(initial);
         expect(await page.evaluate(() => (globalThis as any).faustmodular.scene.audioGraph.getWireCount().wires)).toBe(initial.connections.length);
         expect(await page.locator("#svgCanvas path.cable").count()).toBe(initial.connections.length);
 
-        expect(await physical()).toEqual(placed);
 
         // a new change after an undo clears the redo list
         await page.evaluate(() => (globalThis as any).faustmodular.scene.patch.updateModule("2", { x: 40, y: 40 }));

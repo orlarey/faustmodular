@@ -19,7 +19,7 @@ function setup(channels: number, length = LENGTH): Setup {
     context.destination.channelInterpretation = "discrete";
     const patch = new Patch();
     const graph = new AudioGraph(context, patch);
-    patch.addModule({ id: "output", kind: "output", name: "output", numInputs: channels, numOutputs: 0 });
+    patch.addModule({ id: "output", name: "output", numInputs: channels, numOutputs: 0 });
     graph.setNode("output", context.destination);
     return {
         context, patch, graph,

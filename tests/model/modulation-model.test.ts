@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { exportFaust } from "../../src/export/FaustExporter";
 import { ModulationSpec } from "../../src/model/Modulation";
-import { Connection, Patch, PatchError, PatchEvent, totalInputs } from "../../src/model/Patch";
+import { Connection, Patch, PatchEvent, totalInputs } from "../../src/model/Patch";
 import { parsePatchV2, PatchFormatError, serializePatch } from "../../src/model/PatchFormat";
 import { renderConstant } from "../helpers/faust";
 
@@ -12,7 +12,7 @@ const pairs = (connections: Connection[]) => connections.map((c) => `${c.from.mo
 
 function makePatch(): Patch {
     const patch = new Patch();
-    patch.addModule({ id: "output", kind: "output", name: "output", numInputs: 2, numOutputs: 0 });
+    patch.addModule({ id: "output", name: "output", code: 'declare speakers "2"; process = _, _;', numInputs: 2, numOutputs: 0 });
     patch.addModule({ id: "lfo", name: "LFO", code: "process = 0.5;", numInputs: 0, numOutputs: 1 });
     patch.addModule({ id: "fx", name: "FX", code: 'process = *(hslider("gain", 0.5, 0, 1, 0.01)), _;', numInputs: 2, numOutputs: 2 });
     return patch;
@@ -32,11 +32,10 @@ describe("modulations in the model", () => {
         expect(() => patch.connect(port("lfo", 0), port("fx", 4))).toThrow(/no input 4/);
     });
 
-    it("allow one modulation per widget, on Faust modules only, within 32 inputs", () => {
+    it("allow one modulation per widget, within 32 inputs", () => {
         const patch = makePatch();
         patch.addModulation("fx", "/FX/gain", spec("gain"));
         expect(() => patch.addModulation("fx", "/FX/gain", spec("gain", "scale"))).toThrow(/already modulated/);
-        expect(() => patch.addModulation("output", "/x", spec("x"))).toThrow(PatchError);
         patch.addModule({ id: "big", name: "Big", numInputs: 31, numOutputs: 1 });
         patch.addModulation("big", "/Big/a", spec("a"));
         expect(() => patch.addModulation("big", "/Big/b", spec("b"))).toThrow(/between 0 and 32/);
@@ -79,20 +78,18 @@ describe("modulations in the model", () => {
 });
 
 describe("modulations in patch files", () => {
-    it("are saved in version 3 and read back", () => {
+    it("are saved and read back", () => {
         const patch = makePatch();
         patch.addModulation("fx", "/FX/gain", { target: "gain", mode: "modulate", min: 0, max: 1, exponential: false });
         patch.connect(port("lfo", 0), port("fx", 2));
         const file = serializePatch(patch, "S");
-        expect(file.version).toBe(3);
         expect(file.modules.find((m) => m.id == "fx")!.modulations).toEqual([{ widget: "/FX/gain", target: "gain", mode: "modulate", min: 0, max: 1, exponential: false }]);
         const back = parsePatchV2(JSON.parse(JSON.stringify(file))).patch;
         expect(serializePatch(back, "S")).toEqual(file);
         expect(back.modulationAt("fx", 2)!.spec.target).toBe("gain");
     });
 
-    it("stay in version 2 without modulation, and reject unknown modes", () => {
-        expect(serializePatch(makePatch(), "S").version).toBe(2);
+    it("reject unknown modes", () => {
         const patch = makePatch();
         patch.addModulation("fx", "/FX/gain", spec("gain"));
         const file: any = JSON.parse(JSON.stringify(serializePatch(patch, "S")));

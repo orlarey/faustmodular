@@ -22,9 +22,6 @@ export const MAX_CHANNELS = 32;
 export type ModuleId = string;
 export type ConnectionId = string;
 
-// "input" is the physical audio input (outputs only), "output" the physical audio output (inputs only).
-export type ModuleKind = "faust" | "input" | "output";
-
 export interface PortRef {
     module: ModuleId;
     port: number;
@@ -63,7 +60,6 @@ export interface Modulation {
 
 export interface ModuleState {
     id: ModuleId;
-    kind: ModuleKind;
     name: string;
     code: string;
     x: number;
@@ -90,7 +86,6 @@ export function totalInputs(module: ModuleState): number {
 
 export interface ModuleInit {
     id?: ModuleId;
-    kind?: ModuleKind;
     name: string;
     code?: string;
     x?: number;
@@ -143,6 +138,11 @@ function checkArity(value: number, what: string): void {
     }
 }
 
+function checkArities(numInputs: number, numOutputs: number): void {
+    checkArity(numInputs, "number of inputs");
+    checkArity(numOutputs, "number of outputs");
+}
+
 export class Patch {
     private fModules = new Map<ModuleId, ModuleState>();
     private fConnections = new Map<ConnectionId, Connection>();
@@ -170,9 +170,6 @@ export class Patch {
     getModule(id: ModuleId): ModuleState | undefined { return this.fModules.get(id); }
     getConnection(id: ConnectionId): Connection | undefined { return this.fConnections.get(id); }
 
-    getInputModule(): ModuleState | undefined { return this.getModules().find((m) => m.kind == "input"); }
-    getOutputModule(): ModuleState | undefined { return this.getModules().find((m) => m.kind == "output"); }
-
     connectionsFrom(id: ModuleId): Connection[] { return this.getConnections().filter((c) => c.from.module == id); }
     connectionsTo(id: ModuleId): Connection[] { return this.getConnections().filter((c) => c.to.module == id); }
 
@@ -184,21 +181,13 @@ export class Patch {
     /******************** MODULES ********************/
 
     addModule(init: ModuleInit): ModuleState {
-        const kind = init.kind ?? "faust";
         const id = init.id ?? this.newModuleId();
         if (this.fModules.has(id)) {
             throw new PatchError(`module ${id} already exists`);
         }
-        this.checkKindArity(kind, init.numInputs + (init.modulations?.length ?? 0), init.numOutputs);
-        if (kind != "faust" && (init.modulations?.length ?? 0) > 0) {
-            throw new PatchError("only Faust modules have modulations");
-        }
-        if (kind != "faust" && this.getModules().some((m) => m.kind == kind)) {
-            throw new PatchError(`the patch already has an ${kind} module`);
-        }
+        checkArities(init.numInputs + (init.modulations?.length ?? 0), init.numOutputs);
         const module: ModuleState = {
             id,
-            kind,
             name: init.name,
             code: init.code ?? "",
             x: init.x ?? 0,
@@ -246,7 +235,7 @@ export class Patch {
     // with them (their connections are made again on their new ports).
     setArity(id: ModuleId, numInputs: number, numOutputs: number): Connection[] {
         const module = this.requireModule(id);
-        this.checkKindArity(module.kind, numInputs + module.modulations.length, numOutputs);
+        checkArities(numInputs + module.modulations.length, numOutputs);
         const old = module.numInputs;
         const toModulation = (c: Connection) => c.to.module == id && c.to.port >= old;
         const removed = this.getConnections().filter((c) =>
@@ -266,13 +255,10 @@ export class Patch {
     // Adds a modulation of a widget (one per widget); its port is the last input port of the module.
     addModulation(id: ModuleId, widget: string, spec: ModulationSpec): Modulation {
         const module = this.requireModule(id);
-        if (module.kind != "faust") {
-            throw new PatchError("only Faust modules have modulations");
-        }
         if (module.modulations.some((m) => m.widget == widget)) {
             throw new PatchError(`the widget ${widget} of module ${id} is already modulated`);
         }
-        this.checkKindArity(module.kind, totalInputs(module) + 1, module.numOutputs);
+        checkArities(totalInputs(module) + 1, module.numOutputs);
         const modulation: Modulation = { id: "mod" + this.fNextModulationId++, widget, spec };
         module.modulations.push(modulation);
         this.emit({ type: "modulationsChanged", module });
@@ -436,16 +422,5 @@ export class Patch {
             this.fNextModuleId++;
         }
         return String(this.fNextModuleId++);
-    }
-
-    private checkKindArity(kind: ModuleKind, numInputs: number, numOutputs: number): void {
-        checkArity(numInputs, "number of inputs");
-        checkArity(numOutputs, "number of outputs");
-        if (kind == "input" && numInputs != 0) {
-            throw new PatchError("the input module has outputs only");
-        }
-        if (kind == "output" && numOutputs != 0) {
-            throw new PatchError("the output module has inputs only");
-        }
     }
 }

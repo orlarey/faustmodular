@@ -34,8 +34,8 @@ async function open(context: BrowserContext): Promise<{ page: Page; errors: stri
     const id = await page.evaluate(async () => {
         const { app, scene } = (globalThis as any).faustPlayground;
         app.uploadUrl(app, null, 300, 150, location.origin + "/faust-modules/modular/SyncClock.dsp");
-        while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-        const id = scene.getModules()[0].moduleId;
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+        const id = scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId;
         const node = scene.audioGraph.getNode(id);
         const ac = node.context as AudioContext;
         await ac.resume();
@@ -113,8 +113,8 @@ describe("faust-sync between two faustmodular", () => {
         await A.page.evaluate(async (m) => {
             const { app, scene } = (globalThis as any).faustPlayground;
             app.uploadUrl(app, null, 300, 500, location.origin + "/faust-modules/modular/LFO.dsp");
-            while (scene.getModules().length < 2) await new Promise((r) => setTimeout(r, 20));
-            const lfo = scene.getModules()[1].moduleId;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 2) await new Promise((r) => setTimeout(r, 20));
+            const lfo = scene.getModules().filter((m: any) => m.moduleId != "output")[1].moduleId;
             const widget = scene.widgetsOf(scene.getModuleById(m)).find((w: any) => w.label == "Width");
             await scene.modulate({ module: lfo, port: 0 }, m, widget.address, scene.allowedModesOf(m, widget.address)[0]);
             scene.audioGraph.getNode(m).connect((window as any).__probe);

@@ -162,23 +162,8 @@
 .moduleFaust.compiling { box-shadow: 0 0 0 3px rgba(255, 179, 92, 0.6), var(--mod-relief); }
 .moduleFaust.bus-target { box-shadow: 0 0 0 3px var(--fp-accent), var(--mod-relief); }
 .moduleFaust.audio-failed { box-shadow: 0 0 0 2px rgba(255, 90, 90, 0.75), var(--mod-relief); }
-#moduleInput, #moduleOutput {
-	background: var(--mod-0);
-}
-#moduleInput > .content, #moduleOutput .volume-icon {
-	filter: brightness(0) opacity(0.72);
-}
-#moduleOutput > .content { filter: none; }
-#moduleOutput .volume-icon { background-size: 40px; }
-#moduleOutput .volume-icon.limiting {
-	filter: brightness(0) opacity(0.72) drop-shadow(0 0 3px #ff6446) drop-shadow(0 0 6px #ff6446);
-}
-#moduleOutput .volume-label {
-	border-radius: 4px;
-	background: var(--mod-screen);
-	color: var(--mod-light);
-	font: 700 11px/17px var(--fp-sans);
-}
+/* a module connected to the sound card: the microphone refused, channels that do not exist */
+.moduleFaust[data-microphone="refused"], .moduleFaust.channels-absent { box-shadow: 0 0 0 2px rgba(255, 90, 90, 0.75), var(--mod-relief); }
 /* the ports: jack sockets in their nuts. Around the hole, a light: green for the inputs, red for the outputs, dim, and lit
    by the signal (--level, view/PortMeters.ts) */
 .port:not(.modulation-port) {
@@ -250,10 +235,6 @@
 .modulation-port { z-index: 5; }
 /* the cable that is being drawn */
 #svgOver { z-index: 60; }
-/* the physical input and output: room for their jacks beside the icon */
-#moduleOutput > .content, #moduleInput > .content { min-width: 52px; padding-left: 2px; padding-right: 2px; }
-#moduleOutput > .content { margin-left: 40px; }
-#moduleInput > .content { margin-right: 40px; }
 /* the ports of the modulations: small knobs, turned for the depth */
 .modulation-port {
 	background: radial-gradient(circle at 50% 30%, #55565b, #2c2c30 55%, #1c1c1f);

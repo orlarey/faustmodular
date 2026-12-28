@@ -13,7 +13,7 @@
 */
 
 import { ModulationMode, ModulationSpec } from "./Modulation";
-import { AccMapping, ModuleKind, ModuleViewSettings, Patch, PatchError, PortRef, PrecompiledFactory } from "./Patch";
+import { AccMapping, ModuleViewSettings, Patch, PatchError, PortRef, PrecompiledFactory } from "./Patch";
 import type { RackPreset, RackState } from "./Racks";
 import type { Provenance } from "./Resources";
 
@@ -23,8 +23,12 @@ export const PATCH_VERSION = 2;
 export const PATCH_VERSION_MODULATIONS = 3;
 // Version of the files with the resources of the scene (Documentation/SCENE-RESOURCES-SPEC.md).
 export const PATCH_VERSION_RESOURCES = 4;
-// Version of the files with racks (Documentation/RACK-SPEC.md): a scene without any keeps the version above.
+// Version of the files with racks (Documentation/RACK-SPEC.md).
 export const PATCH_VERSION_RACKS = 5;
+// Version of the files whose audio inputs and outputs are Faust modules as the others (model/AudioModules.ts, which converts
+// the older files), with racks or not: the one that is written.
+export const PATCH_VERSION_AUDIO = 6;
+const PATCH_VERSIONS: unknown[] = [PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RESOURCES, PATCH_VERSION_RACKS, PATCH_VERSION_AUDIO];
 
 // A resource of the scene: a name (the group of its instances), the user's code, its provenance. The
 // modules of the file are its instances: their name is the name of their resource.
@@ -46,7 +50,7 @@ export interface ModulationFile {
 
 export interface ModuleFileV2 {
     id: string;
-    kind: ModuleKind;
+    kind: "faust";                      // before version 6, the fixed "input" and "output" too
     name: string;
     code: string;
     x: number;
@@ -67,12 +71,12 @@ export interface ConnectionFileV2 {
 
 export interface PatchFileV2 {
     format: typeof PATCH_FORMAT;
-    version: 2 | 3 | 4 | 5;
+    version: 2 | 3 | 4 | 5 | 6;
     sceneName: string;
     modules: ModuleFileV2[];
     connections: ConnectionFileV2[];
     resources?: ResourceFile[];         // version 4
-    racks?: RackState[];                // version 5, absent without racks; the x and y of their modules mean nothing
+    racks?: RackState[];                // from version 5, absent without racks; the x and y of their modules mean nothing
     content?: "rack";                   // the file of a rack exported: opened, it is added to the scene
 }
 
@@ -91,16 +95,15 @@ export function encodeFactoryCode(code: Uint8Array | ArrayBuffer): string {
 
 // `precompiled`: also save the precompiled factories, when the modules have one.
 export function serializePatch(patch: Patch, sceneName: string, precompiled: boolean = false, resources?: ResourceFile[], racks: RackState[] = []): PatchFileV2 {
-    const modulated = patch.getModules().some((m) => m.modulations.length > 0);
     return {
         format: PATCH_FORMAT,
-        version: racks.length > 0 ? PATCH_VERSION_RACKS : resources ? PATCH_VERSION_RESOURCES : modulated ? PATCH_VERSION_MODULATIONS : PATCH_VERSION,
+        version: PATCH_VERSION_AUDIO,
         ...(resources ? { resources: resources.map((r) => ({ ...r })) } : {}),
         sceneName,
         modules: patch.getModules().map((m) => {
             const module: ModuleFileV2 = {
                 id: m.id,
-                kind: m.kind,
+                kind: "faust",
                 name: m.name,
                 code: m.code,
                 x: m.x,
@@ -139,7 +142,7 @@ export function parsePatchV2(data: unknown): { patch: Patch; sceneName: string; 
     if (!isObject(data) || data.format != PATCH_FORMAT) {
         throw new PatchFormatError("not a faustmodular patch file");
     }
-    if (data.version != PATCH_VERSION && data.version != PATCH_VERSION_MODULATIONS && data.version != PATCH_VERSION_RESOURCES && data.version != PATCH_VERSION_RACKS) {
+    if (!PATCH_VERSIONS.includes(data.version)) {
         throw new PatchFormatError(`unsupported patch version ${String(data.version)}`);
     }
     const resources = data.resources === undefined ? undefined
@@ -153,12 +156,11 @@ export function parsePatchV2(data: unknown): { patch: Patch; sceneName: string; 
         const where = `modules[${i}]`;
         const m = expectObject(value, where);
         const kind = expectString(m.kind, `${where}.kind`);
-        if (kind != "faust" && kind != "input" && kind != "output") {
+        if (kind != "faust") {
             throw new PatchFormatError(`${where}.kind: unknown module kind "${kind}"`);
         }
         wrap(where, () => patch.addModule({
             id: expectString(m.id, `${where}.id`),
-            kind,
             name: expectString(m.name, `${where}.name`),
             code: expectString(m.code, `${where}.code`),
             x: expectNumber(m.x, `${where}.x`),

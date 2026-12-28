@@ -13,16 +13,17 @@ import type { FaustDspFactory } from "@grame/faustwasm";
 import { AccelerometerHandler, Axis } from "../Accelerometer";
 import { AudioGraph } from "../audio/AudioGraph";
 import { MasterVolume } from "../audio/MasterVolume";
+import { MicrophoneState, SoundCard } from "../audio/SoundCard";
+import { CHANNELS_METADATA, microphoneInputs, newScene, OUTPUT_CODE, OUTPUT_ID, reservedInputs, speakerOutputs, v1AudioModules, withAudioModules } from "../model/AudioModules";
 import { MidiModules } from "../midi/MidiModules";
 import { SharedTimeline } from "../sync/SharedTimeline";
 import { syncInputs } from "../sync/SyncInputs";
-import { VolumeControl } from "../view/VolumeControl";
 import { faustWasmEnv } from "../Main";
 import { Confirm, Message } from "../Messages";
 import { allowedModes, defaultDepthAt, depthWidget, designatesGroup, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulatedCode, modulationSpec, WidgetDescription } from "../model/Modulation";
 import { AccMapping, Connection, MAX_CHANNELS, ModuleId, ModuleViewSettings, Patch, PortRef, PrecompiledFactory, totalInputs } from "../model/Patch";
 import { ORBIT_SIZE } from "../Modules/OrbitPanel";
-import { encodeFactoryCode, isPatchFileV2, isRackFile, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RACKS, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, serializePatch } from "../model/PatchFormat";
+import { encodeFactoryCode, isPatchFileV2, isRackFile, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION_AUDIO, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, serializePatch } from "../model/PatchFormat";
 import { connectV1Links, isPatchFileV1, matchParamPath, readV1 } from "../model/PatchFormatV1";
 import { ModuleClass } from "../Modules/ModuleClass";
 import { setControlerValue } from "../Modules/FaustInterface";
@@ -41,8 +42,8 @@ import { PortMeters } from "../view/PortMeters";
 import { SceneView } from "./SceneView";
 import { FailureBatch, LIMIT_LIKELY, MODULE_LIMIT, crossesWarning, listNames } from "../audio/ModuleLimit";
 
-export const INPUT_ID: ModuleId = "input";
-export const OUTPUT_ID: ModuleId = "output";
+// The side of the sound card whose pair of channels this widget chooses, if it is one (model/AudioModules.ts).
+const channelsOf = (c: { itemParam: any }): string | undefined => (c.itemParam?.meta ?? []).find((m: any) => m[CHANNELS_METADATA] !== undefined)?.[CHANNELS_METADATA];
 
 // What is needed to recreate a module from a patch file (v1 or v2).
 // A state of the scene for undo and redo (History): what the user can change.
@@ -53,7 +54,6 @@ interface SceneSnapshot {
         modulations: Array<{ widget: string; spec: ModulationSpec }>;
         view?: ModuleViewSettings;          // the Orbit and its size (the layout of its points is not undone)
     }>;
-    io: Array<{ id: ModuleId; x: number; y: number }>;        // physical input and output modules
     connections: string[];                                      // "from:port>to:port", sorted
     resources?: ResourceFile[];                                 // the resources of the scene, by name
     racks?: RackState[];
@@ -122,7 +122,8 @@ interface ModuleDescription {
 
 export class Scene {
     isMute: boolean = false;
-    masterVolume: MasterVolume | null = null;
+    // the speakers, the microphone, the volume (audio/SoundCard.ts)
+    readonly soundCard: SoundCard;
     // ● Record of the transport (audio/Recorder.ts), once the timeline is ready
     recorder: Recorder | null = null;
     // faust-sync: the timeline shared with the other Faust applications of the browser, and its Timeline node
@@ -134,7 +135,6 @@ export class Scene {
         notify: (message) => { new Message(message) },
         messages: () => Utilitary.messageResource,
     });
-    volumeControl: VolumeControl | null = null;
     //-- Patch model and its audio rendering
     patch: Patch = new Patch();
     audioGraph: AudioGraph;
@@ -143,9 +143,6 @@ export class Scene {
     readonly racks = new Racks();
     rackView: RackView;
     history: History;
-    //-- Audio Input/Output
-    fAudioOutput: ModuleClass;
-    fAudioInput: ModuleClass;
     //-- Modules contained in the scene
     private fModuleList: ModuleClass[] = [];
     // Changes since the scene was opened or saved: opening another patch asks before losing them.
@@ -158,7 +155,6 @@ export class Scene {
     documents: SceneDocuments | null = null;
     //used to keep loading page when loading the two input and output default modules
     isInitLoading: boolean = true;
-    isOutputTouch: boolean = false;
 
     //callback function to compile faust code from App
     compileFaust: (compile: CompileFaust) => Promise<void>
@@ -169,6 +165,7 @@ export class Scene {
         this.sceneView.initNormalScene(this)
         this.integrateSceneInBody();
         this.audioGraph = new AudioGraph(Utilitary.audioContext, this.patch);
+        this.soundCard = new SoundCard(Utilitary.audioContext, (state) => this.microphoneChanged(state));
         this.startSync();
         this.patch.subscribe(() => this.markModified());     // modules, connections, positions, code, modulations
         var svgCanvas = this.sceneView.fSceneContainer.querySelector("#svgCanvas") as SVGSVGElement;
@@ -203,8 +200,12 @@ export class Scene {
             if (event.type == "moduleRemoved") this.racks.forget(event.module.id);
             else if (event.type == "arityChanged") this.rackView.later();       // its rows of jacks, so its height
         });
-        this.integrateOutput();
-        this.integrateInput();
+        this.patch.subscribe((event) => { if (["moduleAdded", "moduleRemoved", "connectionAdded", "connectionRemoved"].includes(event.type)) this.checkMicrophone(); });
+        // a pair of channels chosen
+        document.getElementById("modules")!.addEventListener("change", (e) => {
+            var module = this.getModuleById(this.patchView.moduleOf(e.target as HTMLElement) ?? "");
+            if (module) this.showSoundCard(module);
+        });
         Utilitary.hideFullPageLoading();
         this.isInitLoading = false;
         // a modulation whose last cable is removed is removed with it (once the change is complete)
@@ -222,7 +223,7 @@ export class Scene {
             meter: this.audioGraph,
             connections: () => this.patch.getConnections(),
             modules: () => this.patch.getModules().map((m) => m.id),
-            roots: () => [OUTPUT_ID, ...this.fModuleList.filter((m) => m.displays?.analysing).map((m) => m.moduleId)],
+            roots: () => [...this.fModuleList.filter((m) => m.displays?.analysing || speakerOutputs(m.moduleFaust.getSource()) > 0).map((m) => m.moduleId)],
             container: (id) => this.getModuleById(id)?.moduleView.getModuleContainer(),
             running: () => Utilitary.audioContext.state == "running",
         });
@@ -363,9 +364,9 @@ export class Scene {
         this.zoomAt(window.innerWidth / 2, window.innerHeight / 2, factor);
     }
 
-    // The modules on the stage, the physical ones included, and the racks.
+    // The modules on the stage, and the racks.
     private moduleBoxes(): Array<{ x: number; y: number; width: number; height: number }> {
-        return [...this.fModuleList, this.fAudioInput, this.fAudioOutput].filter(Boolean).map((m) => {
+        return this.fModuleList.map((m) => {
             var c = m.moduleView.getModuleContainer();
             return { x: m.moduleView.x, y: m.moduleView.y, width: c.offsetWidth, height: c.offsetHeight };
         }).concat(this.rackView.frames());
@@ -391,8 +392,7 @@ export class Scene {
     }
 
     /*********************** UNDO / REDO ***************************/
-    // See History. A state lists the Faust modules (code, position, parameter values, modulations),
-    // the positions of the physical modules and the connections.
+    // See History. A state lists the modules (code, position, parameter values, modulations) and the connections.
 
     undo(): Promise<void> { return this.history.undo(); }
     redo(): Promise<void> { return this.history.redo(); }
@@ -400,13 +400,9 @@ export class Scene {
     async captureSnapshot(): Promise<string> {
         await Promise.all(Array.from(this.fRecompilations.values()));
         await Promise.all(Array.from(this.fOperations));
-        var snapshot: SceneSnapshot = { modules: [], io: [], connections: [] };
+        var snapshot: SceneSnapshot = { modules: [], connections: [] };
         snapshot.racks = this.racks.list();
         for (var state of this.patch.getModules()) {
-            if (state.kind != "faust") {
-                snapshot.io.push({ id: state.id, x: state.x, y: state.y });
-                continue;
-            }
             var module = this.getModuleById(state.id);
             var params: Record<string, number> = {};
             module?.moduleControles.forEach((c) => {
@@ -466,10 +462,6 @@ export class Scene {
             this.moveModule(existing, t.x, t.y);
             this.patchView.refreshModule(t.id);
         }
-        for (var io of target.io) {
-            var physical = io.id == INPUT_ID ? this.fAudioInput : io.id == OUTPUT_ID ? this.fAudioOutput : undefined;
-            if (physical) this.moveModule(physical, io.x, io.y);
-        }
         var key = (c: Connection) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`;
         var wantedConnections = new Set(target.connections);
         this.patch.getConnections().filter((c) => !wantedConnections.has(key(c))).forEach((c) => this.patch.disconnect(c.id));
@@ -504,6 +496,7 @@ export class Scene {
             }
         }
         module.syncOrbit();
+        this.showSoundCard(module);
     }
 
     // The Orbit interface of a module, or the classic one (an undo, a redo): its size; the layout of its
@@ -563,17 +556,23 @@ export class Scene {
 
     getSceneContainer(): HTMLDivElement { return this.sceneView.fSceneContainer; }
 
-    // faust-sync: the shared timeline, and the reserved inputs of the modules fed by its Timeline node; the modules
-    // created before the node is ready get their reserved inputs once it is.
+    // The reserved inputs and outputs of the modules: the shared timeline of faust-sync (its Timeline node), the microphone,
+    // the speakers. The modules created before the Timeline node is ready get its inputs once it is.
     private startSync(): void {
+        var sourceOf = (id: ModuleId) => this.getModuleById(id)?.moduleFaust.getSource() ?? "";
+        this.audioGraph.setReserved((id) => {
+            var code = sourceOf(id), silent = this.soundCard.silence;
+            return [
+                ...syncInputs(code).map((output) => this.sync?.output ? { source: this.sync.output, output } : { source: silent, output: 0 }),
+                ...Array.from({ length: microphoneInputs(code) }, (_, output) => ({ source: this.soundCard.microphone, output })),
+            ];
+        }, (id) => {
+            var count = speakerOutputs(sourceOf(id));
+            return count > 0 ? { target: this.soundCard.speakers, count } : null;
+        });
         var context = Utilitary.audioContext as AudioContext;
         if (!context?.audioWorklet) return;
         var sync = new SharedTimeline(context, "faustmodular");
-        this.audioGraph.setReservedInputs((id) => {
-            var module = this.getModuleById(id);
-            var outputs = module ? syncInputs(module.moduleFaust.getSource()) : [];
-            return outputs.length > 0 && sync.output ? { source: sync.output, outputs } : null;
-        });
         sync.start().then(() => {
             this.sync = sync;
             this.audioGraph.refreshReserved();
@@ -589,40 +588,15 @@ export class Scene {
     /*********************** MUTE/UNMUTE SCENE ***************************/
     // By the gain of the volume (audio/MasterVolume.ts): the audio keeps running, the volume is kept.
     muteScene(): void {
-        this.masterVolume?.setMuted(true);
+        this.masterVolume.setMuted(true);
         this.isMute = true;
     }
     unmuteScene(): void {
-        this.masterVolume?.setMuted(false);
+        this.masterVolume.setMuted(false);
         this.isMute = false;
     }
 
-    //add listner on the output module to give the user the possibility to mute/onmute the scene
-    addMuteOutputListner(moduleOutput: ModuleClass) {
-        moduleOutput.moduleView.fModuleContainer.ontouchstart = () => { this.dbleTouchOutput() }
-        moduleOutput.moduleView.fModuleContainer.ondblclick = () => { this.dispatchEventMuteUnmute() }
-    }
-
-    //custom doubl touch event to mute
-    dbleTouchOutput() {
-        if (!this.isOutputTouch) {
-            this.isOutputTouch = true;
-            window.setTimeout(() => { this.isOutputTouch = false }, 300)
-        } else {
-            this.dispatchEventMuteUnmute();
-            this.isOutputTouch = false;
-        }
-    }
-    dispatchEventMuteUnmute() {
-        if (!this.isMute) {
-            this.muteScene()
-        } else {
-            this.unmuteScene()
-        }
-    }
-
     /******************** HANDLE MODULES IN SCENE ************************/
-    // Faust modules only (the physical input and output modules are not in this list).
     getModules(): ModuleClass[] { return this.fModuleList; }
 
     // Registers a module whose DSP is created: adds it to the patch, the audio graph and the view.
@@ -631,13 +605,12 @@ export class Scene {
         var dsp = module.moduleFaust.getDSP();
         var state = this.patch.addModule({
             id,
-            kind: "faust",
             name: module.moduleFaust.getName(),
             code: module.moduleFaust.getSource(),
             x: module.moduleView.x,
             y: module.moduleView.y,
-            numInputs: dsp.getNumInputs() - modulations.length - syncInputs(module.moduleFaust.getSource()).length,
-            numOutputs: dsp.getNumOutputs(),
+            numInputs: dsp.getNumInputs() - modulations.length - reservedInputs(module.moduleFaust.getSource()),
+            numOutputs: dsp.getNumOutputs() - speakerOutputs(module.moduleFaust.getSource()),
             modulations,
         });
         module.moduleId = state.id;
@@ -646,6 +619,7 @@ export class Scene {
         this.audioGraph.setNode(state.id, dsp);
         if (syncInputs(module.moduleFaust.getSource()).length > 0) this.sync?.probe(dsp);
         this.patchView.addModule(module);
+        this.showSoundCard(module);
         this.midi.moduleAdded(module);          // a MIDI to CV module: the MIDI devices asked for (once)
         this.fReserved.delete(module.moduleFaust.getName());
         this.syncResources();
@@ -707,19 +681,18 @@ export class Scene {
         var dsp = module.moduleFaust.getDSP();
         // the DSP is compiled from the effective code: its first inputs are the audio inputs
         var modulations = this.patch.getModule(module.moduleId)!.modulations.length;
-        var reserved = syncInputs(module.moduleFaust.getSource()).length;
-        var removed = this.patch.setArity(module.moduleId, dsp.getNumInputs() - modulations - reserved, dsp.getNumOutputs());
+        var source = module.moduleFaust.getSource();
+        var removed = this.patch.setArity(module.moduleId, dsp.getNumInputs() - modulations - reservedInputs(source), dsp.getNumOutputs() - speakerOutputs(source));
         this.patch.updateModule(module.moduleId, { name: module.moduleFaust.getName(), code: module.moduleFaust.getSource() });
         this.audioGraph.setNode(module.moduleId, dsp, replaced);
-        if (reserved > 0) this.sync?.probe(dsp);
+        if (syncInputs(source).length > 0) this.sync?.probe(dsp);
+        this.showSoundCard(module);
         this.patchView.colourCables();          // its outputs may have other names
         return removed;
     }
 
-    // Module (Faust or physical input/output) bound to a module of the patch.
+    // The module bound to a module of the patch.
     getModuleById(id: ModuleId): ModuleClass | undefined {
-        if (id == INPUT_ID) return this.fAudioInput;
-        if (id == OUTPUT_ID) return this.fAudioOutput;
         return this.fModuleList.find((m) => m.moduleId == id);
     }
 
@@ -729,127 +702,80 @@ export class Scene {
         document.body.appendChild(this.sceneView.fSceneContainer);
     }
 
-    /*************** ACTIONS ON AUDIO IN/OUTPUT ***************************/
-    // The physical output has as many inputs as the audio device has channels.
-    integrateOutput() {
-        var positionOutput: PositionModule = this.positionOutputModule();
-        this.fAudioOutput = new ModuleClass(Utilitary.idX++, positionOutput.x, positionOutput.y, "output", this.sceneView.inputOutputModuleContainer, (module) => { this.removeModule(module) }, this.compileFaust);
-        var destination = Utilitary.audioContext.destination;
-        var channels = Math.min(Math.max(destination.maxChannelCount || 2, 1), MAX_CHANNELS);
-        // its position in the model too: the history and the documents record it
-        this.patch.addModule({ id: OUTPUT_ID, kind: "output", name: "output", numInputs: channels, numOutputs: 0, x: positionOutput.x, y: positionOutput.y });
-        this.fAudioOutput.moduleId = OUTPUT_ID;
-        // the volume of the scene between the output module and the device, set on its icon
-        this.masterVolume = new MasterVolume(Utilitary.audioContext, channels);
-        this.volumeControl = new VolumeControl(this.fAudioOutput.moduleView.fInterfaceContainer, this.masterVolume,
-            (down, now) => this.patchView.dragModuleFrom(down, OUTPUT_ID, now));
-        this.audioGraph.setNode(OUTPUT_ID, this.masterVolume.node);
-        this.addMuteOutputListner(this.fAudioOutput);
-        this.patchView.addModule(this.fAudioOutput);
-    }
+    /*************** AUDIO INPUTS AND OUTPUTS ***************************/
+    // The modules that read the microphone or write to the speakers (model/AudioModules.ts), and what they are connected to
+    // (audio/SoundCard.ts).
 
-    // The physical input is stereo until the microphone is granted; it then gets the number of
-    // channels of the audio track (connections to missing channels are then removed).
-    integrateInput() {
-        var positionInput: PositionModule = this.positionInputModule();
-        this.fAudioInput = new ModuleClass(Utilitary.idX++, positionInput.x, positionInput.y, "input", this.sceneView.inputOutputModuleContainer, (module) => { this.removeModule(module) }, this.compileFaust);
-        this.patch.addModule({ id: INPUT_ID, kind: "input", name: "input", numInputs: 0, numOutputs: 2, x: positionInput.x, y: positionInput.y });
-        this.fAudioInput.moduleId = INPUT_ID;
-        this.patchView.addModule(this.fAudioInput);
-        // the microphone on demand, not at load: when a cable leaves the input module (drawn, undone, loaded
-        // with a scene), or on a click on it
-        this.showAudioInput();
-        this.patch.subscribe((event) => {
-            if (event.type == "connectionAdded" && event.connection.from.module == INPUT_ID) this.activateAudioInput();
-            // the last cable from it removed: the microphone closed (an open microphone may change the output of the
-            // browser: its latency, its quality), after a moment (a cable drawn again, an undo)
-            if (event.type == "connectionRemoved" && event.connection.from.module == INPUT_ID) {
-                setTimeout(() => { if (this.patch.connectionsFrom(INPUT_ID).length == 0) this.deactivateAudioInput(); }, 1000);
-            }
-        });
-        const container = this.fAudioInput.moduleView.fModuleContainer;
-        let down: { x: number; y: number } | null = null;
-        container.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; }, true);
-        container.addEventListener("click", (e) => {
-            if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4 && !(e.target as HTMLElement).closest(".port")) {
-                // a click turns it on, or off when no cable leaves it
-                if (this.audioInputState == "on" && this.patch.connectionsFrom(INPUT_ID).length == 0) this.deactivateAudioInput();
-                else this.activateAudioInput();
-            }
-        });
-    }
+    get masterVolume(): MasterVolume { return this.soundCard.volume; }
+    get microphoneState(): MicrophoneState { return this.soundCard.state; }
+    // Whether the microphone is open (a recording notes it: the recipe does not replay it).
+    get microphoneOn(): boolean { return this.soundCard.state == "on"; }
 
     // The entry of the context menu of a module to publish it to a store (FileMenu.publishItem, set by Main.ts).
     publishMenuItem: ((label: string, publish: (store: string) => void, enabled: boolean) => MenuItem) | null = null;
 
-    // The state of the microphone: not asked yet (idle), being asked, on, or refused (or missing).
-    audioInputState: "idle" | "pending" | "on" | "refused" = "idle";
-
-    private showAudioInput(): void {
-        const container = this.fAudioInput.moduleView.fModuleContainer;
-        const t = Utilitary.messageResource;
-        container.dataset.microphone = this.audioInputState;
-        container.title = this.audioInputState == "on" ? (t.microphoneOn ?? "")
-            : this.audioInputState == "refused" ? t.errorGettingAudioInput
-            : (t.microphoneIdle ?? "");
+    private readsMicrophone(state: { code: string } | undefined): boolean {
+        return !!state && microphoneInputs(state.code) > 0;
     }
 
-    getAudioOutput(): ModuleClass { return this.fAudioOutput; }
-    getAudioInput(): ModuleClass { return this.fAudioInput; }
-
-    /********************************************************************
-**********************  ACTIVATE PHYSICAL IN/OUTPUT *****************
-********************************************************************/
-
-    // Asks for the microphone, once (again after a refusal: the user asks for it).
-    activateAudioInput(): void {
-        if (this.audioInputState == "pending" || this.audioInputState == "on") return;
-        this.audioInputState = "pending";
-        this.showAudioInput();
-        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false } as any })
-            // 'as any' is needed here because of a typo in lib.d.ts (echoCancellation is written echoCancelation)
-            .then(
-                (mediaStream) => {
-                    this.audioInputState = "on";
-                    this.getDevice(mediaStream);
-                    this.showAudioInput();
-                    console.log("audio track has settings:", mediaStream.getAudioTracks()[0].getSettings());
-                }
-            ).catch(
-                (err) => {
-                    console.warn("microphone:", err);
-                    this.audioInputState = "refused";
-                    this.showAudioInput();
-                    new Message(Utilitary.messageResource.errorGettingAudioInput);
-                }
-            );
+    // The microphone is open while the signal of a module that reads it goes somewhere: a cable leaves the module, or it
+    // sends to the speakers itself.
+    private checkMicrophone(): void {
+        this.soundCard.want(this.patch.getModules().some((m) => this.readsMicrophone(m) && (speakerOutputs(m.code) > 0 || this.patch.connectionsFrom(m.id).length > 0)));
     }
 
-    // The microphone closed: its tracks stopped, the input module without a node (until it is asked for again).
-    deactivateAudioInput(): void {
-        if (this.audioInputState != "on") return;
-        this.fMicrophone?.getTracks().forEach((t) => t.stop());
-        this.fMicrophone = null;
-        this.audioGraph.setNode(INPUT_ID, null);
-        this.audioInputState = "idle";
-        this.showAudioInput();
+    private microphoneChanged(state: MicrophoneState): void {
+        if (state == "refused") new Message(Utilitary.messageResource.errorGettingAudioInput);
+        this.fModuleList.forEach((m) => this.showSoundCard(m));
     }
 
-    private fMicrophone: MediaStream | null = null;
-    // Whether the microphone is open (a recording notes it: the recipe does not replay it).
-    get microphoneOn(): boolean { return this.fMicrophone !== null; }
-
-    private getDevice(device: MediaStream): void {
-        this.fMicrophone = device;
-        var source = Utilitary.audioContext.createMediaStreamSource(device);
-        var settings = device.getAudioTracks()[0]?.getSettings();
-        var channels = Math.min(Math.max(settings?.channelCount || 2, 1), MAX_CHANNELS);
-        var removed = this.patch.setArity(INPUT_ID, 0, channels);
-        this.audioGraph.setNode(INPUT_ID, source);
-        if (removed.length > 0) {
-            new Message(Utilitary.messageResource.connectionsRemovedByArity
-                .replace("{name}", "input").replace("{inputs}", "0").replace("{outputs}", String(channels)).replace("{count}", String(removed.length)));
+    // On the modules connected to the sound card: the state of the microphone (refused, a click asks for it again), and the
+    // channels the sound card does not have, that cannot be chosen; the module is outlined if one of them was.
+    private showSoundCard(module: ModuleClass): void {
+        var container = module.moduleView.fModuleContainer, code = module.moduleFaust.getSource();
+        var t = Utilitary.messageResource, title = "";
+        if (microphoneInputs(code) > 0) {
+            container.dataset.microphone = this.soundCard.state;
+            if (this.soundCard.state == "refused") title = t.microphoneRefused;
+            container.onclick = (e) => { if (!(e.target as HTMLElement).closest(".port, .content")) this.soundCard.retry(); };
+        } else if (container.dataset.microphone) {
+            delete container.dataset.microphone;
+            container.onclick = null;
         }
+        var absent = false;
+        for (var c of module.moduleControles) {
+            var side = channelsOf(c);
+            var channels = side == "speakers" ? this.soundCard.outputs : side == "microphone" ? this.soundCard.inputs : null;
+            if (!side) continue;
+            var select = c.faustInterfaceView.group?.querySelector("select.choice-menu") as HTMLSelectElement | null;
+            if (select) Array.from(select.options).forEach((o, k) => { o.disabled = k > 0 && channels !== null && 2 * k >= channels; });
+            if (channels !== null && parseFloat(c.value) > 0 && 2 * parseFloat(c.value) >= channels) absent = true;
+        }
+        if (absent) title = t.channelsAbsent;
+        container.classList.toggle("channels-absent", absent);
+        if (module.audioFailed) return;
+        if (title) container.title = title; else container.removeAttribute("title");
+    }
+
+    // The channels of the speakers that receive something (2 at least, those of the device at most): what a recording keeps.
+    usedChannels(): number {
+        var used = 2;
+        for (var module of this.fModuleList) {
+            var sent = speakerOutputs(module.moduleFaust.getSource());
+            if (sent == 0) continue;
+            var choice = module.moduleControles.find((c) => channelsOf(c) == "speakers");
+            used = Math.max(used, choice ? 2 * (parseFloat(choice.value) || 0) + 2 : sent);
+        }
+        return Math.min(this.soundCard.outputs, used);
+    }
+
+    // The scene emptied by the user: a new one, with its Output, in one step of the history.
+    emptyScene(): Promise<void> {
+        return this.operation(async () => {
+            this.clearScene();
+            this.fResources = newScene("", this.outputPlace()).resources!;
+            await this.recallModules(parsePatchV2(newScene("", this.outputPlace())).patch.getModules(), [], true);
+        });
     }
 
     /*********************** SAVE/RECALL SCENE ***************************/
@@ -912,11 +838,7 @@ export class Scene {
     describePatch(): PatchFileV2 {
         var modules: ModuleFileV2[] = [];
         for (var state of this.patch.getModules()) {
-            var base = { id: state.id, kind: state.kind, inputs: state.numInputs, outputs: state.numOutputs };
-            if (state.kind != "faust") {
-                modules.push({ ...base, name: state.name, code: "", x: state.x, y: state.y, params: {}, acc: [] });
-                continue;
-            }
+            var base = { id: state.id, kind: "faust" as const, inputs: state.numInputs, outputs: state.numOutputs };
             var module = this.getModuleById(state.id);
             if (!module) continue;
             var params = this.moduleParams(module);
@@ -933,7 +855,7 @@ export class Scene {
         var racks = this.racks.list();
         return {
             format: PATCH_FORMAT,
-            version: racks.length > 0 ? PATCH_VERSION_RACKS : PATCH_VERSION_RESOURCES,
+            version: PATCH_VERSION_AUDIO,
             sceneName: this.sceneName,
             modules,
             connections: this.patch.getConnections().map((c) => ({ from: { ...c.from }, to: { ...c.to } })),
@@ -975,7 +897,6 @@ export class Scene {
         });
     }
 
-    // Removes every module and connection: an empty scene (the physical input and output stay).
     /******************** RESOURCES ********************/
     // Documentation/SCENE-RESOURCES-SPEC.md: the modules are instances of resources (a name, the user's code,
     // a provenance). The name of a resource is the name of its instances (their Faust group), and all its
@@ -1102,6 +1023,7 @@ export class Scene {
         });
     }
 
+    // Removes every module, connection and rack.
     clearScene(): void {
         this.fResources = [];
         this.racks.replace([]);
@@ -1109,8 +1031,6 @@ export class Scene {
         while (modules.length != 0) {
             modules[0].deleteModule();      // removes it from the list and from the patch
         }
-        // connections left between the physical input and output
-        this.patch.getConnections().forEach((c) => this.patch.disconnect(c.id));
         this.sceneName = "Patch";
     }
 
@@ -1142,7 +1062,7 @@ export class Scene {
             var recall: () => Promise<string[]>;
             if (isPatchFileV2(data)) {
                 // the modules are instances of resources: those of the same name have the same code
-                var v2 = parsePatchV2(normalizePatch(data as PatchFileV2));
+                var v2 = parsePatchV2(normalizePatch(withAudioModules(data as PatchFileV2, { input: this.inputPlace(), output: this.outputPlace() })));
                 recall = () => this.recallV2(v2, options.keepIds ?? false);
             } else if (isPatchFileV1(data)) {
                 var v1 = readV1(data);
@@ -1186,16 +1106,7 @@ export class Scene {
         this.sceneName = sceneName;
         this.fResources = (resources ?? []).map((r) => ({ ...r }));
         var warnings: string[] = [];
-        // positions of the physical input and output, on the stage as the other modules: where they were saved,
-        // even out of the window (a large scene, zoomed out or moved; until 3.57.0 they were brought back into the
-        // window, under the modules). (0, 0) is no position: the files and documents saved before 3.1.1 had no
-        // other, and the modules stay where they are.
-        for (var io of file.getModules()) {
-            var physical = io.kind == "input" ? this.fAudioInput : io.kind == "output" ? this.fAudioOutput : undefined;
-            if (!physical || (io.x == 0 && io.y == 0)) continue;
-            this.moveModule(physical, io.x, io.y);
-        }
-        var ids = await this.recallModules(file.getModules().filter((m) => m.kind == "faust"), warnings, keepIds);
+        var ids = await this.recallModules(file.getModules(), warnings, keepIds);
         for (var c of file.getConnections()) {
             var from = ids.get(c.from.module);
             var to = ids.get(c.to.module);
@@ -1209,8 +1120,7 @@ export class Scene {
                 warnings.push(`connection ${c.from.module}:${c.from.port} -> ${c.to.module}:${c.to.port}: ${(e as Error).message}, connection dropped`);
             }
         }
-        // the Faust modules only
-        this.racks.replace(adoptRacks(racks, (id) => { var known = ids.get(id); return known == INPUT_ID || known == OUTPUT_ID ? undefined : known; }, warnings));
+        this.racks.replace(adoptRacks(racks, (id) => ids.get(id), warnings));
         return warnings;
     }
 
@@ -1219,16 +1129,17 @@ export class Scene {
             this.sceneName = draft.sceneName;
         }
         var warnings = [...draft.warnings];
-        var ids = await this.recallModules(draft.modules, warnings);
+        var ids = await this.recallModules([...draft.modules, ...v1AudioModules(draft.links, draft.modules.map((m) => m.name), { input: this.inputPlace(), output: this.outputPlace() })], warnings);
         warnings.push(...connectV1Links(this.patch, draft.links, (id) => ids.get(id)));
         return warnings;
     }
 
     // Creates the modules (in sequence) and returns the map: id in the file -> id in the patch.
     private async recallModules(descriptions: ModuleDescription[], warnings: string[], keepIds: boolean = false): Promise<Map<ModuleId, ModuleId>> {
-        var ids = new Map<ModuleId, ModuleId>([[INPUT_ID, INPUT_ID], [OUTPUT_ID, OUTPUT_ID]]);
+        var ids = new Map<ModuleId, ModuleId>();
         for (var description of descriptions) {
-            var module = await this.createModule(description, keepIds);
+            // the first Output keeps its id, in all the scenes
+            var module = await this.createModule(description, keepIds || (description.id == OUTPUT_ID && !this.patch.getModule(OUTPUT_ID)));
             if (module) {
                 ids.set(description.id, module.moduleId);
             } else {
@@ -1298,7 +1209,7 @@ export class Scene {
         return task;
     }
 
-    // The Faust modules among `ids` as a patch file: their code, settings and modulations, the
+    // The modules among `ids` as a patch file: their code, settings and modulations, the
     // connections between them and, with `withInputs`, those coming from other modules (whose ids are
     // then those of this scene). A modulation left without any source is left out, and the modulation
     // ports are numbered anew in the connections.
@@ -1310,7 +1221,7 @@ export class Scene {
     // The same, at once (a copy event must fill the clipboard before it returns).
     // Its racks: `racks`, and those whose modules, two at least, are all chosen.
     private fragmentNow(ids: ModuleId[], withInputs: boolean, racks: string[] = []): PatchFileV2 | null {
-        var chosen = new Set(ids.filter((id) => this.patch.getModule(id)?.kind == "faust"));
+        var chosen = new Set(ids.filter((id) => this.patch.getModule(id)));
         if (chosen.size == 0) return null;
         var file = this.describePatch();
         var incoming = file.connections.filter((c) => chosen.has(c.to.module) && (chosen.has(c.from.module) || withInputs));
@@ -1333,7 +1244,7 @@ export class Scene {
         // the places they have, in a rack too: they may be copied without it
         modules.forEach((m) => { var state = this.patch.getModule(m.id)!; m.x = state.x; m.y = state.y; });
         var whole = this.racks.list().filter((r) => racks.includes(r.id) || (r.modules.length > 1 && r.modules.every((m) => chosen.has(m))));
-        return { ...file, version: whole.length > 0 ? PATCH_VERSION_RACKS : PATCH_VERSION_RESOURCES, sceneName: "", modules, connections, racks: whole };
+        return { ...file, version: PATCH_VERSION_AUDIO, sceneName: "", modules, connections, racks: whole };
     }
 
     // Creates the modules of a fragment, moved by (dx, dy), its racks, and its connections: between its modules,
@@ -1342,9 +1253,9 @@ export class Scene {
     private async insertFragment(fragment: PatchFileV2, dx: number, dy: number): Promise<Map<ModuleId, ModuleId>> {
         var inside = new Set(fragment.modules.map((m) => m.id));
         var modules = fragment.modules.filter((m) => m.kind == "faust").map((m) => this.adoptModule({ ...m, x: m.x + dx, y: m.y + dy }));
-        var parsed = parsePatchV2({ ...fragment, version: PATCH_VERSION_RESOURCES, modules, connections: [], resources: undefined, racks: undefined });
+        var parsed = parsePatchV2({ ...fragment, version: PATCH_VERSION_AUDIO, modules, connections: [], resources: undefined, racks: undefined });
         var warnings: string[] = [];
-        var created = await this.recallModules(parsed.patch.getModules().filter((m) => m.kind == "faust"), warnings);
+        var created = await this.recallModules(parsed.patch.getModules(), warnings);
         for (var c of fragment.connections) {
             var from = inside.has(c.from.module) ? created.get(c.from.module) : this.patch.getModule(c.from.module) ? c.from.module : undefined;
             var to = created.get(c.to.module);
@@ -1476,13 +1387,13 @@ export class Scene {
             }
             if (this.patchView.getSelection().indexOf(id) < 0) this.patchView.select([id]);
             var selection = this.patchView.getSelection();
-            var faust = selection.some((m) => this.patch.getModule(m)?.kind == "faust");
+            var faust = selection.length > 0;
             var plugged = this.patch.getConnections().some((c) => selection.indexOf(c.from.module) >= 0 || selection.indexOf(c.to.module) >= 0);
             var orbitable = selection.map((m) => this.getModuleById(m)).filter((m): m is ModuleClass => !!m && m.canShowOrbit());
-            var single = selection.length == 1 && this.patch.getModule(selection[0])?.kind == "faust" ? this.getModuleById(selection[0]) : undefined;
+            var single = selection.length == 1 ? this.getModuleById(selection[0]) : undefined;
             var report = (error: string | null) => { if (error) new Message(error); };
             var orbitShown = orbitable.length > 0 && orbitable.every((m) => m.orbit);
-            var minimized = selection.map((m) => this.patch.getModule(m)?.kind == "faust" ? this.getModuleById(m) : undefined)
+            var minimized = selection.map((m) => this.getModuleById(m))
                 .filter((m): m is ModuleClass => !!m).every((m) => m.moduleView.fInterfaceContainer.classList.contains("mini"));
             showContextMenu(e.clientX, e.clientY, [
                 { label: t().menuCopy, shortcut: shortcut("mod+C"), enabled: faust, action: () => this.copyToClipboard(selection) },
@@ -1590,7 +1501,7 @@ export class Scene {
 
     // A rack with these modules, from left to right, where the first ones are.
     makeRack(ids: ModuleId[]): string | null {
-        var modules = ids.filter((id) => this.patch.getModule(id)?.kind == "faust").map((id) => this.patch.getModule(id)!);
+        var modules = ids.filter((id) => this.patch.getModule(id)).map((id) => this.patch.getModule(id)!);
         if (modules.length == 0) return null;
         modules.sort((a, b) => a.x - b.x || a.y - b.y);
         var x = Math.min(...modules.map((m) => m.x)), y = Math.min(...modules.map((m) => m.y));
@@ -1766,13 +1677,9 @@ export class Scene {
         });
     }
 
-    // Removes the Faust modules among `ids` (the physical input and output stay).
     deleteModules(ids: ModuleId[]): Promise<void> {
         return this.operation(async () => {
-            for (var id of ids) {
-                if (this.patch.getModule(id)?.kind != "faust") continue;
-                this.getModuleById(id)?.deleteModule();
-            }
+            for (var id of ids) this.getModuleById(id)?.deleteModule();
             this.patchView.select([]);
         });
     }
@@ -1783,39 +1690,71 @@ export class Scene {
     // The menu of an output port (a click on it, or a right click): to the speakers or not, at once, without
     // drawing a cable to the output module, often far. Each command is one step of the history.
 
-    // The connections of a module (of one of its outputs) to the speakers.
+    // An Output: a module that sends to the speakers what enters it.
+    private isOutput(id: ModuleId): boolean {
+        var state = this.patch.getModule(id);
+        return !!state && state.numInputs > 0 && speakerOutputs(state.code) > 0;
+    }
+
+    // The connections of a module (of one of its outputs) to the Outputs.
     speakerConnections(id: ModuleId, port?: number): Connection[] {
-        return this.patch.getConnections().filter((c) => c.from.module == id && c.to.module == OUTPUT_ID && (port === undefined || c.from.port == port));
+        return this.patch.getConnections().filter((c) => c.from.module == id && this.isOutput(c.to.module) && (port === undefined || c.from.port == port));
+    }
+
+    // The Output for a module: that of its rack, or else the nearest one out of the racks.
+    outputFor(id: ModuleId): ModuleId | undefined {
+        var rack = this.racks.rackOf(id);
+        var own = rack?.modules.find((m) => this.isOutput(m));
+        if (own !== undefined) return own;
+        var center = (m: ModuleClass) => { var c = m.moduleView.fModuleContainer; return { x: m.moduleView.x + c.offsetWidth / 2, y: m.moduleView.y + c.offsetHeight / 2 }; };
+        var from = center(this.getModuleById(id)!);
+        var distance = (m: ModuleClass) => { var to = center(m); return Math.hypot(to.x - from.x, to.y - from.y); };
+        return this.fModuleList.filter((m) => this.isOutput(m.moduleId) && !this.racks.rackOf(m.moduleId)).sort((a, b) => distance(a) - distance(b))[0]?.moduleId;
+    }
+
+    // The same, or a new one on the right of the module (of its rack).
+    private async needOutput(id: ModuleId): Promise<ModuleId | undefined> {
+        var known = this.outputFor(id);
+        if (known !== undefined) return known;
+        var rack = this.racks.rackOf(id), view = this.getModuleById(id)!.moduleView;
+        var frame = rack ? this.rackView.frame(rack.id)! : { x: view.x, y: view.y, width: view.fModuleContainer.offsetWidth };
+        var made = await this.addModuleFromCode("Output", OUTPUT_CODE, { x: frame.x + frame.width + Scene.DUPLICATE_OFFSET, y: frame.y });
+        return typeof made == "string" ? undefined : made.moduleId;
     }
 
     // A command of a menu, one step of the history of its own (two commands in a row are two steps, though
     // within the delay that groups the changes of a gesture).
-    private async step(run: () => void): Promise<void> {
+    private async step(run: () => unknown): Promise<void> {
         await this.history.flush();
-        run();
+        await run();
         await this.history.flush();
     }
 
     // Not the microphone: to the speakers, it would ring (Larsen).
     private canReachSpeakers(id: ModuleId): boolean {
         var state = this.patch.getModule(id);
-        return !!state && state.kind == "faust" && state.numOutputs > 0 && !!this.patch.getModule(OUTPUT_ID);
+        return !!state && state.numOutputs > 0 && !this.readsMicrophone(state) && speakerOutputs(state.code) == 0;
     }
 
-    // An output to these channels of the speakers: all connected if one is missing, all unplugged otherwise.
-    toggleSpeakers(id: ModuleId, port: number, channels: number[]): void {
-        var from = { module: id, port };
-        var existing = channels.map((ch) => this.patch.findConnection(from, { module: OUTPUT_ID, port: ch }));
-        if (existing.every((c) => c)) {
-            existing.forEach((c) => this.patch.disconnect(c!.id));
-        } else {
-            channels.forEach((ch, i) => { if (!existing[i]) this.patch.connect(from, { module: OUTPUT_ID, port: ch }); });
+    // An output to these inputs of the Output: all connected if one is missing, all unplugged otherwise.
+    async toggleSpeakers(id: ModuleId, port: number, channels: number[]): Promise<void> {
+        var existing = this.speakerConnections(id, port).filter((c) => channels.includes(c.to.port));
+        if (channels.every((ch) => existing.some((c) => c.to.port == ch))) {
+            existing.forEach((c) => this.patch.disconnect(c.id));
+            return;
         }
+        var output = await this.needOutput(id);
+        if (output === undefined) return;
+        for (var ch of channels) if (!existing.some((c) => c.to.port == ch)) this.patch.connect({ module: id, port }, { module: output, port: ch });
     }
 
-    // All the outputs of modules to the speakers, as a cable dropped on the output module (the bus rule).
-    toSpeakers(ids: ModuleId[]): void {
-        for (var id of ids) if (this.canReachSpeakers(id)) this.patch.connectBus(id, OUTPUT_ID);
+    // All the outputs of modules to the speakers, as a cable dropped on the Output (the bus rule).
+    async toSpeakers(ids: ModuleId[]): Promise<void> {
+        for (var id of ids) {
+            if (!this.canReachSpeakers(id)) continue;
+            var output = await this.needOutput(id);
+            if (output !== undefined) this.patch.connectBus(id, output);
+        }
     }
 
     offSpeakers(ids: ModuleId[]): void {
@@ -1830,11 +1769,12 @@ export class Scene {
     outputPortMenu(id: ModuleId, port: number, clientX: number, clientY: number): void {
         var t = Utilitary.messageResource;
         var state = this.patch.getModule(id);
-        var speakers = this.patch.getModule(OUTPUT_ID);
         if (!state) return;
         var reach = this.canReachSpeakers(id);
-        var channels = speakers?.numInputs ?? 0;
-        var on = (ch: number) => !!this.patch.findConnection({ module: id, port }, { module: OUTPUT_ID, port: ch });
+        var speakers = this.speakerConnections(id, port);
+        var output = this.outputFor(id);
+        var channels = output === undefined ? 2 : this.patch.getModule(output)!.numInputs;
+        var on = (ch: number) => speakers.some((c) => c.to.port == ch);
         var item = (label: string, chs: number[]): MenuItem => ({ label, checked: chs.every(on), enabled: reach, action: () => { this.step(() => this.toggleSpeakers(id, port, chs)) } });
         var items: MenuItem[] = [];
         if (channels == 1) {
@@ -1874,8 +1814,6 @@ export class Scene {
     // "VCF · audio", "VCF · Cutoff", "Speakers 1"
     private portName(ref: PortRef, dir: "in" | "out"): string {
         var t = Utilitary.messageResource, n = String(ref.port + 1);
-        if (ref.module == OUTPUT_ID) return t.cableSpeakers.replace("{n}", n);
-        if (ref.module == INPUT_ID) return t.cableMicrophone.replace("{n}", n);
         var module = this.getModuleById(ref.module)!, modulation = dir == "in" ? this.patch.modulationAt(ref.module, ref.port) : undefined;
         var name = modulation ? modulation.widget.split("/").pop()!.replace(/_/g, " ") : module.moduleView.portName(dir, ref.port) || n;
         return `${module.moduleFaust.getName()} \u00b7 ${name}`;
@@ -1897,7 +1835,7 @@ export class Scene {
 
     // Minimizes the modules, or expands them if they all are minimized.
     toggleMinimized(ids: ModuleId[]): void {
-        var modules = ids.map((id) => this.patch.getModule(id)?.kind == "faust" ? this.getModuleById(id) : undefined).filter((m): m is ModuleClass => !!m);
+        var modules = ids.map((id) => this.getModuleById(id)).filter((m): m is ModuleClass => !!m);
         var expand = modules.every((m) => m.moduleView.fInterfaceContainer.classList.contains("mini"));
         modules.forEach((m) => expand ? m.maxModule() : m.minModule());
     }
@@ -1970,7 +1908,7 @@ export class Scene {
     allowedModesOf(moduleId: ModuleId, widget: string): ModulationMode[] {
         var state = this.patch.getModule(moduleId);
         var module = this.getModuleById(moduleId);
-        if (!state || !module || state.kind != "faust") return [];
+        if (!state || !module) return [];
         var existing = state.modulations.find((m) => m.widget == widget);
         if (existing) return [existing.spec.mode];
         var description = this.widgetsOf(module).find((w) => w.address == widget);
@@ -2016,7 +1954,7 @@ export class Scene {
         var task = async (): Promise<boolean> => {
             var state = this.patch.getModule(id);
             if (!state) return false;
-            var reserved = syncInputs(module.moduleFaust.getSource()).length;
+            var reserved = reservedInputs(module.moduleFaust.getSource());
             var code = modulatedCode(module.moduleFaust.getSource(), state.numInputs, state.modulations.map((m) => m.spec), reserved);
             var container = module.moduleView.getModuleContainer();
             container.classList.add("compiling");
@@ -2070,7 +2008,7 @@ export class Scene {
             new Message(Utilitary.messageResource.modulationsRemoved.replace("{widgets}", dropped.join(", ")));
         }
         if (state.modulations.length == 0) return base;
-        var reserved = syncInputs(code).length;
+        var reserved = reservedInputs(code);
         var factory = await this.compile(name, modulatedCode(code, json.inputs - reserved, state.modulations.map((m) => m.spec), reserved), module.moduleView.x, module.moduleView.y, onError);
         if (factory && JSON.parse(factory.json).inputs != json.inputs + state.modulations.length) {
             var error = Utilitary.messageResource.modulationFailed.replace("{reason}", "unexpected number of inputs");
@@ -2228,7 +2166,7 @@ export class Scene {
         var modulations = description.modulations ?? [];
         if (!factory) {
             var code = modulations.length > 0
-                ? modulatedCode(description.code, description.numInputs ?? 0, modulations.map((m) => m.spec), syncInputs(description.code).length)
+                ? modulatedCode(description.code, description.numInputs ?? 0, modulations.map((m) => m.spec), reservedInputs(description.code))
                 : description.code;
             factory = await this.compile(description.name, code, description.x, description.y);
         }
@@ -2380,19 +2318,11 @@ export class Scene {
         }
     }
 
-    /***************** SET POSITION OF INPUT OUTPUT MODULE ***************/
-    positionInputModule(): PositionModule {
-        var position: PositionModule = new PositionModule();
-        position.x = 10;
-        position.y = window.innerHeight / 2;
-        return position
-    }
-    positionOutputModule(): PositionModule {
-        var position: PositionModule = new PositionModule();
-        position.x = window.innerWidth - 110;
-        position.y = window.innerHeight / 2;
-        return position
-    }
+    /***************** PLACES ***************/
+    // Where the Output of a new scene is (and the Input of an old one that does not tell), in the window at 100 %.
+    inputPlace(): { x: number; y: number } { return { x: 20, y: 90 }; }
+    outputPlace(): { x: number; y: number } { return { x: Math.max(20, window.innerWidth - 320), y: 90 }; }
+
     // the center of the window, on the stage
     positionDblTapModule(): PositionModule {
         var position: PositionModule = new PositionModule();

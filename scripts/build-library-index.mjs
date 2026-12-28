@@ -71,6 +71,7 @@ function pastVersions(p, current) {
 // FaustPlayground modules, in the families of library-families.mjs; then the modules taken from the Faust
 // libraries (faust-library-modules.mjs).
 export const FAMILIES = [
+    ["Inputs and outputs", ["Input", "Output"]],
     ["Sources", ["Oscillator", "Noise", "Drum", "Voice", "Synth", "Resonator", "Sampling"]],
     ["Timbre", ["Filter", "Low Pass Gate", "Waveshaper", "Distortion", "Fuzz", "Ring Modulator", "Equalizer", "Phase Shifter", "Pitch Shifter"]],
     ["Level", ["VCA", "Mixer", "Panning", "Dynamics", "Attenuator", "Polarizer", "Precision Adder"]],
@@ -125,6 +126,15 @@ export function libraryCatalog() {
     };
 }
 
+// The modules the application makes itself (src/model/AudioModules.ts), in a source file: their code is at hand, without a request.
+export function audioModulesSource() {
+    const code = (name) => JSON.stringify(readFileSync(path.join(root, `public/faust-modules/modular/${name}.dsp`), "utf8"));
+    return `// Made by scripts/build-library-index.mjs from public/faust-modules/modular/Input.dsp and Output.dsp (npm run library-index).
+export const INPUT_CODE = ${code("Input")};
+export const OUTPUT_CODE = ${code("Output")};
+`;
+}
+
 function build() {
     const version = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
     const previous = existsSync(output) ? JSON.parse(readFileSync(output, "utf8")) : { modules: {}, history: {} };
@@ -144,6 +154,7 @@ function build() {
     writeFileSync(output, JSON.stringify({ format: "faustmodular-library-index", version, modules: sorted(modules), history: sorted(history) }, null, 1) + "\n");
     const catalog = libraryCatalog();
     writeFileSync(path.join(root, "public/faust-modules/library-catalog.json"), JSON.stringify(catalog, null, 1) + "\n");
+    writeFileSync(path.join(root, "src/model/AudioModulesCode.ts"), audioModulesSource());
     console.log(`library catalog: ${catalog.modules.length} modules`);
     console.log(`${output}: ${Object.keys(modules).length} modules, ${Object.keys(history).length} past versions`);
 }

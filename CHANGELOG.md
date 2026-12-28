@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.75.0 (2026-12-28)
+
+- **The audio inputs and outputs are modules as the others** (`Documentation/RACK-SPEC.md`): *Input* and *Output*, of the library,
+  written in Faust. They go in racks, are duplicated and deleted, their level is kept by the presets and can be modulated (an
+  envelope on the level of an Output is a fade). The Outputs of a scene add up; each chooses its pair of channels. A rack with its
+  Output, exported, plays wherever it is opened.
+- **Any module can send to the speakers or read the microphone**, with one line: `declare speakers "2";`, `declare microphone "2";`.
+- **The volume of the scene is in the toolbar**, with its safety limiter: a slider, and a speaker that mutes with a click.
+- *To the speakers* takes the Output of the rack of the module, or the nearest one, or adds one.
+- The scenes saved before are converted when they are opened, and sound the same. A scene saved with this version is refused by the
+  older ones.
+- Tests: `tests/model/audio-modules.test.ts`, `tests/e2e/audio-modules.test.ts`.
+
 ## 3.74.0 (2026-12-28)
 
 - **The colour of a cable tells its signal** (`src/model/Signals.ts`): yellow for a sound, red for a gate or a

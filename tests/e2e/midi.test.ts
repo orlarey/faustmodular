@@ -51,8 +51,8 @@ async function open(midi: boolean): Promise<{ context: BrowserContext; page: Pag
 const addMidiCV = (page: Page) => page.evaluate(async () => {
     const { app, scene } = (globalThis as any).faustPlayground;
     app.uploadUrl(app, null, 300, 150, location.origin + "/faust-modules/modular/MidiCV.dsp");
-    while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-    return scene.getModules()[0].moduleId as string;
+    while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+    return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId as string;
 });
 
 describe("MIDI to CV in the application", () => {
@@ -115,8 +115,8 @@ describe("MIDI to CV in the application", () => {
         const id = await page.evaluate(async () => {
             const { app, scene } = (globalThis as any).faustPlayground;
             app.uploadUrl(app, null, 300, 150, location.origin + "/faust-modules/modular/MidiClock.dsp");
-            while (scene.getModules().length == 0) await new Promise((r) => setTimeout(r, 20));
-            return scene.getModules()[0].moduleId as string;
+            while (scene.getModules().filter((m: any) => m.moduleId != "output").length == 0) await new Promise((r) => setTimeout(r, 20));
+            return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId as string;
         });
         await page.waitForFunction(() => (globalThis as any).faustPlayground.scene.midi.state == "on");
         // a probe on the outputs: the rising edges of the clock, the last values (clock, reset, run)

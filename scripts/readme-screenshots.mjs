@@ -56,11 +56,10 @@ async function voice(page) {
         vcf: await add(page, "modular/VCF.dsp", 1130, 660),
         vca: await add(page, "modular/VCA.dsp", 1470, 350),
     };
-    // the physical modules where the patch leaves room
+    // the Output where the patch leaves room
     await page.evaluate(() => {
         const scene = globalThis.faustPlayground.scene;
-        scene["moveModule"](scene.getAudioOutput(), 1800, 400);
-        scene["moveModule"](scene.getAudioInput(), 40, 930);
+        scene["moveModule"](scene.getModuleById("output"), 1800, 350);
     });
     await page.evaluate(async (m) => {
         const scene = globalThis.faustPlayground.scene;
@@ -118,7 +117,7 @@ const shots = {
     // The first visit: a SineVCO to the speakers.
     async start() {
         const { context, page } = await open("");
-        await page.waitForFunction(() => globalThis.faustPlayground.scene.getModules().length > 0, null, { timeout: 60000 });
+        await page.waitForFunction(() => globalThis.faustPlayground.scene.getModules().length > 1, null, { timeout: 60000 });
         await page.waitForTimeout(600);
         await page.mouse.move(VIEW.width - 2, VIEW.height - 2);
         await page.screenshot({ path: path.join(out, "start.png") });
@@ -204,7 +203,7 @@ const shots = {
         const m = await voice(page);
         await page.evaluate(() => globalThis.faustPlayground.scene.setView(0.42, 150, 140));
         await page.waitForTimeout(300);
-        const knob = await box(page, `${await selector(page, m.vcf)} :is(svg.knob, input[type=range])`);
+        const knob = await box(page, `${await selector(page, m.vcf)} :is(svg.knob, .fader)`);
         await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2, { steps: 4 });
         await page.waitForTimeout(1000);
         await page.screenshot({ path: path.join(out, "magnifier.png") });
@@ -243,7 +242,7 @@ const shots = {
         await context.close();
     },
 
-    // The volume on the speaker of the output module, being set.
+    // The volume in the toolbar, and an Output playing.
     async volume() {
         const { context, page } = await open();
         const sine = await add(page, "modular/SineVCO.dsp", 900, 300);
@@ -253,14 +252,10 @@ const shots = {
             scene.patchView.select([]);
         }, sine);
         await page.waitForTimeout(400);
-        const icon = await box(page, "#moduleOutput .volume-icon");
-        await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2 + 6, { steps: 2 });
-        await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2 + 35, { steps: 6 });
-        await page.waitForTimeout(150);
-        await clip(page, "volume.png", [await box(page, "#moduleOutput"), await box(page, await selector(page, sine))], 30);
-        await page.mouse.up();
+        const slider = await box(page, "#volume .volume-slider");
+        await page.mouse.click(slider.x + slider.width * 0.7, slider.y + slider.height / 2);
+        await page.waitForTimeout(400);
+        await clip(page, "volume.png", [await box(page, "#dspMeter"), await box(page, "#volume"), await box(page, await selector(page, "output"))], 20);
         await context.close();
     },
 };

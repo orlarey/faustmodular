@@ -130,7 +130,7 @@ Le niveau v d'Output donne le gain (v / 100)², comme le volume général : 1 à
 
 Tout module peut les employer. On peut donc écrire sa propre sortie, avec un filtre ou un compresseur.
 
-**E2 — Les canaux.** Le choix de la paire (1-2, 3-4, 5-6, 7-8) est fait par le code Faust du module. Un canal que la carte son n'a pas reste muet, et le module le signale par une bordure rouge et une bulle d'aide. Un micro à un seul canal alimente les canaux 1 et 2.
+**E2 — Les canaux.** Le choix de la paire (1 + 2, 3 + 4, 5 + 6, 7 + 8) est fait par le code Faust du module. Une paire que la carte son n'a pas ne peut pas être choisie. Si une scène venue d'ailleurs l'utilise, le module est muet, et le signale par une bordure rouge et une bulle d'aide. Un micro à un seul canal alimente les canaux 1 et 2.
 
 **E3 — Plusieurs sorties.** Les sorties d'une scène s'additionnent, canal par canal, avant le volume général.
 

@@ -127,7 +127,7 @@ export class Export {
         Utilitary.addLoadingLogo("exportResultContainer");
         var scene = Utilitary.currentScene;
         scene.updatePatchFromModules(false);
-        var faustCode: string = exportFaust(scene.patch, { name: scene.sceneName, forceStereo: this.exportView.checkBoxStereo.checked }).code;
+        var faustCode: string = exportFaust(scene.patch, { name: scene.sceneName, channels: { inputs: scene.soundCard.inputs ?? 2, outputs: scene.soundCard.outputs }, forceStereo: this.exportView.checkBoxStereo.checked }).code;
         var left = unexportedModules(scene.patch);
         if (left.length > 0) {
             new Message(Utilitary.messageResource.modulesNotExported.replace("{names}", left.map((m) => m.name).join(", ")));

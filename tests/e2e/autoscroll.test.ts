@@ -34,10 +34,10 @@ async function open(zoom: number): Promise<{ context: BrowserContext; page: Page
     const id = await page.evaluate(async (z) => {
         const { app, scene } = (globalThis as any).faustPlayground;
         app.uploadUrl(app, null, 300, 200, location.origin + "/faust-modules/faustlib/Compressor.dsp");
-        while (scene.getModules().length < 1) await new Promise((r) => setTimeout(r, 20));
+        while (scene.getModules().filter((m: any) => m.moduleId != "output").length < 1) await new Promise((r) => setTimeout(r, 20));
         await new Promise((r) => setTimeout(r, 300));
         scene.setView(z, 0, 0);
-        return scene.getModules()[0].moduleId as string;
+        return scene.getModules().filter((m: any) => m.moduleId != "output")[0].moduleId as string;
     }, zoom);
     const sel = await page.evaluate((m) => "#" + (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.fModuleContainer.id, id);
     await page.waitForTimeout(200);

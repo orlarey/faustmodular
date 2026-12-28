@@ -2,6 +2,7 @@
     Entry point of the Program
     intefaces used through the app
 */
+import { newScene } from "./model/AudioModules";
 import { STARTER_CENTERED, starterPatch, starterWanted } from "./documents/Starter";
 import { Stores } from "./store/Stores";
 import { StoreTokens, Publishing } from "./store/Publishing";
@@ -139,9 +140,10 @@ export function resumeInit(app: App) {
         libraryCode: async (path) => (await fetch(path)).text(),
         // faustcode edits the resources of the scenes (documents/ResourceLink.ts)
         link: (host) => new ResourceLink(host),
-        // the first visit: a SineVCO to the outputs, in the middle of the stage (not with ?starter=0)
+        blank: (name) => newScene(name, Utilitary.currentScene.outputPlace()),
+        // the first visit: a SineVCO to the Output, in the middle of the stage (not with ?starter=0)
         starter: () => starterWanted(location.search)
-            ? JSON.stringify(starterPatch(Utilitary.currentScene.describePatch(), STARTER_CENTERED(Utilitary.currentScene.positionDblTapModule())))
+            ? JSON.stringify(starterPatch(newScene("", Utilitary.currentScene.outputPlace()), STARTER_CENTERED(Utilitary.currentScene.positionDblTapModule())))
             : null,
     })).then((documents) => {
         access.documents = documents;
@@ -150,6 +152,7 @@ export function resumeInit(app: App) {
     }).catch((e) => {
         console.error("documents unavailable", e);
         new Message(Utilitary.messageResource.documentsUnavailable + " : " + e);
+        void Utilitary.currentScene.emptyScene();
     });
     // the pending step of the history recorded when the page is left
     window.addEventListener("pagehide", () => { Utilitary.currentScene.history.flush() });
