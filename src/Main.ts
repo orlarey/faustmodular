@@ -26,6 +26,8 @@ import { ResourceLink } from "./documents/ResourceLink";
 import { shippedEnvironment } from "./documents/Environment";
 import { DspMeter } from "./audio/DspMeter";
 import { Compiler } from "./compiler/Compiler";
+import { FactoryCache, IndexedPrograms } from "./compiler/FactoryCache";
+import faustwasmPackage from "@grame/faustwasm/package.json";
 
 //@ts-ignore
 declare const faust: never;
@@ -57,7 +59,9 @@ export async function init(): Promise<void> {
     faustWasmEnv = {
         faustwasm,
         faustCompiler,
-        compiler: new Compiler({ js: absolute(jsURL), data: absolute(dataURL), wasm: absolute(wasmURL) }, faustCompiler),
+        compiler: new Compiler({ js: absolute(jsURL), data: absolute(dataURL), wasm: absolute(wasmURL) }, faustCompiler,
+            // the names of the files change with their content (vite), the libraries included
+            new FactoryCache([faustwasmPackage.version, wasmURL, dataURL].map((s) => s.split("/").pop()).join(" "), "indexedDB" in globalThis ? new IndexedPrograms() : null)),
         FaustMonoDspGenerator,
         FaustPolyDspGenerator,
         ab2str,

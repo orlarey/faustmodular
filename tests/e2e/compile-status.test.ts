@@ -56,9 +56,9 @@ describe("the compilation of a module", () => {
     it("is done in the page when the worker fails", async () => {
         // a string: vitest would rewrite the imports of a function
         const size = await page.evaluate(`(async () => {
-            const { faustWasmEnv } = await import("/src/Main.ts"), { Compiler } = await import("/src/compiler/Compiler.ts");
+            const { faustWasmEnv } = await import("/src/Main.ts"), { Compiler } = await import("/src/compiler/Compiler.ts"), { FactoryCache } = await import("/src/compiler/FactoryCache.ts");
             const broken = () => new Worker("data:text/javascript,throw new Error('no')");
-            const compiler = new Compiler(faustWasmEnv.compiler.files, faustWasmEnv.faustCompiler, broken);
+            const compiler = new Compiler(faustWasmEnv.compiler.files, faustWasmEnv.faustCompiler, new FactoryCache("", null), broken);
             return (await compiler.compile("FaustDSP", "process = _;", "-ftz 1")).code.length;
         })()`);
         expect(size).toBeGreaterThan(0);

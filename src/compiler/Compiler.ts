@@ -4,9 +4,12 @@
 
     When the worker cannot do it (it does not start, or its stack, which may be smaller than that of the page, is
     exhausted), it is replaced by a new one, and the program is compiled in the page.
+
+    A program already compiled is not compiled again (FactoryCache.ts): it does not wait for the others.
 */
 
 import type { FaustCompiler, FaustDspFactory } from "@grame/faustwasm";
+import { FactoryCache } from "./FactoryCache";
 
 // The addresses of libfaust, absolute.
 export interface CompilerFiles {
@@ -29,17 +32,19 @@ export class Compiler {
     private fWorker: Worker | null = null;
     private fQueue: Promise<unknown> = Promise.resolve();
 
-    constructor(private readonly files: CompilerFiles, private readonly page: FaustCompiler, private readonly createWorker: () => Worker = () =>
+    constructor(private readonly files: CompilerFiles, private readonly page: FaustCompiler, private readonly cache: FactoryCache, private readonly createWorker: () => Worker = () =>
         new Worker(new URL("./CompilerWorker.ts", import.meta.url), { type: "module" })) { }
 
-    // The factory of a program; rejects with the error of the compiler. `started`: called when its turn comes.
+    // The factory of a program; rejects with the error of the compiler. `started`: called when its turn to be compiled comes.
     compile(name: string, code: string, args: string, started: () => void = () => { }): Promise<FaustDspFactory> {
-        const task = this.fQueue.then(() => {
-            started();
-            return this.compileNow({ files: this.files, name, code, args });
+        return this.cache.factory(name, code, args, () => {
+            const task = this.fQueue.then(() => {
+                started();
+                return this.compileNow({ files: this.files, name, code, args });
+            });
+            this.fQueue = task.catch(() => { });
+            return task;
         });
-        this.fQueue = task.catch(() => { });
-        return task;
     }
 
     private async compileNow(request: CompileRequest): Promise<FaustDspFactory> {
