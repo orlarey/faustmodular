@@ -1,5 +1,6 @@
 declare name "ADSR";
 declare author "GRAME";
+declare outlets "envelope";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

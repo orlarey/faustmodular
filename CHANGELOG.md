@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **The colour of a cable tells its signal** (`src/model/Signals.ts`): grey for a sound, yellow for a pitch, red for a gate, a
+  trigger or a clock, blue for a control (envelope, LFO, velocity). It is that of the source: the name of the output
+  (`declare outlets "pitch; gate";`), or what the module declares (`declare signals "control";`); a module that does not
+  change the nature of a signal (an offset, a mixer) gives the colour of what comes in. The cables are opaque.
+- Nine modules of the library name their outputs or declare their signals (the *Modulation* family, Random Values, Shift Register,
+  SampleHold).
+- Tests: `tests/model/signals.test.ts`, `tests/e2e/cable-colours.test.ts`.
+
 ## 3.73.0 (2026-12-28)
 
 - **A module compiled once is not compiled again** (`src/compiler/FactoryCache.ts`): the browser keeps the compiled modules

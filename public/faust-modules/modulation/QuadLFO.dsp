@@ -1,5 +1,7 @@
 declare name "Quad LFO";
 declare author "GRAME";
+declare outlets "1; 2; 3; 4";
+declare signals "control";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

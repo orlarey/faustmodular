@@ -5,6 +5,7 @@ declare function2 "Sample and Hold";
 declare summary "Shift register: four sample and holds in a chain, shifted at each clock";
 declare inlets "in";
 declare outlets "1; 2; 3; 4";
+declare signals "control";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

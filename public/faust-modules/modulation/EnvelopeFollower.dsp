@@ -1,5 +1,6 @@
 declare name "Envelope Follower";
 declare author "GRAME";
+declare outlets "envelope";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

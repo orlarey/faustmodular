@@ -9,6 +9,7 @@ import { ModuleDisplays } from "./Displays";
 import { InterfaceLayout, LayoutItem } from "../view/InterfaceLayout";
 import { LayoutNode, uiLayout } from "../model/UILayout";
 import { ElementCodeFaustParser, FaustInterfaceControler, FaustInterfaceView, setControlerValue } from "./FaustInterface";
+import { declaredSignals } from "../model/Signals";
 import { Message } from "../Messages";
 import { ModuleFaust } from "./ModuleFaust";
 import { ModuleView } from "./ModuleView";
@@ -183,6 +184,7 @@ export class ModuleClass {
                     var meta: Array<Record<string, string>> = JSON.parse(factory.json).meta ?? [];
                     var names = (key: string) => (meta.find((m) => m[key] !== undefined)?.[key] ?? "").split(";").map((n) => n.trim()).filter(Boolean);
                     this.moduleView.setPortNames(names("inlets"), names("outlets"));
+                    this.moduleView.signals = declaredSignals(meta.find((m) => m.signals !== undefined)?.signals);
                     callback();
                 } else {
                     new Message(Utilitary.messageResource.errorCreateDSP);

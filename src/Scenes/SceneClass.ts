@@ -712,6 +712,7 @@ export class Scene {
         this.patch.updateModule(module.moduleId, { name: module.moduleFaust.getName(), code: module.moduleFaust.getSource() });
         this.audioGraph.setNode(module.moduleId, dsp, replaced);
         if (reserved > 0) this.sync?.probe(dsp);
+        this.patchView.colourCables();          // its outputs may have other names
         return removed;
     }
 

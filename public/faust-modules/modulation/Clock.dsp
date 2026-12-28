@@ -1,5 +1,6 @@
 declare name "Clock";
 declare author "GRAME";
+declare outlets "clock";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

@@ -21,7 +21,9 @@ hole), outputs along the right edge (a red one). The name of a port, or its numb
 input and output modules have as many ports as the audio devices have channels.
 
 The cables are over all the modules. They are cords, a little longer than the distance
-between their ends, that hang and swing (`src/view/Cords.ts`); the controls they cover can still be used. To delete a cable, click it
+between their ends, that hang and swing (`src/view/Cords.ts`), of the colour of the signal of their source: grey for a
+sound, yellow for a pitch, red for a gate or a clock, blue for a control (`src/model/Signals.ts`: `declare outlets`,
+`declare signals`); the controls they cover can still be used. To delete a cable, click it
 outside of the modules.
 
 - Drag from a port and release on a port of the other kind to connect these two channels. Several

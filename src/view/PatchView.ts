@@ -35,6 +35,7 @@ import { CONTROLS, Magnifier, TOP } from "./Magnifier";
 import { AutoScroll } from "./AutoScroll";
 import { Cords, Point } from "./Cords";
 import type { RackView } from "./RackView";
+import { Signal, signalOf } from "../model/Signals";
 import type { Racks } from "../model/Racks";
 import type { ModulationMode } from "../model/Modulation";
 import { defaultDepth, depthRange, hasDepth } from "../model/Modulation";
@@ -671,22 +672,44 @@ export class PatchView {
             path.classList.toggle("feedback", feedback.has(id));
             this.layer("svgFront").querySelector(`[data-cable="${CSS.escape(id)}"]`)?.classList.toggle("feedback", feedback.has(id));
         });
+        this.colourCables();
         this.markPlugs();
     }
 
-    // The ports with a cable: a plug in the jack (css/Modular.css), of the colour of its cable.
-    private markPlugs(): void {
-        const plugged = new Map<HTMLElement, boolean>();         // whether an audio cable is on it
-        for (const { from, to } of this.fPatch.getConnections()) {
-            const target = this.fPatch.getModule(to.module);
-            const audio = !target || to.port < target.numInputs;
-            const ends = [this.fLookup(from.module)?.moduleView.getPort("out", from.port), this.fLookup(to.module)?.moduleView.getPort("in", to.port)];
-            ends.forEach((port) => { if (port) plugged.set(port, audio || !!plugged.get(port)); });
+    // The colour of a cable is that of the signal of its source (model/Signals.ts, css/Modular.css): a change may colour
+    // others, further on.
+    colourCables(): void {
+        for (const connection of this.fPatch.getConnections()) {
+            const signal = this.signalOf(connection.from);
+            [this.fCables.get(connection.id), this.layer("svgFront").querySelector<SVGPathElement>(`[data-cable="${CSS.escape(connection.id)}"]`)]
+                .forEach((path) => { if (path) path.dataset.signal = signal; });
         }
-        document.querySelectorAll<HTMLElement>(".port.plugged").forEach((port) => { if (!plugged.has(port)) port.classList.remove("plugged", "plugged-modulation"); });
-        plugged.forEach((audio, port) => {
+    }
+
+    private signalOf(output: PortRef): Signal {
+        return signalOf(output, (id) => {
+            const state = this.fPatch.getModule(id), view = this.fLookup(id)?.moduleView;
+            if (!state || !view || state.kind != "faust") return null;
+            const cables = this.fPatch.connectionsTo(id);
+            return {
+                signals: view.signals, outlets: view.outlets,
+                inputs: Array.from({ length: state.numInputs }, (_, port) => cables.find((c) => c.to.port == port)?.from ?? null),
+            };
+        });
+    }
+
+    // The ports with a cable: a plug in the jack (css/Modular.css), of the colour of its cable, the last one plugged.
+    private markPlugs(): void {
+        const plugged = new Map<HTMLElement, Signal>();
+        for (const { from, to } of this.fPatch.getConnections()) {
+            const signal = this.signalOf(from);
+            const ends = [this.fLookup(from.module)?.moduleView.getPort("out", from.port), this.fLookup(to.module)?.moduleView.getPort("in", to.port)];
+            ends.forEach((port) => { if (port) plugged.set(port, signal); });
+        }
+        document.querySelectorAll<HTMLElement>(".port.plugged").forEach((port) => { if (!plugged.has(port)) port.classList.remove("plugged"); });
+        plugged.forEach((signal, port) => {
             port.classList.add("plugged");
-            port.classList.toggle("plugged-modulation", !audio);
+            port.dataset.signal = signal;
         });
     }
 
@@ -954,6 +977,7 @@ export class PatchView {
         port.setPointerCapture(e.pointerId);
         const path = document.createElementNS(SVG_NS, "path") as SVGPathElement;
         path.setAttribute("class", "cable dragging");
+        if (port.dataset.dir == "out") path.dataset.signal = this.signalOf({ module: module.moduleId, port: Number(port.dataset.port) });
         this.layer("svgOver").appendChild(path);
         const drag: CableDrag = { module, dir: port.dataset.dir as Dir, port: Number(port.dataset.port), element: port, path, cord: `hand ${e.pointerId}`, startX: e.clientX, startY: e.clientY, moved: false };
         this.fCableDrags.set(e.pointerId, drag);

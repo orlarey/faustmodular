@@ -1,5 +1,6 @@
 declare name "LFO";
 declare author "GRAME";
+declare outlets "LFO";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

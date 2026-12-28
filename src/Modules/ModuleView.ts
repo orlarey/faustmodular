@@ -12,6 +12,7 @@
     ===================*/
 
 import { HTMLInterfaceContainer, Utilitary } from "../Utilitary";
+import type { Signal } from "../model/Signals";
 
 interface HTMLinterfaceElement extends HTMLElement {
     label: string;
@@ -192,6 +193,12 @@ export class ModuleView {
 
     // Names of the ports, declared by the module (declare inlets "V/oct; FM"; declare outlets "...";).
     private fPortNames: { in: string[]; out: string[] } = { in: [], out: [] };
+    // The nature of the outputs, when the module declares it (declare signals "pitch; gate";): the colour of their cables.
+    signals: Array<Signal | null> = [];
+
+    get outlets(): string[] {
+        return this.fPortNames.out;
+    }
 
     setPortNames(inlets: string[], outlets: string[]): void {
         this.fPortNames = { in: inlets, out: outlets };

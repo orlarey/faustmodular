@@ -3,6 +3,7 @@ declare author "GRAME";
 declare function "Random";
 declare summary "Four random values, held until the next Randomize";
 declare outlets "1; 2; 3; 4";
+declare signals "control";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

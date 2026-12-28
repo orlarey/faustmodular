@@ -1616,7 +1616,9 @@
    "summary": "Low frequency oscillator, output in [-1, 1]: a modulation source",
    "description": "- Low frequency oscillator, output in [-1, 1]: a modulation source\n- Shape: sine, triangle, square or sawtooth (a menu)\n- Unipolar: the output in [0, 1]; on a widget, its value is then the minimum of the modulation\n- Connect the output to a widget of another module: release the cable on the widget",
    "inlets": [],
-   "outlets": []
+   "outlets": [
+    "LFO"
+   ]
   },
   {
    "path": "faust-modules/modulation/QuadLFO.dsp",
@@ -1626,7 +1628,12 @@
    "summary": "4 sine LFOs in quadrature (phases 0, 90, 180 and 270 degrees), outputs in [-1, 1]",
    "description": "- 4 sine LFOs in quadrature (phases 0, 90, 180 and 270 degrees), outputs in [-1, 1]\n- Unipolar: the outputs in [0, 1]; on a widget, its value is then the minimum of the modulation\n- To modulate 4 parameters with related motions, e.g. the positions of 4 sources in space",
    "inlets": [],
-   "outlets": []
+   "outlets": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ]
   },
   {
    "path": "faust-modules/modulation/Random.dsp",
@@ -1636,7 +1643,9 @@
    "summary": "Sample and hold of a noise: a new random value in [-1, 1] at each tick of the clock",
    "description": "- Sample and hold of a noise: a new random value in [-1, 1] at each tick of the clock\n- Rate: ticks per second; Smooth: glides from a value to the next (0 = steps)\n- Unipolar: the values in [0, 1]; on a widget, its value is then the minimum of the modulation",
    "inlets": [],
-   "outlets": []
+   "outlets": [
+    "random"
+   ]
   },
   {
    "path": "faust-modules/modulation/Clock.dsp",
@@ -1646,7 +1655,9 @@
    "summary": "Gate signal: 1 during a fraction of each period, 0 otherwise",
    "description": "- Gate signal: 1 during a fraction of each period, 0 otherwise\n- Tempo in beats per minute, Length: fraction of the period where the gate is on\n- To trigger envelopes (ADSR) or drive buttons (release the cable on the button)",
    "inlets": [],
-   "outlets": []
+   "outlets": [
+    "clock"
+   ]
   },
   {
    "path": "faust-modules/modulation/ADSR.dsp",
@@ -1656,7 +1667,9 @@
    "summary": "Envelope generator, unipolar output in [0, 1]",
    "description": "- Envelope generator, unipolar output in [0, 1]\n- Triggered by its input (a gate: on while above 0, e.g. from Clock) or by its Gate button\n- To shape a level: release the cable on a gain slider set to its minimum",
    "inlets": [],
-   "outlets": []
+   "outlets": [
+    "envelope"
+   ]
   },
   {
    "path": "faust-modules/modulation/EnvelopeFollower.dsp",
@@ -1666,7 +1679,9 @@
    "summary": "Follows the amplitude of its input: unipolar output in [0, 1] for inputs in [-1, 1]",
    "description": "- Follows the amplitude of its input: unipolar output in [0, 1] for inputs in [-1, 1]\n- Attack and Release: reaction times; Gain: sensitivity\n- To make a parameter follow the loudness of a sound (e.g. a filter cutoff)",
    "inlets": [],
-   "outlets": []
+   "outlets": [
+    "envelope"
+   ]
   },
   {
    "path": "faust-modules/faustlib/DattorroReverb.dsp",

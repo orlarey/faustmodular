@@ -209,11 +209,11 @@
   "faust-modules/modular/Offset.dsp": "bbc672d995915564f2e8c873af943f50af77cfb2",
   "faust-modules/modular/Push.dsp": "13d0a22f6f52de20326e40071201df78fbdfaa8e",
   "faust-modules/modular/Quantizer.dsp": "fa559feaff36b759463dfd0f7ca186d60770aeac",
-  "faust-modules/modular/RandomValues.dsp": "8c0bd73ab0a575a3dbcbe4f9598a89ffae7afd1e",
+  "faust-modules/modular/RandomValues.dsp": "1b6a7b99c8e177c1efb5e487eb2ca15dd8f66a5a",
   "faust-modules/modular/Range.dsp": "afa5abf19c34377b368d9a9eff08aeaa0c8734cb",
-  "faust-modules/modular/SampleHold.dsp": "803e7dea8147c4a48cb8db2a6e1f17ff2feed6f1",
+  "faust-modules/modular/SampleHold.dsp": "99a20332726bc1532030ed1f98459b980f789b66",
   "faust-modules/modular/Sequencer.dsp": "9461db8f918f0395f29c006e3570eeb2e3229938",
-  "faust-modules/modular/ShiftRegister.dsp": "0211e1df22fa808dcab36165008c87257c6d68ad",
+  "faust-modules/modular/ShiftRegister.dsp": "6db48ab44dd2a9eb8c352b2f03e261bfba41f287",
   "faust-modules/modular/SineVCO.dsp": "8f22aa96883b8e877786d948acb9cc673cd52ce2",
   "faust-modules/modular/Slew.dsp": "1993b72779cb413d2d26e5919837754b3279466c",
   "faust-modules/modular/Switch1to4.dsp": "3405c51674d19b26d93e7736eb6e365c0d891b16",
@@ -222,12 +222,12 @@
   "faust-modules/modular/VCA.dsp": "6d840822f0354ec8ed0d2be5324b2c601392a78d",
   "faust-modules/modular/VCF.dsp": "6d1559ec084022db3d1ee3b7e28383d33ff1a767",
   "faust-modules/modular/VCO.dsp": "e4524488c80129123a586b9ee447bf254e2c8dfc",
-  "faust-modules/modulation/ADSR.dsp": "67a93afa4f049052341c01e0aaa8f737489823bb",
-  "faust-modules/modulation/Clock.dsp": "7bae6a0a73332d865e3636f4ca48e5cb0a130464",
-  "faust-modules/modulation/EnvelopeFollower.dsp": "7c6f83ee9785e030c4505f7a539275fe65ad211c",
-  "faust-modules/modulation/LFO.dsp": "21325980076c0cc4af1b21ec0c360bd768ec04f1",
-  "faust-modules/modulation/QuadLFO.dsp": "1e005d50980375bfa28a418e75754f8af67902b6",
-  "faust-modules/modulation/Random.dsp": "d9e9c2ada6e71f67d25f871d4d4c0cc94e5a6106",
+  "faust-modules/modulation/ADSR.dsp": "dfe874b005d4cdc612ed058a2e9140043723be54",
+  "faust-modules/modulation/Clock.dsp": "69a292ac78cf33887e765601bc9e76b6a5429bfc",
+  "faust-modules/modulation/EnvelopeFollower.dsp": "e359ad9b34d7c419f3db5cf360740e39e9d9cee2",
+  "faust-modules/modulation/LFO.dsp": "c454730e0bf65b4b71cebc5174caf75840dde6ba",
+  "faust-modules/modulation/QuadLFO.dsp": "f0fed907908598732fccf35a7f3f21f4a1614109",
+  "faust-modules/modulation/Random.dsp": "3d69ccc7f8fc125febe9c383c140b4b3962bac1f",
   "faust-modules/multichannel/AmbiDecoder3.dsp": "b10ee5e4dda067c7fb8ccfb8f1b45a7f0507a01d",
   "faust-modules/multichannel/AmbiEncoder3.dsp": "338a6f79ffd41624788cb2a2a212e2384b64db14",
   "faust-modules/multichannel/Mixer4to2.dsp": "a0d829a43b26cbeb34467cdb6a2d32e38d1a0bb5",
@@ -242,6 +242,10 @@
   "00da4c25263e238f359d0736205f6b6ee4e1c78f": {
    "path": "faust-modules/effects/VibratoEnvelope.dsp",
    "until": "2026-10-30T13:27:28+00:00"
+  },
+  "0211e1df22fa808dcab36165008c87257c6d68ad": {
+   "path": "faust-modules/modular/ShiftRegister.dsp",
+   "until": "3.73.0"
   },
   "025333571c30dff246eebf26fe920790ec0ed46b": {
    "path": "faust-modules/display/Level.dsp",
@@ -262,6 +266,14 @@
   "1ca69d89d3d2e61240b5faf9a9239dd6ddb32674": {
    "path": "faust-modules/faustlib/DiodeLadder.dsp",
    "until": "3.23.1"
+  },
+  "1e005d50980375bfa28a418e75754f8af67902b6": {
+   "path": "faust-modules/modulation/QuadLFO.dsp",
+   "until": "3.73.0"
+  },
+  "21325980076c0cc4af1b21ec0c360bd768ec04f1": {
+   "path": "faust-modules/modulation/LFO.dsp",
+   "until": "3.73.0"
   },
   "216401d5da4426ac1691a9a016fd2a9689cecd51": {
    "path": "faust-modules/modular/SampleHold.dsp",
@@ -343,6 +355,10 @@
    "path": "faust-modules/modular/Noise.dsp",
    "until": "3.8.0"
   },
+  "67a93afa4f049052341c01e0aaa8f737489823bb": {
+   "path": "faust-modules/modulation/ADSR.dsp",
+   "until": "3.73.0"
+  },
   "6948b867de346f98c02cd8815aa45a9d94333ff5": {
    "path": "faust-modules/faustlib/BrassModel.dsp",
    "until": "3.21.0"
@@ -371,6 +387,18 @@
    "path": "faust-modules/modular/Mixer.dsp",
    "until": "3.8.0"
   },
+  "7bae6a0a73332d865e3636f4ca48e5cb0a130464": {
+   "path": "faust-modules/modulation/Clock.dsp",
+   "until": "3.73.0"
+  },
+  "7c6f83ee9785e030c4505f7a539275fe65ad211c": {
+   "path": "faust-modules/modulation/EnvelopeFollower.dsp",
+   "until": "3.73.0"
+  },
+  "803e7dea8147c4a48cb8db2a6e1f17ff2feed6f1": {
+   "path": "faust-modules/modular/SampleHold.dsp",
+   "until": "3.73.0"
+  },
   "81e348f0b3ecf0177eaf2e8b766bbbe52579ee3b": {
    "path": "faust-modules/faustlib/ViolinModel.dsp",
    "until": "3.21.0"
@@ -382,6 +410,10 @@
   "8760f669f78c5bd18375e8e357308b01ac8842a6": {
    "path": "faust-modules/modular/Clock.dsp",
    "until": "3.7.0"
+  },
+  "8c0bd73ab0a575a3dbcbe4f9598a89ffae7afd1e": {
+   "path": "faust-modules/modular/RandomValues.dsp",
+   "until": "3.73.0"
   },
   "8ce0ae4b65832280db90cd079c1d1745f08b7b2c": {
    "path": "faust-modules/modular/SyncClock.dsp",
@@ -446,6 +478,10 @@
   "d7db7515e706e590117cd1eceb46cce5e0243005": {
    "path": "faust-modules/modular/VCF.dsp",
    "until": "3.7.0"
+  },
+  "d9e9c2ada6e71f67d25f871d4d4c0cc94e5a6106": {
+   "path": "faust-modules/modulation/Random.dsp",
+   "until": "3.73.0"
   },
   "dca0f9ef3de0282b65b29be64b80558c91efe443": {
    "path": "faust-modules/modular/SyncClock.dsp",

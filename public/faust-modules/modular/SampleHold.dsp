@@ -5,6 +5,7 @@ declare function2 "Random";
 declare summary "Sample and hold, or track and hold, of an input or of noise";
 declare inlets "in";
 declare outlets "out";
+declare signals "control";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

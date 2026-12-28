@@ -1,5 +1,6 @@
 declare name "Random";
 declare author "GRAME";
+declare outlets "random";
 import("stdfaust.lib");
 
 /* =============== DESCRIPTION ================

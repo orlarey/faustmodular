@@ -213,10 +213,9 @@
 	inset: 39%;
 	width: auto;
 	height: auto;
-	background: #7b8589;
+	background: var(--signal, #7b8589);
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
-.port.plugged-modulation:not(.modulation-port) span { background: #c48942; }
 .port:not(.modulation-port):hover, .port:not(.modulation-port).port-target {
 	box-shadow: 0 0 0 2.5px var(--mod-light, #ffcd28), 0 2px 4px rgba(0, 0, 0, 0.45);
 }
@@ -233,8 +232,15 @@
 #svgFront { z-index: 4; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.4)); }
 /* over the magnified module too */
 #stage:has(.magnified, .unmagnifying) > #svgFront { z-index: 51; }
-.front-cable { fill: none; stroke: #7b8589; stroke-width: 5; stroke-linecap: round; }
-.front-cable-modulation { stroke: #c48942; stroke-width: 4; }
+/* the colours of the signals (model/Signals.ts), on the cables and their plugs */
+[data-signal="audio"] { --signal: #7b8589; }
+[data-signal="pitch"] { --signal: #e2c600; }
+[data-signal="gate"] { --signal: #d9402f; }
+[data-signal="control"] { --signal: #2f7fd8; }
+.front-cable { fill: none; stroke: var(--signal, #7b8589); stroke-width: 5; stroke-linecap: round; opacity: 1; }
+.front-cable-modulation { stroke-width: 4; }
+#svgCanvas .cable { opacity: 0; }			/* drawn by its copy, over the modules; this one is clicked */
+.cable.dragging { stroke: var(--signal, var(--fp-accent)); opacity: 1; }
 .front-cable.feedback { stroke-dasharray: 12 6; }
 .front-cable.pointed { stroke: var(--fp-out); }
 .modulation-port { z-index: 5; }
