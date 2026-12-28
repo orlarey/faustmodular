@@ -172,6 +172,7 @@ export class App {
             }
             // the current scene add the module and hide the loading page
             Utilitary.currentScene.addModule(module);
+            Utilitary.currentScene.putInRack([module.moduleId], { x, y });
             if (!Utilitary.currentScene.isInitLoading) {
                 Utilitary.hideFullPageLoading()
             }

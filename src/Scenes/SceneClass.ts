@@ -22,13 +22,15 @@ import { Confirm, Message } from "../Messages";
 import { allowedModes, defaultDepthAt, depthWidget, designatesGroup, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulatedCode, modulationSpec, WidgetDescription } from "../model/Modulation";
 import { AccMapping, Connection, MAX_CHANNELS, ModuleId, ModuleViewSettings, Patch, PortRef, PrecompiledFactory, totalInputs } from "../model/Patch";
 import { ORBIT_SIZE } from "../Modules/OrbitPanel";
-import { encodeFactoryCode, isPatchFileV2, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parsePatchV2, serializePatch } from "../model/PatchFormat";
+import { encodeFactoryCode, isPatchFileV2, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RACKS, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, serializePatch } from "../model/PatchFormat";
 import { connectV1Links, isPatchFileV1, matchParamPath, readV1 } from "../model/PatchFormatV1";
 import { ModuleClass } from "../Modules/ModuleClass";
 import { setControlerValue } from "../Modules/FaustInterface";
 import { CompileFaust, PositionModule, Utilitary } from "../Utilitary";
 import { PatchView } from "../view/PatchView";
 import { StageScroll } from "../view/StageScroll";
+import { RackView } from "../view/RackView";
+import { adoptRacks, RACK, Racks, RackState } from "../model/Racks";
 import { MenuItem, shortcut, showContextMenu } from "../view/ContextMenu";
 import { rewrapModuleCode, unwrapModuleCode, userCode, userError, wrapModuleCode } from "../model/ModuleCode";
 import { History } from "./History";
@@ -53,6 +55,7 @@ interface SceneSnapshot {
     io: Array<{ id: ModuleId; x: number; y: number }>;        // physical input and output modules
     connections: string[];                                      // "from:port>to:port", sorted
     resources?: ResourceFile[];                                 // the resources of the scene, by name
+    racks?: RackState[];
 }
 
 // A module of a snapshot moved to the group `to` (a renamed resource, a copy made unique): its code wrapped
@@ -135,6 +138,9 @@ export class Scene {
     patch: Patch = new Patch();
     audioGraph: AudioGraph;
     patchView: PatchView;
+    // The racks (Documentation/RACK-SPEC.md): where modules are side by side.
+    readonly racks = new Racks();
+    rackView: RackView;
     history: History;
     //-- Audio Input/Output
     fAudioOutput: ModuleClass;
@@ -170,6 +176,17 @@ export class Scene {
             modulate: (from, moduleId, widget, mode) => this.modulate(from, moduleId, widget, mode),
             getDepth: (moduleId, modulation) => this.getDepth(moduleId, modulation),
             setDepth: (moduleId, modulation, depth) => this.setDepth(moduleId, modulation, depth),
+        });
+        this.rackView = new RackView(this.sceneView.fStage, this.racks, {
+            container: (id) => this.getModuleById(id)?.moduleView.getModuleContainer(),
+            place: (id, x, y) => { var module = this.getModuleById(id); if (module) this.moveModule(module, x, y); },
+            redraw: () => this.patchView.redrawAll(),
+        });
+        this.patchView.attachRacks(this.racks, this.rackView);
+        this.racks.subscribe(() => { this.markModified(); this.stageScroll?.update(); });
+        this.patch.subscribe((event) => {
+            if (event.type == "moduleRemoved") this.racks.remove([event.module.id]);
+            else if (event.type == "arityChanged") this.rackView.later();       // its rows of jacks, so its height
         });
         this.integrateOutput();
         this.integrateInput();
@@ -253,8 +270,9 @@ export class Scene {
             } else if ((e.ctrlKey || e.metaKey) && key == "d") {
                 // duplicates the selected modules; with Shift, without the cables coming from outside
                 e.preventDefault();
-                var selection = this.patchView.getSelection();
-                if (selection.length > 0) this.duplicateModules(selection, !e.shiftKey);
+                var selection = this.patchView.getSelection(), rack = this.patchView.selectedRack;
+                if (rack) this.duplicateModules(this.racks.get(rack)!.modules, !e.shiftKey, [rack]);
+                else if (selection.length > 0) this.duplicateModules(selection, !e.shiftKey);
             }
         });
     }
@@ -330,12 +348,12 @@ export class Scene {
         this.zoomAt(window.innerWidth / 2, window.innerHeight / 2, factor);
     }
 
-    // The modules on the stage, the physical ones included.
+    // The modules on the stage, the physical ones included, and the racks.
     private moduleBoxes(): Array<{ x: number; y: number; width: number; height: number }> {
         return [...this.fModuleList, this.fAudioInput, this.fAudioOutput].filter(Boolean).map((m) => {
             var c = m.moduleView.getModuleContainer();
             return { x: m.moduleView.x, y: m.moduleView.y, width: c.offsetWidth, height: c.offsetHeight };
-        });
+        }).concat(this.rackView.frames());
     }
 
     // Shows all the modules (at most at 100%).
@@ -368,6 +386,7 @@ export class Scene {
         await Promise.all(Array.from(this.fRecompilations.values()));
         await Promise.all(Array.from(this.fOperations));
         var snapshot: SceneSnapshot = { modules: [], io: [], connections: [] };
+        snapshot.racks = this.racks.list();
         for (var state of this.patch.getModules()) {
             if (state.kind != "faust") {
                 snapshot.io.push({ id: state.id, x: state.x, y: state.y });
@@ -386,7 +405,7 @@ export class Scene {
             }
             var orbit = module?.orbitSettings();
             snapshot.modules.push({
-                id: state.id, name: state.name, code: state.code, x: state.x, y: state.y, numInputs: state.numInputs, params,
+                id: state.id, name: state.name, code: state.code, ...this.storedPlace(state), numInputs: state.numInputs, params,
                 modulations: state.modulations.map((m) => ({ widget: m.widget, spec: m.spec })),
                 ...(orbit ? { view: { orbit: { width: orbit.width, height: orbit.height } } } : {}),
             });
@@ -449,6 +468,8 @@ export class Scene {
                 console.warn(`undo/redo: connection ${k} not restored`, e);
             }
         }
+        this.racks.replace(target.racks ?? []);
+        this.rackView.update();
         this.syncResources();
     }
 
@@ -505,6 +526,13 @@ export class Scene {
             this.markModified();
         }
         this.patchView.refreshModule(module.moduleId);
+    }
+
+    // The place of a module as it is saved: in a rack, that of the rack, its own being computed (Documentation/RACK-SPEC.md,
+    // K4) from sizes that depend on the browser.
+    private storedPlace(state: { id: ModuleId; x: number; y: number }): { x: number; y: number } {
+        var rack = this.racks.rackOf(state.id);
+        return rack ? { x: rack.x, y: rack.y } : { x: state.x, y: state.y };
     }
 
     private moveModule(module: ModuleClass, x: number, y: number): void {
@@ -880,19 +908,21 @@ export class Scene {
                 var slider = controler.accelerometerSlider;
                 return { address: slider.address, axis: slider.axis, curve: slider.curve, amin: slider.amin, amid: slider.amid, amax: slider.amax, enabled: slider.isEnabled };
             });
-            var file: ModuleFileV2 = { ...base, name: module.moduleFaust.getName(), code: module.moduleFaust.getSource(), x: state.x, y: state.y, params, acc };
+            var file: ModuleFileV2 = { ...base, name: module.moduleFaust.getName(), code: module.moduleFaust.getSource(), ...this.storedPlace(state), params, acc };
             if (state.modulations.length > 0) file.modulations = state.modulations.map((m) => ({ widget: m.widget, ...m.spec }));
             var orbitSettings = module.orbitSettings();
             if (orbitSettings) file.view = { orbit: orbitSettings };
             modules.push(file);
         }
+        var racks = this.racks.list();
         return {
             format: PATCH_FORMAT,
-            version: PATCH_VERSION_RESOURCES,
+            version: racks.length > 0 ? PATCH_VERSION_RACKS : PATCH_VERSION_RESOURCES,
             sceneName: this.sceneName,
             modules,
             connections: this.patch.getConnections().map((c) => ({ from: { ...c.from }, to: { ...c.to } })),
             resources: this.fResources.map((r) => ({ ...r })),
+            ...(racks.length > 0 ? { racks } : {}),
         };
     }
 
@@ -900,7 +930,7 @@ export class Scene {
     // isPrecompiled is used to save or not the compiled wasm code
     saveScene(isPrecompiled: boolean): string {
         this.updatePatchFromModules(isPrecompiled);
-        return JSON.stringify(serializePatch(this.patch, this.sceneName, isPrecompiled, this.fResources));
+        return JSON.stringify(serializePatch(this.patch, this.sceneName, isPrecompiled, this.fResources, this.racks.list()));
     }
 
     // A change the patch model does not see (a parameter value).
@@ -1053,6 +1083,7 @@ export class Scene {
 
     clearScene(): void {
         this.fResources = [];
+        this.racks.replace([]);
         var modules = this.getModules();
         while (modules.length != 0) {
             modules[0].deleteModule();      // removes it from the list and from the patch
@@ -1128,7 +1159,7 @@ export class Scene {
         return replaced;
     }
 
-    private async recallV2({ patch: file, sceneName, resources }: ReturnType<typeof parsePatchV2>, keepIds: boolean): Promise<string[]> {
+    private async recallV2({ patch: file, sceneName, resources, racks }: ReturnType<typeof parsePatchV2>, keepIds: boolean): Promise<string[]> {
         this.sceneName = sceneName;
         this.fResources = (resources ?? []).map((r) => ({ ...r }));
         var warnings: string[] = [];
@@ -1155,6 +1186,8 @@ export class Scene {
                 warnings.push(`connection ${c.from.module}:${c.from.port} -> ${c.to.module}:${c.to.port}: ${(e as Error).message}, connection dropped`);
             }
         }
+        // the Faust modules only
+        this.racks.replace(adoptRacks(racks, (id) => { var known = ids.get(id); return known == INPUT_ID || known == OUTPUT_ID ? undefined : known; }, warnings));
         return warnings;
     }
 
@@ -1204,6 +1237,7 @@ export class Scene {
     /*********************** DUPLICATION, CLIPBOARD ***************************/
     // Offset of the copies from the originals (stage px).
     static DUPLICATE_OFFSET = 40;
+    static RACK_OFFSET = 24;                    // between a rack and its copy, under it
 
     // Duplicates modules with their code, their settings (modulation depths included) and their
     // modulations, offset down and to the right; the copies become the selection. The connections
@@ -1211,10 +1245,23 @@ export class Scene {
     // other modules (audio inputs, modulation sources) too, so that the copy is fed as the original.
     // The outputs to other modules are not: the copy would double their signal. A modulation left
     // without any source is not duplicated. Undone in one step.
-    duplicateModules(ids: ModuleId[], withInputs: boolean = true): Promise<ModuleId[]> {
+    // In a rack, the copy of a module comes on its right; the copy of a rack, or of all its modules, is a rack under it.
+    duplicateModules(ids: ModuleId[], withInputs: boolean = true, racks: string[] = []): Promise<ModuleId[]> {
         return this.operation(async () => {
-            var fragment = await this.fragment(ids, withInputs);
-            return fragment ? this.insertFragment(fragment, Scene.DUPLICATE_OFFSET, Scene.DUPLICATE_OFFSET) : [];
+            var fragment = await this.fragment(ids, withInputs, racks);
+            if (!fragment) {
+                // a rack without modules
+                for (var id of racks) this.racks.create(this.racks.get(id)!.x, this.racks.get(id)!.y + this.rackView.frame(id)!.height + Scene.RACK_OFFSET);
+                return [];
+            }
+            var copied = fragment.racks ?? [];
+            var below = copied.length > 0 ? Math.max(...copied.map((r) => this.rackView.frame(r.id)!.height)) + Scene.RACK_OFFSET : 0;
+            var copies = await this.insertFragment(fragment, below ? 0 : Scene.DUPLICATE_OFFSET, below || Scene.DUPLICATE_OFFSET);
+            for (var [original, copy] of copies) {
+                var rack = this.racks.rackOf(original);
+                if (rack && !copied.some((r) => r.id == rack!.id)) this.racks.insert(rack.id, rack.modules.indexOf(original) + 1, [copy]);
+            }
+            return Array.from(copies.values());
         });
     }
 
@@ -1232,13 +1279,14 @@ export class Scene {
     // connections between them and, with `withInputs`, those coming from other modules (whose ids are
     // then those of this scene). A modulation left without any source is left out, and the modulation
     // ports are numbered anew in the connections.
-    private async fragment(ids: ModuleId[], withInputs: boolean): Promise<PatchFileV2 | null> {
+    private async fragment(ids: ModuleId[], withInputs: boolean, racks: string[] = []): Promise<PatchFileV2 | null> {
         await Promise.all(Array.from(this.fRecompilations.values()));
-        return this.fragmentNow(ids, withInputs);
+        return this.fragmentNow(ids, withInputs, racks);
     }
 
     // The same, at once (a copy event must fill the clipboard before it returns).
-    private fragmentNow(ids: ModuleId[], withInputs: boolean): PatchFileV2 | null {
+    // Its racks: `racks`, and those whose modules, two at least, are all chosen.
+    private fragmentNow(ids: ModuleId[], withInputs: boolean, racks: string[] = []): PatchFileV2 | null {
         var chosen = new Set(ids.filter((id) => this.patch.getModule(id)?.kind == "faust"));
         if (chosen.size == 0) return null;
         var file = this.describePatch();
@@ -1259,16 +1307,19 @@ export class Scene {
             return copy;
         });
         var connections = incoming.map((c) => ({ from: { ...c.from }, to: { module: c.to.module, port: ports.get(`${c.to.module}:${c.to.port}`)! } }));
-        return { ...file, sceneName: "", modules, connections };
+        // the places they have, in a rack too: they may be copied without it
+        modules.forEach((m) => { var state = this.patch.getModule(m.id)!; m.x = state.x; m.y = state.y; });
+        var whole = this.racks.list().filter((r) => racks.includes(r.id) || (r.modules.length > 1 && r.modules.every((m) => chosen.has(m))));
+        return { ...file, version: whole.length > 0 ? PATCH_VERSION_RACKS : PATCH_VERSION_RESOURCES, sceneName: "", modules, connections, racks: whole };
     }
 
-    // Creates the modules of a fragment, moved by (dx, dy), and its connections: between its modules,
-    // and from the modules of this scene its other connections name. Returns the new modules, which
-    // become the selection.
-    private async insertFragment(fragment: PatchFileV2, dx: number, dy: number): Promise<ModuleId[]> {
+    // Creates the modules of a fragment, moved by (dx, dy), its racks, and its connections: between its modules,
+    // and from the modules of this scene its other connections name. Returns the new modules, by the id
+    // they have in the fragment; they become the selection.
+    private async insertFragment(fragment: PatchFileV2, dx: number, dy: number): Promise<Map<ModuleId, ModuleId>> {
         var inside = new Set(fragment.modules.map((m) => m.id));
         var modules = fragment.modules.filter((m) => m.kind == "faust").map((m) => this.adoptModule({ ...m, x: m.x + dx, y: m.y + dy }));
-        var parsed = parsePatchV2({ ...fragment, version: PATCH_VERSION_RESOURCES, modules, connections: [], resources: undefined });
+        var parsed = parsePatchV2({ ...fragment, version: PATCH_VERSION_RESOURCES, modules, connections: [], resources: undefined, racks: undefined });
         var warnings: string[] = [];
         var created = await this.recallModules(parsed.patch.getModules().filter((m) => m.kind == "faust"), warnings);
         for (var c of fragment.connections) {
@@ -1281,9 +1332,10 @@ export class Scene {
                 warnings.push(`connection ${from}:${c.from.port} -> ${to}:${c.to.port}: ${(e as Error).message}`);
             }
         }
+        var copies = new Map(modules.map((m) => [m.id, created.get(m.id)] as const).filter((c): c is [ModuleId, ModuleId] => c[1] !== undefined));
+        for (var rack of adoptRacks(parseRacks(fragment.racks, "racks"), (id) => copies.get(id), warnings)) this.racks.create(rack.x + dx, rack.y + dy, rack.modules);
         warnings.forEach((w) => console.warn("insert:", w));
-        var copies = modules.map((m) => created.get(m.id)).filter((id): id is ModuleId => id !== undefined);
-        this.patchView.select(copies);
+        this.patchView.select(copies.values());
         return copies;
     }
 
@@ -1296,8 +1348,8 @@ export class Scene {
     private fPastes = 0;
 
     // The selected modules as a patch file, kept as the clipboard: the connections between them only.
-    copyModules(ids: ModuleId[]): string | null {
-        var fragment = this.fragmentNow(ids, false);
+    copyModules(ids: ModuleId[], racks: string[] = []): string | null {
+        var fragment = this.fragmentNow(ids, false, racks);
         if (!fragment) return null;
         this.fClipboard = JSON.stringify(fragment);
         this.fPastes = 0;
@@ -1353,6 +1405,21 @@ export class Scene {
             }
             var id = this.patchView.moduleOf(e.target as Element);
             var paste: MenuItem = { label: t().menuPaste, shortcut: shortcut("mod+V"), action: () => this.pasteFromClipboard(at) };
+            var rack = id === undefined ? this.patchView.rackAt(e.clientX, e.clientY) : null;
+            if (rack) {
+                this.patchView.selectRack(rack);
+                var held = this.racks.get(rack)!.modules, r = rack;
+                showContextMenu(e.clientX, e.clientY, [
+                    { label: t().menuCopy, shortcut: shortcut("mod+C"), enabled: held.length > 0, action: () => this.copyToClipboard(held, [r]) },
+                    { label: t().menuCut, shortcut: shortcut("mod+X"), enabled: held.length > 0, action: () => { this.copyToClipboard(held, [r]); this.deleteRack(r); } },
+                    paste,
+                    { label: t().menuDuplicate, shortcut: shortcut("mod+D"), action: () => this.duplicateModules(held, true, [r]) },
+                    "separator",
+                    { label: t().rackDissolve, shortcut: shortcut("Delete"), action: () => { this.step(() => this.racks.dissolve(r)) } },
+                    { label: t().rackDelete, action: () => this.deleteRack(r) },
+                ]);
+                return;
+            }
             if (id === undefined) {
                 showContextMenu(e.clientX, e.clientY, [
                     paste,
@@ -1360,6 +1427,7 @@ export class Scene {
                     "separator",
                     { label: t().menuModules, action: () => document.dispatchEvent(new CustomEvent("openmodules")) },
                     { label: t().menuNewModule, action: () => this.newModule(at) },
+                    { label: t().rackNew, action: () => { this.step(() => this.newRack(at)) } },
                     "separator",
                     { label: t().menuAnimatePorts, checked: this.portMeters.enabled, action: () => this.portMeters.setEnabled(!this.portMeters.enabled) },
                     { label: t().menuImportDsp, action: () => this.importDsp(at) },
@@ -1394,6 +1462,7 @@ export class Scene {
                 { label: t().menuUnplug, enabled: plugged, action: () => this.unplugModules(selection) },
                 { label: t().moduleToSpeakers, enabled: selection.some((m) => this.canReachSpeakers(m)), action: () => { this.step(() => this.toSpeakers(selection)) } },
                 { label: t().moduleOffSpeakers, enabled: selection.some((m) => this.speakerConnections(m).length > 0), action: () => { this.step(() => this.offSpeakers(selection)) } },
+                { label: t().rackMake, enabled: faust, action: () => { this.step(() => this.makeRack(selection)) } },
                 { label: minimized ? t().menuExpand : t().menuMinimize, enabled: faust, action: () => this.toggleMinimized(selection) },
                 { label: orbitShown ? t().menuClassicInterface : t().menuOrbitInterface, enabled: orbitable.length > 0, action: () => this.toggleOrbit(selection) },
                 "separator",
@@ -1408,7 +1477,11 @@ export class Scene {
         document.addEventListener("keydown", (e) => {
             if (editing(e.target)) return;
             var selection = this.patchView.getSelection();
-            if ((e.key == "Delete" || e.key == "Backspace") && selection.length > 0) {
+            var rack = this.patchView.selectedRack;
+            if ((e.key == "Delete" || e.key == "Backspace") && rack) {
+                e.preventDefault();
+                this.step(() => this.racks.dissolve(rack!));
+            } else if ((e.key == "Delete" || e.key == "Backspace") && selection.length > 0) {
                 e.preventDefault();
                 this.deleteModules(selection);
             } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() == "a") {
@@ -1419,19 +1492,19 @@ export class Scene {
         // copy, cut, paste: the events of the browser, which give the system clipboard without asking
         document.addEventListener("copy", (e) => {
             if (editing(e.target) || !e.clipboardData) return;
-            var text = this.copyModules(this.patchView.getSelection());
+            var text = this.copySelection();
             if (!text) return;
             e.preventDefault();
             e.clipboardData.setData("text/plain", text);
         });
         document.addEventListener("cut", (e) => {
             if (editing(e.target) || !e.clipboardData) return;
-            var selection = this.patchView.getSelection();
-            var text = this.copyModules(selection);
+            var selection = this.patchView.getSelection(), rack = this.patchView.selectedRack;
+            var text = this.copySelection();
             if (!text) return;
             e.preventDefault();
             e.clipboardData.setData("text/plain", text);
-            this.deleteModules(selection);
+            if (rack) this.deleteRack(rack); else this.deleteModules(selection);
         });
         document.addEventListener("paste", (e) => {
             if (editing(e.target)) return;
@@ -1443,8 +1516,8 @@ export class Scene {
     }
 
     // From the menu: copies into the clipboard of the scene and into the system clipboard.
-    private copyToClipboard(ids: ModuleId[]): void {
-        var text = this.copyModules(ids);
+    private copyToClipboard(ids: ModuleId[], racks: string[] = []): void {
+        var text = this.copyModules(ids, racks);
         if (text) navigator.clipboard?.writeText(text).catch(() => { });
     }
 
@@ -1459,6 +1532,47 @@ export class Scene {
         }
         if (text && (await this.pasteModules(text, at)).length > 0) return;
         await this.pasteModules(this.fClipboard, at);
+    }
+
+    // The selected modules, or the selected rack with its modules.
+    private copySelection(): string | null {
+        var rack = this.patchView.selectedRack;
+        return rack ? this.copyModules(this.racks.get(rack)!.modules, [rack]) : this.copyModules(this.patchView.getSelection());
+    }
+
+    /*********************** RACKS ***************************/
+    // Documentation/RACK-SPEC.md; the gestures are those of PatchView.
+
+    // An empty rack, its corner at a point of the stage.
+    newRack(at: { x: number; y: number }): string {
+        return this.racks.create(at.x, at.y).id;
+    }
+
+    // A rack with these modules, from left to right, where the first ones are.
+    makeRack(ids: ModuleId[]): string | null {
+        var modules = ids.filter((id) => this.patch.getModule(id)?.kind == "faust").map((id) => this.patch.getModule(id)!);
+        if (modules.length == 0) return null;
+        modules.sort((a, b) => a.x - b.x || a.y - b.y);
+        var x = Math.min(...modules.map((m) => m.x)), y = Math.min(...modules.map((m) => m.y));
+        var rack = this.racks.create(x - RACK.post, y - RACK.rail, modules.map((m) => m.id));
+        this.patchView.selectRack(rack.id);
+        return rack.id;
+    }
+
+    // Modules just added at a point of the stage: in the rack that is there, if any.
+    putInRack(ids: ModuleId[], at: { x: number; y: number }): void {
+        var rack = this.rackView.hit(at.x, at.y);
+        if (rack) this.racks.insert(rack, this.rackView.slot(rack, at.x), ids);
+    }
+
+    // The rack, its modules and their cables.
+    deleteRack(id: string): Promise<void> {
+        return this.operation(async () => {
+            var modules = this.racks.get(id)?.modules ?? [];
+            this.racks.dissolve(id);
+            modules.forEach((m) => this.getModuleById(m)?.deleteModule());
+            this.patchView.select([]);
+        });
     }
 
     hasClipboard(): boolean {
@@ -1483,14 +1597,17 @@ export class Scene {
             if (faust.length == 0) return [];
             var dx: number, dy: number;
             if (at) {
-                dx = at.x - Math.min(...faust.map((m) => m.x));
-                dy = at.y - Math.min(...faust.map((m) => m.y));
+                var corners = [...faust, ...parseRacks(fragment.racks, "racks")];
+                dx = at.x - Math.min(...corners.map((m) => m.x));
+                dy = at.y - Math.min(...corners.map((m) => m.y));
             } else {
                 dx = dy = Scene.DUPLICATE_OFFSET * ++this.fPastes;
             }
             // only the connections between the pasted modules: the ids of another scene mean nothing here
             var ids = new Set(faust.map((m) => m.id));
-            return this.insertFragment({ ...fragment, modules: faust, connections: fragment.connections.filter((c) => ids.has(c.from.module) && ids.has(c.to.module)) }, dx, dy);
+            var pasted = await this.insertFragment({ ...fragment, modules: faust, connections: fragment.connections.filter((c) => ids.has(c.from.module) && ids.has(c.to.module)) }, dx, dy);
+            if (at && !fragment.racks?.length) this.putInRack(Array.from(pasted.values()), at);
+            return Array.from(pasted.values());
         });
     }
 
@@ -1910,7 +2027,9 @@ export class Scene {
     // A new module, at a point of the stage, opened in faustcode to be written.
     async newModule(at: { x: number; y: number }): Promise<void> {
         var module = await this.addModuleFromCode(Utilitary.messageResource.newModuleName, NEW_MODULE_CODE, at);
-        if (typeof module != "string") this.editInFaustcode(module);
+        if (typeof module == "string") return;
+        this.putInRack([module.moduleId], at);
+        this.editInFaustcode(module);
     }
 
     // Creates a module from its description: precompiled factory if any, otherwise compilation.

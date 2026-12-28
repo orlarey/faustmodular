@@ -214,6 +214,10 @@ export class Resources {
     outputMenuTitle: string;
     menuMinimize: string;
     menuExpand: string;
+    rackNew: string;
+    rackMake: string;
+    rackDissolve: string;
+    rackDelete: string;
     menuDelete: string;
     menuSelectAll: string;
     moduleUpdateFailed: string;

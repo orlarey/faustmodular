@@ -96,7 +96,7 @@ Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 
 **Ajouter un module neuf.** L'ajout rapide (double clic) et le dépôt depuis le menu Modules rangent le module dans le rack quand ils visent sa place libre.
 
-**Changer l'ordre.** On fait glisser un module dans son rack, avec le même trait.
+**Changer l'ordre.** On fait glisser un module dans son rack, avec le même trait. Sa place reste vide jusqu'au relâchement : un petit geste ne change donc rien.
 
 **Sortir un module.** On le fait glisser hors du rack. Il reprend sa hauteur naturelle, et le point saisi reste sous le pointeur.
 

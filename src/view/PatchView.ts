@@ -14,6 +14,9 @@
           for sliders, "add" for pitch sliders, "linear" for [mod:lin] sliders, "drive" for buttons and checkboxes; Documentation/widget-modulation/PLAN.md);
     - click on a cable to delete it.
 
+    - racks (view/RackView.ts, Documentation/RACK-SPEC.md): a module dropped over a rack takes its rank there, a line
+      shows where; dropped out of its rack, it leaves it; the frame of a rack moves it, a click on it selects it.
+
     Each pointer is tracked separately (pointerId), so several cables can be drawn at once
     on a touch screen. Cables are redrawn when a module moves or changes size; cables closing
     a cycle (delayed in the audio graph) are dashed.
@@ -30,6 +33,8 @@
 
 import { CONTROLS, Magnifier, TOP } from "./Magnifier";
 import { AutoScroll } from "./AutoScroll";
+import type { RackView } from "./RackView";
+import type { Racks } from "../model/Racks";
 import type { ModulationMode } from "../model/Modulation";
 import { defaultDepth, depthRange, hasDepth } from "../model/Modulation";
 import { align, Guide, Rect } from "./Alignment";
@@ -115,12 +120,26 @@ interface ModuleDrag {
     items: Array<{ module: ModuleClass; left: number; top: number }>;
     moved: boolean;
     rects: Rect[];              // the dragged modules where the drag started (stage coordinates)
-    others: Rect[];             // the modules that stay: their edges are the alignment guides
+    others: Rect[];             // the modules that stay, and the racks: their edges are the alignment guides
+    ids: ModuleId[];            // the Faust modules among them, from left to right: those that go in a rack
+    target: { rack: string; slot: number } | null;      // where they would go
+}
+
+interface RackDrag {
+    pointer: number;
+    rack: string;
+    startX: number;
+    startY: number;
+    from: Rect;                 // its frame where the drag started
+    others: Rect[];
+    moved: boolean;
 }
 
 // Alignment guides (Alignment.ts): magnetism threshold and length beyond the modules, in screen pixels.
 const ALIGN_THRESHOLD = 4;
 const ALIGN_EXTEND = 8;
+// The cables that hang in a rack turn this far above the bottom of the modules: under the last row of jacks.
+const HANG_ABOVE = 22;
 
 interface BandDrag {
     startX: number;
@@ -130,6 +149,7 @@ interface BandDrag {
 }
 
 // Elements of a module that keep their own pointer behaviour (controls, buttons, editor).
+const LIFT_MARGIN = 12;                 // px of a module kept under the pointer that takes it out of its rack
 const ORBIT_PORT_TOP = 13;              // from the title to the first port of a modulation, beside the keys of the Orbit
 const INTERACTIVE = "input, textarea, select, button, a, .close, .minus, .max, .edit, .update, .duplicate, .orbit-toggle, .display-grip, .orbit-frame, .value-editable, .volume-icon";
 
@@ -179,7 +199,7 @@ export class PatchView {
             if (!part || !container || !this.fContainers.has(container)) return null;
             return { container, control: part.closest(".control-group") ?? part };
         },
-        state: () => this.fModuleDrags.size > 0 || this.fDepthDrags.size > 0 || this.fBand ? "frozen" : this.fCableDrags.size > 0 ? "cable" : "free",
+        state: () => this.fModuleDrags.size > 0 || this.fRackDrag || this.fDepthDrags.size > 0 || this.fBand ? "frozen" : this.fCableDrags.size > 0 ? "cable" : "free",
         redraw: (container) => {
             const id = this.fContainers.get(container);
             if (id !== undefined) this.redrawModule(id);
@@ -201,6 +221,11 @@ export class PatchView {
         this.pan(dx, dy, this.fModuleDrags.size > 0);
         // what was pressed moves with the stage, what is dragged stays under the pointer
         this.fModuleDrags.forEach((drag) => { drag.startX += dx; drag.startY += dy; });
+        if (this.fRackDrag) {
+            this.fRackDrag.startX += dx;
+            this.fRackDrag.startY += dy;
+            if (this.fRackDrag.pointer == e.pointerId) this.moveRack(e);
+        }
         if (this.fBand) {
             this.fBand.drag.startX += dx;
             this.fBand.drag.startY += dy;
@@ -220,7 +245,7 @@ export class PatchView {
     }
 
     private endAutoScroll(): void {
-        if (this.fModuleDrags.size > 0 || this.fCableDrags.size > 0 || this.fBand) return;
+        if (this.fModuleDrags.size > 0 || this.fCableDrags.size > 0 || this.fBand || this.fRackDrag) return;
         this.fAutoScroll.end();
         this.fLastDrag = undefined;
     }
@@ -242,6 +267,67 @@ export class PatchView {
         const next = new Set(ids);
         this.fContainers.forEach((id, container) => container.classList.toggle("selected", next.has(id)));
         this.fSelection = next;
+        this.fRackView?.select(null);
+    }
+
+    /******************** RACKS ********************/
+
+    private fRacks?: Racks;
+    private fRackView?: RackView;
+    private fRackDrag?: RackDrag;
+
+    attachRacks(racks: Racks, view: RackView): void {
+        this.fRacks = racks;
+        this.fRackView = view;
+    }
+
+    // The rack selected, instead of modules.
+    get selectedRack(): string | null {
+        return this.fRackView?.selected ?? null;
+    }
+
+    selectRack(id: string): void {
+        this.select([]);
+        this.fRackView?.select(id);
+    }
+
+    // The rack under a point of the window.
+    rackAt(clientX: number, clientY: number): string | null {
+        const p = this.toCanvas(clientX, clientY);
+        return this.fRackView?.hit(p.x, p.y) ?? null;
+    }
+
+    private rackFrames(except?: string): Rect[] {
+        return (this.fRackView?.frames() ?? []).filter((f) => f.id != except).map((f) => ({ left: f.x, top: f.y, right: f.x + f.width, bottom: f.y + f.height }));
+    }
+
+    // The frame of a rack pressed: it is selected, and moved.
+    private pressRack(e: PointerEvent, stage: HTMLElement): boolean {
+        const rack = this.rackAt(e.clientX, e.clientY);
+        const f = rack ? this.fRackView!.frame(rack) : undefined;
+        if (!rack || !f) return false;
+        this.selectRack(rack);
+        stage.setPointerCapture(e.pointerId);
+        const others = this.rackFrames(rack);
+        this.fContainers.forEach((id, container) => {
+            if (container.isConnected && !this.fRackView!.isRacked(id)) others.push(this.stageRect(container));
+        });
+        this.fRackDrag = {
+            pointer: e.pointerId, rack, startX: e.clientX, startY: e.clientY, others, moved: false,
+            from: { left: f.x, top: f.y, right: f.x + f.width, bottom: f.y + f.height },
+        };
+        this.beginAutoScroll(e);
+        return true;
+    }
+
+    private moveRack(e: PointerEvent): void {
+        const drag = this.fRackDrag!;
+        const rawX = (e.clientX - drag.startX) / this.zoom, rawY = (e.clientY - drag.startY) / this.zoom;
+        drag.moved ||= Math.abs(rawX) + Math.abs(rawY) > 2 / this.zoom;
+        if (!drag.moved) return;
+        const { dx, dy, guides } = align([drag.from], drag.others, rawX, rawY, { threshold: ALIGN_THRESHOLD / this.zoom, snap: !e.altKey, epsilon: 0.5 / this.zoom, extend: ALIGN_EXTEND / this.zoom });
+        this.showGuides(guides);
+        this.fRacks!.move(drag.rack, drag.from.left + dx, drag.from.top + dy);
     }
 
     // The empty stage: a click clears the selection, a drag draws a selection rectangle.
@@ -250,6 +336,7 @@ export class PatchView {
             if (e.pointerType == "mouse" && e.button != 0) return;
             const target = e.target as HTMLElement;
             if (target.closest(".moduleFaust, .port, .cable, #menuContainer, #dialogue, .modulation-port")) return;
+            if (this.pressRack(e, stage)) return;
             const additive = e.shiftKey || e.ctrlKey || e.metaKey;
             const band = document.createElement("div");
             band.className = "selection-band";
@@ -261,11 +348,24 @@ export class PatchView {
             this.moveBand(e);
         });
         stage.addEventListener("pointermove", (e) => {
+            if (this.fRackDrag?.pointer == e.pointerId) {
+                this.moveRack(e);
+                if (this.fRackDrag.moved) this.trackAutoScroll(e);
+                return;
+            }
+            // a frame can be taken: it does not have the pointer itself
+            if (e.buttons == 0) stage.classList.toggle("on-rack", !(e.target as Element).closest(".moduleFaust, .cable, #menuContainer, #dialogue, .stage-scrollbar") && this.rackAt(e.clientX, e.clientY) !== null);
             if (this.fBand?.pointer != e.pointerId) return;
             this.moveBand(e);
             this.trackAutoScroll(e);
         });
         const end = (e: PointerEvent) => {
+            if (this.fRackDrag?.pointer == e.pointerId) {
+                this.fRackDrag = undefined;
+                this.showGuides([]);
+                this.endAutoScroll();
+                return;
+            }
             if (this.fBand?.pointer != e.pointerId) return;
             this.fBand.drag.element.remove();
             this.fBand = undefined;
@@ -408,8 +508,22 @@ export class PatchView {
         }
         const to = this.fLookup(connection.to.module)?.moduleView.getPort("in", connection.to.port);
         if (to) {
-            this.drawCable(connection, path, this.cablePath(from, to));
+            const low = this.fRackView?.hanging(connection.from.module, connection.to.module) ?? null;
+            this.drawCable(connection, path, low === null ? this.cablePath(from, to) : this.hangingPath(from, to, low));
         }
+    }
+
+    // Between two modules of a rack, whose jacks are on the same lines, a cable hangs: from its jack to the edge of the
+    // module, down between the two modules beside it, under all the jacks, and up again. It covers neither the jacks
+    // nor their names. `bottom`: that of the modules.
+    private hangingPath(from: HTMLElement, to: HTMLElement, bottom: number): string {
+        const side = (port: HTMLElement, name: "left" | "right") => this.toCanvas(port.closest(".moduleFaust")!.getBoundingClientRect()[name], 0).x;
+        const a = this.center(from), b = this.center(to), out = side(from, "right"), into = side(to, "left");
+        // side by side: a short cord
+        if (Math.abs(into - out) < 2) return `M${a.x},${a.y} C${out},${Math.max(a.y, b.y) + 30} ${into},${Math.max(a.y, b.y) + 30} ${b.x},${b.y}`;
+        const low = Math.max(bottom - HANG_ABOVE, a.y, b.y), sag = low + Math.min(130, 24 + Math.abs(into - out) * 0.12), r = 8;
+        const corner = (x: number, y: number) => `Q${x},${y} ${x},${Math.min(low, y + r)}`;
+        return `M${a.x},${a.y} L${out - r},${a.y} ${corner(out, a.y)} L${out},${low} C${out},${sag} ${into},${sag} ${into},${low} L${into},${Math.min(low, b.y + r)} Q${into},${b.y} ${into + r},${b.y} L${b.x},${b.y}`;
     }
 
     // A cable is drawn over all the modules, by a copy that lets the pointer through to their controls ; the path under
@@ -725,9 +839,12 @@ export class PatchView {
         const moduleDrag = this.fModuleDrags.get(e.pointerId);
         if (moduleDrag) {
             const rawX = (e.clientX - moduleDrag.startX) / this.zoom, rawY = (e.clientY - moduleDrag.startY) / this.zoom;
-            moduleDrag.moved ||= Math.abs(rawX) + Math.abs(rawY) > 2 / this.zoom;
+            if (!moduleDrag.moved && Math.abs(rawX) + Math.abs(rawY) > 2 / this.zoom) this.liftModules(moduleDrag);
+            // over a rack: a rank there, no alignment
+            moduleDrag.target = moduleDrag.moved ? this.rackTarget(moduleDrag, e) : null;
+            this.fRackView?.mark(moduleDrag.target);
             // pulled onto the edges of the other modules (not with Alt), the coincidences shown
-            const { dx, dy, guides } = moduleDrag.moved
+            const { dx, dy, guides } = moduleDrag.moved && !moduleDrag.target
                 ? align(moduleDrag.rects, moduleDrag.others, rawX, rawY, { threshold: ALIGN_THRESHOLD / this.zoom, snap: !e.altKey, epsilon: 0.5 / this.zoom, extend: ALIGN_EXTEND / this.zoom })
                 : { dx: rawX, dy: rawY, guides: [] };
             this.showGuides(guides);
@@ -759,8 +876,10 @@ export class PatchView {
         if (moduleDrag) {
             this.fModuleDrags.delete(e.pointerId);
             this.showGuides([]);
+            if (moduleDrag.moved) this.dropModules(moduleDrag, commit);
             if (moduleDrag.moved) {
                 for (const item of moduleDrag.items) {
+                    if (this.fRackView?.isRacked(item.module.moduleId)) continue;       // its place is that of its rank
                     const view = item.module.moduleView;
                     if (this.fPatch.getModule(item.module.moduleId)) {
                         this.fPatch.updateModule(item.module.moduleId, { x: view.x, y: view.y });
@@ -796,6 +915,40 @@ export class PatchView {
         this.onPointerMove(now);
     }
 
+    // The drag starts: the modules leave their racks at their own height, the point pressed still under the pointer (it
+    // may have been below that height).
+    private liftModules(drag: ModuleDrag): void {
+        drag.moved = true;
+        const view = this.fRackView;
+        if (!view || !drag.items.some((item) => view.isRacked(item.module.moduleId))) return;
+        const container = drag.clicked.moduleView.getModuleContainer();
+        const grabbed = this.toCanvas(0, drag.startY).y - (parseFloat(container.style.top) || 0);
+        drag.items.forEach((item) => item.module.moduleView.getModuleContainer().classList.add("lifted"));
+        view.lift(drag.items.map((item) => item.module.moduleId));
+        const below = Math.max(0, grabbed - (container.offsetHeight - LIFT_MARGIN));
+        drag.items.forEach((item) => { item.top += below; });
+        // their edges, for the alignment out of the rack
+        drag.rects = drag.items.map(({ module, left, top }) => {
+            const c = module.moduleView.getModuleContainer();
+            return { left, top, right: left + c.offsetWidth, bottom: top + c.offsetHeight };
+        });
+    }
+
+    private rackTarget(drag: ModuleDrag, e: PointerEvent): ModuleDrag["target"] {
+        const rack = drag.ids.length > 0 ? this.rackAt(e.clientX, e.clientY) : null;
+        return rack ? { rack, slot: this.fRackView!.slot(rack, this.toCanvas(e.clientX, e.clientY).x) } : null;
+    }
+
+    // Dropped: at a rank of a rack, or out of the racks; a drag cancelled leaves the racks as they were.
+    private dropModules(drag: ModuleDrag, commit: boolean): void {
+        drag.items.forEach((item) => item.module.moduleView.getModuleContainer().classList.remove("lifted"));
+        if (commit && this.fRacks) {
+            if (drag.target) this.fRacks.insert(drag.target.rack, drag.target.slot, drag.ids);
+            else this.fRacks.remove(drag.ids);
+        }
+        this.fRackView?.drop();
+    }
+
     private startModuleDrag(e: PointerEvent, module: ModuleClass): void {
         // a magnified module is moved magnified, as a widget is used: it keeps its size while the pointer
         // is on it (the magnifier does not change during a drag), and is aligned at its size on the stage
@@ -817,11 +970,14 @@ export class PatchView {
         // the rectangles of the modules, on the stage: the dragged ones, and the others
         const moving = new Set(items.map((item) => item.module.moduleView.getModuleContainer()));
         const rects: Rect[] = [], others: Rect[] = [];
-        this.fContainers.forEach((_, container) => {
+        this.fContainers.forEach((id, container) => {
             if (!container.isConnected) return;
-            (moving.has(container) ? rects : others).push(this.stageRect(container));
+            if (moving.has(container)) rects.push(this.stageRect(container));
+            else if (!this.fRackView?.isRacked(id)) others.push(this.stageRect(container));
         });
-        this.fModuleDrags.set(e.pointerId, { clicked: module, startX: e.clientX, startY: e.clientY, items, moved: false, rects, others });
+        others.push(...this.rackFrames());
+        const ids = items.slice().sort((a, b) => a.left - b.left).map((item) => item.module.moduleId).filter((mid) => this.fPatch.getModule(mid)?.kind == "faust");
+        this.fModuleDrags.set(e.pointerId, { clicked: module, startX: e.clientX, startY: e.clientY, items, moved: false, rects, others, ids, target: null });
         this.beginAutoScroll(e);
     }
 

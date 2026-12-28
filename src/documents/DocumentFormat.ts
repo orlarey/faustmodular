@@ -12,8 +12,12 @@
       "instances": [ { "id", "resource": "<name>", "x", "y", "inputs", "outputs",
                        "params": {...}, "acc": [...], "modulations": [...] } ],
       "io": { "input": { "x", "y" }, "output": { "x", "y" } },
-      "connections": [ "1:0>output:0", ... ]
+      "connections": [ "1:0>output:0", ... ],
+      "racks": [ { "id", "x", "y", "modules": [ "<id of an instance>", ... ] } ]
     }
+
+    - "racks" (Documentation/RACK-SPEC.md) is absent without racks; with it, the version is 6: an older faustmodular
+      refuses the document, instead of losing its racks.
 
     - A resource is a name (the Faust group of its instances), the hash of the user's code (without the
       group, model/ModuleCode.ts) and its provenance (model/Resources.ts). "wrapped": false when the code
@@ -28,13 +32,15 @@
 */
 
 import { wrapModuleCode, unwrapModuleCode } from "../model/ModuleCode";
-import { ModuleFileV2, ModulationFile, PATCH_FORMAT, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parseProvenance, parseView } from "../model/PatchFormat";
+import { ModuleFileV2, ModulationFile, PATCH_FORMAT, PATCH_VERSION_RACKS, PATCH_VERSION_RESOURCES, PatchFileV2, ResourceFile, parseProvenance, parseRacks, parseView } from "../model/PatchFormat";
 import { AccMapping, MAX_CHANNELS, ModuleViewSettings } from "../model/Patch";
 import { NO_PROVENANCE, Provenance, migrateInstances, resourceFileName, uniqueName } from "../model/Resources";
+import type { RackState } from "../model/Racks";
 import { sha1 } from "./Sha1";
 
 export const DOCUMENT_FORMAT = "faustmodular-document";
 export const DOCUMENT_VERSION = 5;
+export const DOCUMENT_VERSION_RACKS = 6;
 // Version of the code faustmodular adds to the user's code (group, modulation circuits).
 export const GENERATOR_VERSION = 1;
 
@@ -66,7 +72,7 @@ export interface InstanceV5 {
 
 export interface DocumentV5 {
     format: typeof DOCUMENT_FORMAT;
-    version: typeof DOCUMENT_VERSION;
+    version: typeof DOCUMENT_VERSION | typeof DOCUMENT_VERSION_RACKS;
     name: string;
     faust: FaustEnvironment;
     generator: number;
@@ -74,6 +80,7 @@ export interface DocumentV5 {
     instances: InstanceV5[];
     io: { input: { x: number; y: number }; output: { x: number; y: number } };
     connections: string[];
+    racks?: RackState[];            // version 6, absent without racks
     legacy?: string;                // file of an older format, not converted yet
 }
 
@@ -154,8 +161,9 @@ export async function documentFromPatch(
     resources.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return {
         document: {
-            format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, name, faust, generator: GENERATOR_VERSION,
+            format: DOCUMENT_FORMAT, version: versionFor(file.racks), name, faust, generator: GENERATOR_VERSION,
             resources: assignFiles(resources), instances, io, connections: file.connections.map(connectionKey).sort(),
+            ...withRacks(file.racks),
         },
         codes,
     };
@@ -193,8 +201,12 @@ export function patchFromDocument(document: DocumentV5, codeOf: (hash: string) =
         });
         return { from, to };
     });
-    return { format: PATCH_FORMAT, version: PATCH_VERSION_RESOURCES, sceneName: document.name, modules, connections, resources: Array.from(resources.values()) };
+    const racks = withRacks(document.racks);
+    return { format: PATCH_FORMAT, version: racks.racks ? PATCH_VERSION_RACKS : PATCH_VERSION_RESOURCES, sceneName: document.name, modules, connections, resources: Array.from(resources.values()), ...racks };
 }
+
+const versionFor = (racks: RackState[] | undefined) => racks && racks.length > 0 ? DOCUMENT_VERSION_RACKS : DOCUMENT_VERSION;
+const withRacks = (racks: RackState[] | undefined) => racks && racks.length > 0 ? { racks: racks.map((r) => ({ ...r, modules: [...r.modules] })) } : {};
 
 // The content compared to tell whether a document is modified: everything but the name.
 export function documentContent(document: DocumentV5): string {
@@ -206,13 +218,13 @@ export function isDocument(data: unknown): data is { format: string } {
     return typeof data == "object" && data !== null && (data as any).format == DOCUMENT_FORMAT;
 }
 
-// Validates a document read from the store (or imported), of format 4 (migrated) or 5: throws
+// Validates a document read from the store (or imported), of format 4 (migrated), 5 or 6: throws
 // DocumentFormatError.
 export function parseDocument(data: unknown): DocumentV5 {
     const where = (path: string, message: string) => new DocumentFormatError(`${path}: ${message}`);
     if (!isDocument(data)) throw new DocumentFormatError("not a faustmodular document");
     const d = data as any;
-    if (d.version != 4 && d.version != DOCUMENT_VERSION) throw new DocumentFormatError(`unsupported document version ${String(d.version)}`);
+    if (d.version != 4 && d.version != DOCUMENT_VERSION && d.version != DOCUMENT_VERSION_RACKS) throw new DocumentFormatError(`unsupported document version ${String(d.version)}`);
     if (typeof d.name != "string") throw where("name", "string expected");
     const empty = (): DocumentV5 => ({ format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, name: d.name, faust: { libfaust: "", libraries: null }, generator: GENERATOR_VERSION, resources: [], instances: [], io: { input: { x: 0, y: 0 }, output: { x: 0, y: 0 } }, connections: [] });
     if (typeof d.legacy == "string") return { ...empty(), legacy: d.legacy };
@@ -274,12 +286,18 @@ export function parseDocument(data: unknown): DocumentV5 {
         }
         instances = d.instances;
     }
+    let racks: RackState[];
+    try {
+        racks = parseRacks(d.racks, "racks");
+    } catch (e) {
+        throw new DocumentFormatError(String((e as Error).message));
+    }
     return {
-        format: DOCUMENT_FORMAT, version: DOCUMENT_VERSION, name: d.name,
+        format: DOCUMENT_FORMAT, version: versionFor(racks), name: d.name,
         faust: { libfaust: String(d.faust?.libfaust ?? ""), libraries: typeof d.faust?.libraries == "string" ? d.faust.libraries : null },
         generator: typeof d.generator == "number" ? d.generator : GENERATOR_VERSION,
         resources, instances, io: { input: point(d.io?.input, "io.input"), output: point(d.io?.output, "io.output") },
-        connections: d.connections,
+        connections: d.connections, ...withRacks(racks),
     };
 }
 
@@ -352,5 +370,5 @@ export function normalizePatch(file: PatchFileV2): PatchFileV2 {
         if (r.name != m.name) delete module.factory;
         return module;
     });
-    return { ...file, version: PATCH_VERSION_RESOURCES, modules, resources: resources.map((r) => ({ ...r })) };
+    return { ...file, version: Array.isArray(file.racks) && file.racks.length > 0 ? PATCH_VERSION_RACKS : PATCH_VERSION_RESOURCES, modules, resources: resources.map((r) => ({ ...r })) };
 }

@@ -67,6 +67,30 @@
 .moduleFaust > .edit:hover, .moduleFaust > .duplicate:hover, .moduleFaust > .orbit-toggle:hover {
 	background-color: rgba(0, 0, 0, 0.12);
 }
+/* In a rack (view/RackView.ts): screwed on it, its lower side not seen; a line between two modules */
+.moduleFaust.racked {
+	box-sizing: border-box;
+	--mod-relief: 1px 0 0 rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.moduleFaust.lifted { z-index: 5; opacity: 0.92; }
+.moduleFaust.racked.selected, .moduleFaust.racked.compiling { z-index: 1; }
+/* The racks: rails and posts of grey metal, the free place dark; under the cables */
+#racks { position: absolute; inset: 0; }
+.rack {
+	position: absolute;
+	box-sizing: border-box;
+	border-radius: 3px;
+	background:
+		linear-gradient(#9a9ca1, #7f8186 3px, #5f6166) 0 0 / 100% 16px no-repeat,
+		linear-gradient(#7f8186, #5f6166) 0 100% / 100% 16px no-repeat,
+		linear-gradient(90deg, #85878c, #6a6c71) 0 0 / 22px 100% no-repeat,
+		linear-gradient(90deg, #6a6c71, #77797e) 100% 0 / 22px 100% no-repeat,
+		linear-gradient(#0c0c0d, #18181a 40px);
+	box-shadow: 0 1px 0 #55575c, 0 3px 0 #45474b, 0 5px 0 #323337, 0 6px 2px rgba(0, 0, 0, 0.75), 0 14px 18px rgba(0, 0, 0, 0.45), 0 24px 38px rgba(0, 0, 0, 0.4);
+}
+.rack.selected { outline: 2px solid var(--mod-light, #ffcd28); outline-offset: 1px; }
+.rack-mark { position: absolute; width: 4px; margin-left: -2px; border-radius: 2px; background: #ffcd28; box-shadow: 0 0 6px rgba(255, 205, 40, 0.8); z-index: 4; pointer-events: none; }
+#Normal.on-rack #svgCanvas { cursor: move; }
 .moduleFaust.selected { box-shadow: 0 0 0 2px var(--mod-light), var(--mod-relief); }
 .moduleFaust.compiling { box-shadow: 0 0 0 3px rgba(255, 179, 92, 0.6), var(--mod-relief); }
 .moduleFaust.bus-target { box-shadow: 0 0 0 3px var(--fp-accent), var(--mod-relief); }

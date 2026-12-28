@@ -14,6 +14,7 @@
 
 import { ModulationMode, ModulationSpec } from "./Modulation";
 import { AccMapping, ModuleKind, ModuleViewSettings, Patch, PatchError, PortRef, PrecompiledFactory } from "./Patch";
+import type { RackState } from "./Racks";
 import type { Provenance } from "./Resources";
 
 export const PATCH_FORMAT = "faustplayground-patch";
@@ -22,6 +23,8 @@ export const PATCH_VERSION = 2;
 export const PATCH_VERSION_MODULATIONS = 3;
 // Version of the files with the resources of the scene (Documentation/SCENE-RESOURCES-SPEC.md).
 export const PATCH_VERSION_RESOURCES = 4;
+// Version of the files with racks (Documentation/RACK-SPEC.md): a scene without any keeps the version above.
+export const PATCH_VERSION_RACKS = 5;
 
 // A resource of the scene: a name (the group of its instances), the user's code, its provenance. The
 // modules of the file are its instances: their name is the name of their resource.
@@ -64,11 +67,12 @@ export interface ConnectionFileV2 {
 
 export interface PatchFileV2 {
     format: typeof PATCH_FORMAT;
-    version: 2 | 3 | 4;
+    version: 2 | 3 | 4 | 5;
     sceneName: string;
     modules: ModuleFileV2[];
     connections: ConnectionFileV2[];
     resources?: ResourceFile[];         // version 4
+    racks?: RackState[];                // version 5, absent without racks; the x and y of their modules mean nothing
 }
 
 export class PatchFormatError extends Error { }
@@ -85,11 +89,11 @@ export function encodeFactoryCode(code: Uint8Array | ArrayBuffer): string {
 }
 
 // `precompiled`: also save the precompiled factories, when the modules have one.
-export function serializePatch(patch: Patch, sceneName: string, precompiled: boolean = false, resources?: ResourceFile[]): PatchFileV2 {
+export function serializePatch(patch: Patch, sceneName: string, precompiled: boolean = false, resources?: ResourceFile[], racks: RackState[] = []): PatchFileV2 {
     const modulated = patch.getModules().some((m) => m.modulations.length > 0);
     return {
         format: PATCH_FORMAT,
-        version: resources ? PATCH_VERSION_RESOURCES : modulated ? PATCH_VERSION_MODULATIONS : PATCH_VERSION,
+        version: racks.length > 0 ? PATCH_VERSION_RACKS : resources ? PATCH_VERSION_RESOURCES : modulated ? PATCH_VERSION_MODULATIONS : PATCH_VERSION,
         ...(resources ? { resources: resources.map((r) => ({ ...r })) } : {}),
         sceneName,
         modules: patch.getModules().map((m) => {
@@ -120,6 +124,7 @@ export function serializePatch(patch: Patch, sceneName: string, precompiled: boo
             from: { module: c.from.module, port: c.from.port },
             to: { module: c.to.module, port: c.to.port },
         })),
+        ...(racks.length > 0 ? { racks } : {}),
     };
 }
 
@@ -129,11 +134,11 @@ export function isPatchFileV2(data: unknown): boolean {
 
 // Builds the patch described by a version 2 file; throws PatchFormatError with the
 // location of the first problem found.
-export function parsePatchV2(data: unknown): { patch: Patch; sceneName: string; resources?: ResourceFile[] } {
+export function parsePatchV2(data: unknown): { patch: Patch; sceneName: string; resources?: ResourceFile[]; racks: RackState[] } {
     if (!isObject(data) || data.format != PATCH_FORMAT) {
         throw new PatchFormatError("not a faustmodular patch file");
     }
-    if (data.version != PATCH_VERSION && data.version != PATCH_VERSION_MODULATIONS && data.version != PATCH_VERSION_RESOURCES) {
+    if (data.version != PATCH_VERSION && data.version != PATCH_VERSION_MODULATIONS && data.version != PATCH_VERSION_RESOURCES && data.version != PATCH_VERSION_RACKS) {
         throw new PatchFormatError(`unsupported patch version ${String(data.version)}`);
     }
     const resources = data.resources === undefined ? undefined
@@ -173,7 +178,22 @@ export function parsePatchV2(data: unknown): { patch: Patch; sceneName: string; 
         const to = parsePortRef(c.to, `${where}.to`);
         wrap(where, () => patch.connect(from, to));
     });
-    return resources ? { patch, sceneName, resources } : { patch, sceneName };
+    const racks = parseRacks(data.racks, "racks");
+    return resources ? { patch, sceneName, resources, racks } : { patch, sceneName, racks };
+}
+
+// The racks of a file (absent: none). Their modules are checked by adoptRacks (model/Racks.ts).
+export function parseRacks(value: unknown, where: string): RackState[] {
+    if (value === undefined) return [];
+    return expectArray(value, where).map((r, i) => {
+        const rack = expectObject(r, `${where}[${i}]`);
+        return {
+            id: expectString(rack.id, `${where}[${i}].id`),
+            x: expectNumber(rack.x, `${where}[${i}].x`),
+            y: expectNumber(rack.y, `${where}[${i}].y`),
+            modules: expectArray(rack.modules, `${where}[${i}].modules`).map((m, j) => expectString(m, `${where}[${i}].modules[${j}]`)),
+        };
+    });
 }
 
 export function parseProvenance(value: unknown, where: string): Provenance {

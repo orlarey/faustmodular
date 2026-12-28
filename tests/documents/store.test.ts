@@ -111,7 +111,7 @@ describe("document format 5", () => {
 
     it("rejects malformed documents with the location of the problem", () => {
         expect(() => parseDocument({ format: "faustmodular-document", version: 4, name: "x", instances: [{ id: "1" }], connections: [] })).toThrow(/instances\[0\]\.name/);
-        expect(() => parseDocument({ format: "faustmodular-document", version: 6, name: "x" })).toThrow(/version 6/);
+        expect(() => parseDocument({ format: "faustmodular-document", version: 7, name: "x" })).toThrow(/version 7/);
         expect(() => parseDocument({ format: "faustmodular-document", version: 5, name: "x", instances: [], connections: [] })).toThrow(/resources/);
         expect(() => parseDocument({ format: "faustmodular-document", version: 4, name: "x", instances: [], connections: ["bad"] })).toThrow(/connections/);
         expect(parseDocument({ format: "faustmodular-document", version: 4, name: "Old", legacy: "{}" }).legacy).toBe("{}");
