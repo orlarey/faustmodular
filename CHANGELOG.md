@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.69.0 (2026-12-28)
+
+- **An experimental compiler** (`@orlarey/faustwasm` 0.25.1-exp.3, libfaust 2.97.0, from the branch
+  `master-dev-efficiency` of orlarey/faust), the same as in faustcode 0.33.0. A module can use the new primitives:
+  `ondemand`, `upsampling`, `downsampling`, `interleaved`, `oneof`, `spectral` and `convolve`; examples in `examples/` of
+  that branch. A module cannot hold the responses of `convolve` yet. A large `spectral` (N = 2048) takes about
+  ten seconds to compile, and a very wide circuit exceeds the stack of the browser.
+- The modules are compiled with `-ftz 1 -nocert`: a delay that the compiler cannot prove in range is accepted, and held in
+  range at run time.
+
 ## 3.68.0 (2026-12-27)
 
 - **The Orbit interface has the look of the panels** (faust-orbit-ui 0.5.1): it is printed on the front panel of the
