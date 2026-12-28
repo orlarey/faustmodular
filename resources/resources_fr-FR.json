@@ -3,6 +3,7 @@
   "reference": "Extension de WebAudio Playground par",
   "chrisWilson": "Chris Wilson",
   "loading": "Chargement en cours",
+  "compiling": "Compilation de {name}…",
   "drop": "Déposer ici",
   "noFileOnCloud": "Aucun fichier trouvé sur Google Drive",
   "errorObjectNotFaustCompatible": "Le contenu n'est pas compatible avec Faust",

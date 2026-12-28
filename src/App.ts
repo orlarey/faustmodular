@@ -39,6 +39,7 @@ import { Message } from "./Messages";
 import { ModuleClass } from "./Modules/ModuleClass";
 import { wrapModuleCode } from "./model/ModuleCode";
 import { QuickAdd } from "./view/QuickAdd";
+import { CompileStatus } from "./view/CompileStatus";
 import { recentKey, recentModules, recordRecent } from "./model/RecentModules";
 
 //object containg info necessary to compile faust code
@@ -106,8 +107,8 @@ export class App {
 
     // Compiles compileFaust.sourceCode and passes the factory to compileFaust.callback.
     // Does not use `this`: it is passed around as a plain function (scene, modules).
-    // The scene keeps playing: the compilation runs on the main thread, the audio in the AudioWorklet
-    // thread (FaustPlayground suspended the AudioContext, and resumed it 500 ms after the compilation).
+    // The scene keeps playing, and the page answers: the compilation runs in a worker (compiler/Compiler.ts), the audio
+    // in the AudioWorklet thread.
     async compileFaust(compileFaust: CompileFaust): Promise<void> {
 
         // Libraries are now included and loaded from the EMCC locale FS inluded in libfaust
@@ -115,16 +116,26 @@ export class App {
         // var args: string[] = ["-I", libpath, "-ftz", "2"];
 
         //try to create the wasm code/factory with the given Faust code. Then callback to function passing the factory.
+        var compiled = () => { };
         try {
-            const faustMonoDspGenerator = new faustWasmEnv.FaustMonoDspGenerator();
-            await faustMonoDspGenerator.compile(faustWasmEnv.faustCompiler, "FaustDSP", compileFaust.sourceCode, FAUST_COMPILE_OPTIONS);
-            if (!faustMonoDspGenerator.factory) throw new Error("Faust DSP is not compiled");
-            compileFaust.callback(faustMonoDspGenerator.factory);
+            const factory = await faustWasmEnv.compiler
+                .compile("FaustDSP", compileFaust.sourceCode, FAUST_COMPILE_OPTIONS, () => { compiled = CompileStatus.start(compileFaust.name) })
+                .finally(() => compiled());
+            compileFaust.callback(factory);
         } catch (error) {
             // shown by the caller (code editors), or as a message
             if (compileFaust.onError) compileFaust.onError(String(error));
             else new Message(String(error))
         }
+    }
+
+    // Compiles a program and adds its module to the scene; an error is shown, and the waiting page is left.
+    private addModule(name: string, sourceCode: string, x: number, y: number): void {
+        this.compileFaust({
+            name, sourceCode, x, y,
+            callback: (factory) => { this.createModule(factory, name, sourceCode, x, y) },
+            onError: (error) => { new Message(error); Utilitary.hideFullPageLoading(); },
+        });
     }
 
     //create Module, set the source faust code to its moduleFaust, set the faust interface , add the input output connection nodes
@@ -157,7 +168,7 @@ export class App {
             }
             module.moduleView.fModuleContainer.ondragleave = () => {
                 module.moduleView.fModuleContainer.style.opacity = "0.5";
-                module.moduleView.fModuleContainer.style.boxShadow = "0 5px 10px rgba(0, 0, 0, 0.4)";
+                module.moduleView.fModuleContainer.style.boxShadow = "";
             }
             // the current scene add the module and hide the loading page
             Utilitary.currentScene.addModule(module);
@@ -290,7 +301,7 @@ export class App {
             if (!resource || module != null) { Utilitary.hideFullPageLoading(); return; }
             var code = resource.wrapped ? wrapModuleCode(resource.name, resource.code) : resource.code;
             var rname = resource.name;
-            app.compileFaust({ name: rname, sourceCode: code, x: x, y: y, callback: (factory) => { app.createModule(factory, rname, code, x, y) } });
+            app.addModule(rname, code, x, y);
             return;
         }
         // a user module of the library ("My modules"): its latest version
@@ -303,7 +314,7 @@ export class App {
                 var name = module == null ? Utilitary.currentScene.resourceNameFor(found.name, found.code) : found.name;
                 var dsp_code = wrapModuleCode(name, found.code);
                 if (module == null) {
-                    app.compileFaust({ name, sourceCode: dsp_code, x: x, y: y, callback: (factory) => { app.createModule(factory, name, dsp_code, x, y) } });
+                    app.addModule(name, dsp_code, x, y);
                 } else {
                     module.update(found.name, dsp_code);
                 }
@@ -318,7 +329,7 @@ export class App {
             var dsp_code: string = wrapModuleCode(filename, codeFaust);
 
             if (module == null) {
-                app.compileFaust({ name: filename, sourceCode: dsp_code, x: x, y: y, callback: (factory) => { app.createModule(factory, filename, dsp_code, x, y) } });
+                app.addModule(filename, dsp_code, x, y);
             } else {
                 module.update(filename, dsp_code);
             }
@@ -330,7 +341,7 @@ export class App {
         var name = module ? "TEXT" : Utilitary.currentScene.resourceNameFor("TEXT", dsp_code);
         dsp_code = wrapModuleCode(name, dsp_code);
         if (!module) {
-            app.compileFaust({ name, sourceCode: dsp_code, x: x, y: y, callback: (factory) => { app.createModule(factory, name, dsp_code, x, y) } });
+            app.addModule(name, dsp_code, x, y);
         } else {
             module.update("TEXT", dsp_code);
         }
@@ -366,7 +377,7 @@ export class App {
             dsp_code = wrapModuleCode(filename, String(reader.result));
 
             if (!module && type == "dsp") {
-                this.compileFaust({ name: filename, sourceCode: dsp_code, x: x, y: y, callback: (factory) => { this.createModule(factory, filename, dsp_code, x, y) } });
+                this.addModule(filename, dsp_code, x, y);
             } else if (type == "dsp") {
                 module!.update(filename, dsp_code);
             } else if (type == "json") {
@@ -411,7 +422,7 @@ export class App {
         var modules: ModuleClass[] = Utilitary.currentScene.getModules();
         for (var i = 0; i < modules.length; i++) {
             modules[i].moduleView.fModuleContainer.style.opacity = "1";
-            modules[i].moduleView.fModuleContainer.style.boxShadow = "0 5px 10px rgba(0, 0, 0, 0.4)"
+            modules[i].moduleView.fModuleContainer.style.boxShadow = "";
         }
     }
 

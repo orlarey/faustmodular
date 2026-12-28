@@ -4,7 +4,7 @@
 	The colours are tokens: the rest of the file only uses them. */
 
 :root {
-	--fp-bg: #1f1f1f;
+	--fp-bg: #2e2f32;			/* light enough for the shadows of the modules */
 	--fp-grid: rgba(255, 255, 255, 0.035);
 	--fp-panel: #141922;
 	--fp-panel-soft: #121720;
@@ -403,6 +403,38 @@ div#loadingTextBig {
 	border-top-color: var(--fp-accent);
 	animation: fp-spin 0.8s linear infinite;
 }
+/* What is compiled (view/CompileStatus.ts): a pill at the bottom of the stage, or in the middle of the waiting page, in
+   place of its spinner and its text */
+#compileStatus {
+	position: fixed;
+	left: 50%;
+	bottom: 20px;
+	z-index: 1001;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 16px 8px 12px;
+	border-radius: 20px;
+	background: var(--fp-panel);
+	border: 1px solid var(--fp-accent-border-soft);
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+	color: var(--fp-title);
+	font: 600 12px var(--fp-sans);
+	font-variant-numeric: tabular-nums;
+	transform: translateX(-50%);
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+}
+#compileStatus.shown {
+	opacity: 1;
+	visibility: visible;
+	transition: opacity 200ms ease 300ms;
+}
+#loadingPage.shown ~ #compileStatus { top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+#loadingPage:has(~ #compileStatus.shown) > * { visibility: hidden; }
+#compileStatus .loading-spinner { width: 14px; height: 14px; margin: 0; border-width: 2px; }
+#compileStatus:not(.shown) .loading-spinner { animation: none; }
 div#loadingPage:not(.shown) .loading-spinner {
 	animation: none;			/* no work while hidden */
 }
@@ -1360,9 +1392,9 @@ li.libraryFamily.selected {
 	background:
 		linear-gradient(135deg, transparent 0 55%, var(--fp-accent) 55% 62%, transparent 62% 72%, var(--fp-accent) 72% 79%, transparent 79%);
 }
-/* the widgets of the other view of a Scope */
+/* the widgets of the other view of a Scope: not shown, whatever the display of their parts (Modular.css) */
 .widget.display-off {
-	display: none;
+	display: none !important;
 }
 
 /* Buttons: centered on their own row, half the width of the module, spaced as the other widgets */

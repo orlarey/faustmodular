@@ -13,6 +13,7 @@ export class Resources {
     reference: string;
     chrisWilson: string;
     loading: string;
+    compiling: string;
     drop: string;
 
     //drive Api message

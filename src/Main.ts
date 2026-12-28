@@ -25,13 +25,15 @@ import { Documents } from "./documents/Documents";
 import { ResourceLink } from "./documents/ResourceLink";
 import { shippedEnvironment } from "./documents/Environment";
 import { DspMeter } from "./audio/DspMeter";
+import { Compiler } from "./compiler/Compiler";
 
 //@ts-ignore
 declare const faust: never;
 
 export let faustWasmEnv: {
     faustwasm: typeof faustwasm;
-    faustCompiler: FaustCompiler;
+    faustCompiler: FaustCompiler;       // in the page: its version, its libraries
+    compiler: Compiler;                 // compiles the modules, in a worker
     FaustMonoDspGenerator: typeof FaustMonoDspGenerator;
     FaustPolyDspGenerator: typeof FaustPolyDspGenerator;
     ab2str: typeof ab2str;
@@ -51,9 +53,11 @@ export async function init(): Promise<void> {
     const faustModule = await instantiateFaustModuleFromFile(jsURL, dataURL, wasmURL);
     const libFaust = new LibFaust(faustModule);
     const faustCompiler = new FaustCompiler(libFaust);
+    const absolute = (address: string) => new URL(address, document.baseURI).href;
     faustWasmEnv = {
         faustwasm,
         faustCompiler,
+        compiler: new Compiler({ js: absolute(jsURL), data: absolute(dataURL), wasm: absolute(wasmURL) }, faustCompiler),
         FaustMonoDspGenerator,
         FaustPolyDspGenerator,
         ab2str,

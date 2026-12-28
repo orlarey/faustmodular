@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.70.0 (2026-12-28)
+
+- **The page stays alive while a module is compiled**: libfaust runs in a worker (`src/compiler`), and what is compiled is
+  shown with the time elapsed, "Compiling spectralFreeze… 4 s" (`src/view/CompileStatus.ts`). A large `spectral` still takes about fifteen
+  seconds, but while the code of a module is recompiled the rest of the scene can be used. A program that the worker cannot
+  compile is compiled in the page, as before.
+- **The modules have a thickness**: the lower side of the panel is seen, and they cast a shadow on the stage, which is a
+  lighter grey so that it shows (`--mod-relief`, `css/Modular.css`; `--fp-bg`, `css/Theme.css`).
+- **A module added whose code does not compile no longer leaves the page blocked** by the waiting page.
+- The Scope no longer shows the settings of the waveform under those of the spectrum, nor the reverse (since 3.66.0).
+- Tests: `tests/e2e/compile-status.test.ts`.
+
 ## 3.69.0 (2026-12-28)
 
 - **An experimental compiler** (`@orlarey/faustwasm` 0.25.1-exp.3, libfaust 2.97.0, from the branch

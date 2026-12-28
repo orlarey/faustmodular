@@ -16,6 +16,12 @@
 	--mod-2: #d2d2d0;
 	--mod-3: #c8c8c6;
 	--mod-4: #bebebc;
+	/* the thickness of the panel, lit from above as its controls: its lower side, darker downwards, the line where it
+	   touches the rack, then its shadow on it */
+	--mod-relief:
+		0 1px 0 #bdbdbb, 0 2px 0 #a6a6a4, 0 3px 0 #8f8f8d, 0 4px 0 #787876, 0 5px 0 #5e5e5c,
+		0 6px 2px rgba(0, 0, 0, 0.75), 0 12px 14px rgba(0, 0, 0, 0.45), 0 22px 34px rgba(0, 0, 0, 0.4);
+	box-shadow: var(--mod-relief);
 	color: var(--mod-ink);
 	isolation: isolate;				/* its jacks are not seen through a module over it */
 }
@@ -61,9 +67,10 @@
 .moduleFaust > .edit:hover, .moduleFaust > .duplicate:hover, .moduleFaust > .orbit-toggle:hover {
 	background-color: rgba(0, 0, 0, 0.12);
 }
-.moduleFaust.selected {
-	box-shadow: 0 0 0 2px var(--mod-light), 0 6px 18px rgba(0, 0, 0, 0.5);
-}
+.moduleFaust.selected { box-shadow: 0 0 0 2px var(--mod-light), var(--mod-relief); }
+.moduleFaust.compiling { box-shadow: 0 0 0 3px rgba(255, 179, 92, 0.6), var(--mod-relief); }
+.moduleFaust.bus-target { box-shadow: 0 0 0 3px var(--fp-accent), var(--mod-relief); }
+.moduleFaust.audio-failed { box-shadow: 0 0 0 2px rgba(255, 90, 90, 0.75), var(--mod-relief); }
 #moduleInput, #moduleOutput {
 	background: var(--mod-0);
 }
