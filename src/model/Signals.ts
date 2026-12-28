@@ -1,6 +1,6 @@
 /*				SIGNALS.TS
-    The nature of the signal of a cable, that gives it its colour: a sound, a pitch, a gate (a trigger, a clock) or a
-    control (an envelope, an LFO, a velocity). It is that of its source, wherever it goes:
+    The nature of the signal of a cable, that gives it its colour: a sound, a pitch, a gate (a trigger), a clock or
+    a control (an envelope, an LFO, a velocity). It is that of its source, wherever it goes:
 
     1. what the module declares: declare signals "pitch; gate";   (in the order of its outputs; one alone is that of all)
     2. the name of the output: declare outlets "envelope";
@@ -8,18 +8,19 @@
        changes a signal, not its nature;
     4. a sound.
 
-    The colours are those of the book Patch & Tweak: yellow for a sound, blue for a control, red for a gate, grey for a
-    pitch (css/Modular.css).
+    The colours are those of the book Patch & Tweak: yellow for a sound, blue for a control, red for a gate, green for
+    a clock, grey for a pitch (css/Modular.css). The book dashes the clocks: here, dashes tell a cable that closes a cycle.
 */
 
 import type { ModuleId, PortRef } from "./Patch";
 
-export type Signal = "audio" | "pitch" | "gate" | "control";
-const SIGNALS: Signal[] = ["audio", "pitch", "gate", "control"];
+export type Signal = "audio" | "pitch" | "gate" | "clock" | "control";
+const SIGNALS: Signal[] = ["audio", "pitch", "gate", "clock", "control"];
 
 const NAMES: Array<[Signal, RegExp]> = [
     ["pitch", /^(pitch|note|notes|1?\s?v\/?oct(ave)?)$/],
-    ["gate", /^(gates?|trig(ger)?s?|clocks?|clk|reset|run|start|stop|end|rise|fall|pulses?|sync|beats?|bars?|\/\d+|and|x?or|not a|a[<>]b)$/],
+    ["gate", /^(gates?|trig(ger)?s?|reset|run|start|stop|end|rise|fall|pulses?|and|x?or|not a|a[<>]b)$/],
+    ["clock", /^(clocks?|clk|sync|beats?|bars?|\/\d+)$/],
     ["control", /^(env(elope)?s?|lfos?|velocity|vel|mod(ulation)?|aftertouch|pressure|bend|cv|control|random|level|rms|ramp)$/],
     ["audio", /^(audio|sound|left|right|l|r|mid|side|low|high|low mid|high mid|wet|dry|sine|triangle|saw(tooth)?|square|white|pink|red|violet|blue|noise)$/],
 ];

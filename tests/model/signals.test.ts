@@ -8,7 +8,8 @@ describe("the nature of a signal", () => {
     it("is told by the name of the output", () => {
         const named = (s: string | null, ...names: string[]) => names.forEach((n) => expect(signalOfName(n), n).toBe(s));
         named("pitch", "pitch", "Pitch", "V/oct", "1V/oct", "pitch 2");
-        named("gate", "gate", "Trigger", "clock", "/8", "not A", "A>B", "gate 1");
+        named("gate", "gate", "Trigger", "reset", "not A", "A>B", "gate 1");
+        named("clock", "clock", "Clock 2", "/8");
         named("control", "envelope", "LFO", "velocity", "aftertouch", "env2");
         named("audio", "audio", "left", "saw", "low mid");
         named(null, "out", "mix", "1", "4", "", "max");
@@ -42,6 +43,8 @@ describe("the nature of a signal", () => {
         for (const f of readdirSync(path.join(root, "modulation")).filter((f) => f.endsWith(".dsp"))) {
             expect(told(`modulation/${f}`).every((s) => s && s != "audio"), f).toBe(true);
         }
+        expect([told("modulation/Clock.dsp"), told("modular/Divider.dsp")]).toEqual([["clock"], Array(4).fill("clock")]);
+        expect(told("modular/SyncClock.dsp")).toEqual(["clock", "gate", "gate"]);
         expect([told("modular/Sequencer.dsp"), told("modular/MidiCV.dsp"), told("modular/RandomValues.dsp"), told("modular/SampleHold.dsp"), told("modular/VCO.dsp")]).toEqual(
             [["pitch", "gate"], ["pitch", "gate", "control", "control", "control"], Array(4).fill("control"), ["control"], Array(4).fill("audio")]);
     });

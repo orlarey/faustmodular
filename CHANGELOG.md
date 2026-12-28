@@ -2,8 +2,8 @@
 
 ## 3.74.0 (2026-12-28)
 
-- **The colour of a cable tells its signal** (`src/model/Signals.ts`): yellow for a sound, red for a gate, a
-  trigger or a clock, blue for a control (envelope, LFO, velocity), grey for a pitch, as in the book *Patch & Tweak*. It is that of the source: the name of the output
+- **The colour of a cable tells its signal** (`src/model/Signals.ts`): yellow for a sound, red for a gate or a
+  trigger, green for a clock, blue for a control (envelope, LFO, velocity), grey for a pitch: the colours of the book *Patch & Tweak*. It is that of the source: the name of the output
   (`declare outlets "pitch; gate";`), or what the module declares (`declare signals "control";`); a module that does not
   change the nature of a signal (an offset, a mixer) gives the colour of what comes in. The cables are opaque.
 - **A cable can be unplugged at one end and plugged elsewhere.** A drag from an input that has a cable takes its plug; a drag from

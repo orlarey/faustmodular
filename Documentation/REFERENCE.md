@@ -22,7 +22,7 @@ input and output modules have as many ports as the audio devices have channels.
 
 The cables are over all the modules. They are cords, a little longer than the distance
 between their ends, that hang and swing (`src/view/Cords.ts`), of the colour of the signal of their source: yellow for
-a sound, grey for a pitch, red for a gate or a clock, blue for a control (`src/model/Signals.ts`: `declare outlets`,
+a sound, grey for a pitch, red for a gate, green for a clock, blue for a control (`src/model/Signals.ts`: `declare outlets`,
 `declare signals`); the controls they cover can still be used. To delete a cable, click it
 outside of the modules.
 

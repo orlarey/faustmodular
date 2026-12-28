@@ -236,6 +236,7 @@
 [data-signal="audio"] { --signal: #f2c500; }
 [data-signal="pitch"] { --signal: #7b8589; }
 [data-signal="gate"] { --signal: #d9402f; }
+[data-signal="clock"] { --signal: #3aa520; }
 [data-signal="control"] { --signal: #2f7fd8; }
 .front-cable { fill: none; stroke: var(--signal, #7b8589); stroke-width: 5; stroke-linecap: round; opacity: 1; }
 .front-cable-modulation { stroke-width: 4; }
