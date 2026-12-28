@@ -13,7 +13,9 @@ language: fr
 - **Le modèle** — un rack, sa liste de modules, les règles.
 - **La hauteur** — celle du module le plus haut, 480 pixels au moins.
 - **Le dessin** — le cadre, la place libre, les câbles qui pendent.
-- **La barre de titre** — le nom, les presets, débrancher, exporter.
+- **La barre de titre** — marche et arrêt, le nom, les presets, débrancher, exporter.
+- **Les entrées et les sorties audio** — les modules Input et Output, le volume général.
+- **Arrêter un rack** — le fondu, l'état gelé, la reprise.
 - **Les gestes** — créer, ranger, sortir, déplacer, supprimer.
 - **Les commandes existantes** — sélection, copie, zoom, loupe, historique.
 - **Le stockage** — le document, le fichier exporté, les anciennes scènes.
@@ -27,7 +29,9 @@ language: fr
 
 Un **rack** est une liste de modules Faust, placés côte à côte de gauche à droite dans un cadre. Il leur donne à tous la même hauteur, celle du plus haut. On le déplace d'un geste, et la scène l'enregistre.
 
-Un rack est une affaire de disposition. **Il ne change ni le son, ni les câbles, ni le code des modules** : y ranger un module ne le recompile pas et ne coupe pas l'audio.
+Ranger un module dans un rack en marche est une affaire de disposition. **Cela ne change ni le son, ni les câbles, ni le code des modules** : rien n'est recompilé et l'audio n'est pas coupé.
+
+Avec ses entrées et ses sorties, un rack est un **objet sonore autonome**. On l'arrête, on le remet en marche, on l'emporte dans une autre scène.
 
 Une scène contient autant de racks que l'on veut, et des modules libres à côté.
 
@@ -39,13 +43,13 @@ Une scène contient autant de racks que l'on veut, et des modules libres à côt
 
 ```adt
 Scene  ::= Scene(modules, connections, racks)
-Rack   ::= Rack(id, name, x, y, modules, presets)   (* modules : liste ordonnée d'identifiants *)
+Rack   ::= Rack(id, name, x, y, on, modules, presets)   (* modules : liste ordonnée ; on : en marche *)
 Preset ::= Preset(name, values)                     (* values : module → réglage → valeur *)
 ```
 
 **K1 — Un seul rack.** Un module est libre, ou dans un seul rack, à une seule place.
 
-**K2 — Les modules Faust.** Seuls les modules Faust entrent dans un rack. L'entrée et la sortie audio de la scène restent libres.
+**K2 — Tous les modules.** Tout module peut entrer dans un rack. L'entrée et la sortie audio sont des modules Faust comme les autres.
 
 **K3 — Pas de trous.** Deux modules voisins se touchent. Retirer un module rapproche ceux qui suivent, en ajouter un les écarte.
 
@@ -90,7 +94,8 @@ Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 
 # La barre de titre
 
-- **Le nom** est à gauche. Un double clic le change : Entrée le garde, Échap l'abandonne. Deux racks d'une scène ont des noms différents.
+- **Marche et arrêt** : un bouton, tout à gauche, vert quand le rack est en marche.
+- **Le nom** est à côté. Un double clic le change : Entrée le garde, Échap l'abandonne. Deux racks d'une scène ont des noms différents.
 - **Les presets** sont au centre : le preset courant, les flèches qui passent de l'un à l'autre, et **+** qui en crée un avec les réglages actuels. Un point signale que les réglages ont changé depuis. Le menu du preset permet de l'enregistrer de nouveau, de le renommer et de le supprimer.
 - **Les commandes** sont à droite : débrancher, exporter, dupliquer, supprimer le rack avec ses modules.
 
@@ -101,6 +106,73 @@ Leur interface sera reprise pour tenir dans 480 pixels, à part de ce travail.
 **Débrancher** retire tous les câbles du rack, y compris vers l'extérieur et ceux des modulations. Le menu du rack propose aussi de ne retirer que les câbles internes.
 
 **Exporter** écrit un fichier `.jfaust` avec les modules, leurs réglages, les câbles internes, le nom et les presets. Ouvert ou déposé sur une scène, ce fichier **ajoute** le rack à la scène.
+
+# Les entrées et les sorties audio
+
+L'entrée et la sortie audio d'une scène sont deux modules de la bibliothèque, **Input** et **Output**, écrits en Faust. Ils se rangent dans un rack, se dupliquent, se suppriment et se modifient comme les autres. Leurs réglages entrent dans les presets et peuvent être modulés : une enveloppe sur le niveau d'Output en fait un fondu.
+
+![Maquette de deux racks avec leurs entrées et leurs sorties](images/rack-io.png)
+
+*Maquette : le rack « Basse acide » est en marche et contient sa sortie. Le rack « Voix » a son entrée et sa sortie ; il est à l'arrêt. Le volume général est dans la barre d'outils.*
+
+```tsv
+module	prises	réglages
+Input	deux sorties, gauche et droite	gain de −20 à +40 dB, muet, paire de canaux, deux vumètres
+Output	deux entrées, gauche et droite	niveau de 0 à 100 %, muet, paire de canaux, deux vumètres
+```
+
+Le niveau v d'Output donne le gain (v / 100)², comme le volume général : 1 à 100 %, environ −12 dB à 50 %.
+
+**E1 — La liaison avec la carte son.** Deux déclarations relient un module à la carte son, sans prise ni câble visible :
+
+- `declare microphone "8";` : les 8 dernières entrées du programme reçoivent les canaux 1 à 8 du micro ;
+- `declare speakers "8";` : les 8 dernières sorties du programme vont aux canaux 1 à 8 de la carte son.
+
+Tout module peut les employer. On peut donc écrire sa propre sortie, avec un filtre ou un compresseur.
+
+**E2 — Les canaux.** Le choix de la paire (1-2, 3-4, 5-6, 7-8) est fait par le code Faust du module. Un canal que la carte son n'a pas reste muet, et le module le signale par une bordure rouge et une bulle d'aide. Un micro à un seul canal alimente les canaux 1 et 2.
+
+**E3 — Plusieurs sorties.** Les sorties d'une scène s'additionnent, canal par canal, avant le volume général.
+
+**E4 — Plusieurs entrées.** Toutes les entrées reçoivent le même micro. Le navigateur le demande quand un câble part d'un module Input en marche. Il est refermé une seconde après que le dernier de ces câbles est retiré.
+
+**E5 — Le volume général** est dans la barre d'outils : un curseur, et un haut-parleur qui coupe ou rend le son d'un clic. Il est propre au navigateur, et n'est pas enregistré dans la scène. Le limiteur de sécurité le suit et protège l'ensemble des sorties ; le haut-parleur devient corail quand il agit.
+
+**E6 — Une scène neuve** contient un module Output libre. Input s'ajoute depuis la bibliothèque. Une scène sans Output est permise, et muette.
+
+**E7 — *Relier aux haut-parleurs*,** dans le menu d'un module ou d'une prise, choisit la sortie dans cet ordre :
+
+1. l'Output du rack où se trouve le module ;
+2. l'Output libre le plus proche ;
+3. un nouvel Output, placé à droite du module.
+
+# Arrêter un rack
+
+Le bouton de marche arrête le rack entier. À l'arrêt, ses modules sont assombris ; ses câbles restent en place.
+
+**A1 — La frontière.** Les signaux coupés sont ceux qui sortent du rack : les liaisons de ses modules avec la carte son, et ses câbles vers l'extérieur, modulations comprises. Un module extérieur reçoit alors zéro.
+
+**A2 — Le fondu.** À la frontière, les signaux descendent à zéro en une demi-seconde. Ils remontent de même à la remise en marche. Un nouvel appui pendant un fondu l'inverse, depuis la valeur atteinte.
+
+**A3 — Le gel.** Une fois le fondu terminé, les modules du rack sont suspendus : ils ne sont plus calculés, et gardent leur état. À la remise en marche ils reprennent où ils en étaient.
+
+**A4 — L'horloge partagée.** Un module relié à l'horloge de la scène la retrouve à sa position courante. Un rack qui joue sur cette horloge reprend donc en mesure.
+
+**A5 — Pendant l'arrêt,** on peut tourner les boutons, rappeler un preset, câbler et modifier le code. Les changements s'entendent à la remise en marche.
+
+**A6 — Changer de rack.** Un module rangé dans un rack à l'arrêt s'arrête, avec le même fondu. Un module sorti d'un rack à l'arrêt se remet en marche. Défaire un rack à l'arrêt remet ses modules en marche.
+
+**A7 — L'état est enregistré** avec la scène et dans le rack exporté. Arrêter et remettre en marche sont des étapes de l'historique.
+
+**Ce que l'arrêt économise.** Mesure faite dans Chromium sur un Mac M1, avec douze modules de 60 oscillateurs filtrés chacun :
+
+```tsv
+situation	charge du processeur audio
+douze modules en marche	47 %
+câbles coupés à la frontière	3 à 4 %
+```
+
+Pendant la coupure, un compteur placé dans un module n'avance plus ; il reprend ensuite de la valeur où il s'était arrêté.
 
 # Les gestes
 
@@ -138,7 +210,7 @@ Quand un rack est défait, ses modules restent à leur place et reprennent leur 
 - **Historique.** Chaque geste est une étape : créer, ranger, sortir, déplacer, défaire. Annuler rend au rack sa place et son ordre.
 - **Zoom ajusté à la fenêtre et barres de défilement** : le rack compte avec son cadre.
 - **Loupe** : elle fonctionne dans un rack comme sur un module libre.
-- **Export en Faust.** Le programme produit est le même avec ou sans rack.
+- **Export en Faust.** Le programme produit est le même avec ou sans rack. Les canaux du micro deviennent ses entrées, et ses sorties sont la somme des modules Output. Les racks à l'arrêt n'y sont pas.
 
 # Le stockage
 
@@ -146,23 +218,29 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 
 ```json
 "racks": [
-  { "id": "r1", "name": "Basse", "x": 60, "y": 110, "modules": ["m3", "m7", "m4"],
+  { "id": "r1", "name": "Basse", "x": 60, "y": 110, "on": true, "modules": ["m3", "m7", "m4"],
     "presets": [ { "name": "Doux", "values": { "m3": { "/VCF/Cutoff": 800 } } } ],
     "preset": "Doux" }
 ]
 ```
 
-- La table est absente quand la scène n'a pas de rack. La scène garde alors son format actuel, que les versions précédentes savent lire.
-- Une scène avec des racks prend le numéro de format suivant. Une version plus ancienne de faustmodular la refuse, au lieu de l'ouvrir et d'en perdre les racks.
+- La table est absente quand la scène n'a pas de rack. `on` est absent quand le rack est en marche.
+- Input et Output sont enregistrés comme les autres modules, avec leur code et leurs réglages. Le format prend le numéro suivant : 6 pour le fichier, 7 pour le document. Une version de faustmodular qui ne le connaît pas refuse la scène.
 - **À l'ouverture**, un identifiant inconnu, ou déjà présent dans un autre rack, est ignoré avec un avertissement. Le reste de la scène s'ouvre.
-- Les scènes existantes s'ouvrent sans changement.
+- **Les formats précédents** ont une entrée et une sortie fixes. Elles sont converties à l'ouverture :
+    - la sortie devient un module Output, à la même place, avec les mêmes câbles ;
+    - ses canaux au-delà de 2 deviennent d'autres modules Output, un par paire utilisée, placés dessous ;
+    - l'entrée devient un module Input si un câble en part, et disparaît sinon.
+
+  Le son produit est le même.
 
 # Hors périmètre
 
 - Reprendre l'interface des modules de plus de 480 pixels.
 - Des racks à plusieurs étages.
 - Une couleur pour chaque rack, des panneaux vides entre les modules.
-- Le rack exporté en un seul programme Faust.
+- Le rack exporté en un seul programme Faust, en plugin ou en application.
+- Le concert : la durée du fondu, un niveau par rack, l'arrivée d'un rack à l'arrêt sur la scène, la préécoute au casque.
 - Publier un rack dans un magasin, comme un instrument prêt à l'emploi.
 
 # Décisions
@@ -171,7 +249,10 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 - Les modules se touchent, sans trous.
 - Défaire un rack conserve ses modules.
 - Tous les câbles pendent, selon la même règle.
-- L'entrée et la sortie audio restent hors des racks.
+- L'entrée et la sortie audio sont des modules Faust de la bibliothèque, en autant d'exemplaires que l'on veut.
+- Le volume général et le limiteur sont dans la barre d'outils, uniques.
+- Une scène neuve a un Output et pas d'Input.
+- Arrêter un rack coupe tout ce qui en sort, puis gèle ses modules.
 
 # Critères d'acceptation
 
@@ -185,19 +266,29 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 - [ ] Défaire un rack : aucun module ne recouvre son voisin.
 - [ ] Annuler et rétablir chaque geste redonne la même scène.
 - [ ] Une scène avec deux racks, enregistrée, exportée puis rouverte, est identique.
-- [ ] Une scène sans rack s'exporte dans le format actuel. Une scène au format actuel s'ouvre sans changement.
 - [ ] Un fichier dont un rack cite un module inconnu s'ouvre, avec un avertissement.
 - [ ] Entre deux modules d'un même rack séparés par un troisième, le câble passe sous la rangée de prises de celui-ci.
 - [ ] Rappeler un preset redonne les réglages et les profondeurs, sans recompiler ; le point apparaît au premier réglage changé.
 - [ ] Un rack exporté puis déposé sur une autre scène s'y ajoute, avec ses câbles internes et ses presets, même si un nom de module y est déjà pris.
 - [ ] Débrancher un rack, puis annuler, redonne tous ses câbles.
 - [ ] Une fois les câbles immobiles, plus rien n'est redessiné.
+- [ ] Une scène d'un format précédent, convertie, donne le même rendu à 0,01 dB près, une fois passé le lissage du niveau au démarrage, y compris avec quatre canaux de sortie.
+- [ ] Deux Output sur la même paire s'additionnent ; sur deux paires, chacun n'alimente que la sienne.
+- [ ] Le niveau d'Output modulé par un LFO suit le LFO.
+- [ ] Le micro n'est demandé qu'au premier câble partant d'un Input, une seule fois pour deux Input, et il est refermé après le dernier.
+- [ ] Un module écrit avec `declare speakers` s'entend sans autre réglage.
+- [ ] Arrêter un rack : sa sortie descend sans saut, puis vaut exactement zéro, et un compteur placé dans un module n'avance plus.
+- [ ] Remettre en marche : le compteur reprend à la valeur suivante ; une séquence sur l'horloge partagée est en mesure.
+- [ ] Un module hors du rack, câblé depuis un rack à l'arrêt, reçoit zéro et continue d'être calculé.
+- [ ] Appuyer deux fois pendant le fondu ne produit ni clic ni état faux.
+- [ ] Un preset rappelé pendant l'arrêt est appliqué à la remise en marche.
+- [ ] Une scène avec un rack à l'arrêt, enregistrée puis rouverte, reste muette de ce rack jusqu'à sa remise en marche.
 
 # Plan de réalisation
 
-1. **Le modèle** : `model/Racks.ts`, sans affichage et testé seul (ranger, retirer, calculer la hauteur et les places), puis le format et l'historique.
-2. **L'affichage** : le cadre, l'extension des modules, les câbles qui pendent.
-3. **Les gestes** : créer, ranger avec le trait, sortir, déplacer, défaire.
-4. **Les commandes** : dupliquer, copier et coller un rack, l'ajout rapide dans la place libre, les menus en français et en anglais.
+1. **La liaison avec la carte son** : `declare microphone` et `declare speakers`, puis les modules Input et Output dans la bibliothèque.
+2. **La conversion** : le nouveau format, les scènes précédentes, l'historique, l'export en Faust.
+3. **Le volume général** dans la barre d'outils, et la commande *Relier aux haut-parleurs*.
+4. **L'arrêt** : le fondu à la frontière, le gel, le bouton, l'enregistrement de l'état.
 
-L'étape 3 suffit pour essayer les racks. L'étape 4 est nécessaire avant de les publier.
+Les étapes 1 à 3 forment une version publiable. L'étape 4 en forme une seconde.
