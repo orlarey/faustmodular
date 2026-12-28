@@ -204,9 +204,9 @@ const shots = {
         const m = await voice(page);
         await page.evaluate(() => globalThis.faustPlayground.scene.setView(0.42, 150, 140));
         await page.waitForTimeout(300);
-        const vcf = await box(page, await selector(page, m.vcf));
-        await page.mouse.move(vcf.x + vcf.width / 2, vcf.y + vcf.height * 0.4, { steps: 4 });
-        await page.waitForTimeout(700);
+        const knob = await box(page, `${await selector(page, m.vcf)} :is(svg.knob, input[type=range])`);
+        await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2, { steps: 4 });
+        await page.waitForTimeout(1000);
         await page.screenshot({ path: path.join(out, "magnifier.png") });
         await context.close();
     },

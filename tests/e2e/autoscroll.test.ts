@@ -99,9 +99,10 @@ describe("autoscroll", () => {
 
     it("a magnified module moved keeps its size while the stage scrolls", async () => {
         const { context, page, errors, sel } = await open(0.45);
-        const box = (await page.locator(sel).boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y + 20, { steps: 3 });
-        await page.waitForTimeout(500);
+        // at rest on a control (view/Magnifier.ts)
+        const box = (await page.locator(`${sel} .control-group :is(svg.knob, input[type=range], select):visible`).first().boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
+        await page.waitForTimeout(900);
         expect(await page.locator(sel).evaluate((e) => e.classList.contains("magnified"))).toBe(true);
         const big = (await page.locator(sel).boundingBox())!;
         // by the middle of its title (its icons are on the left)

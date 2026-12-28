@@ -28,7 +28,7 @@
     Modulation cables end on these ports; dropping a cable on one adds a source to the modulation.
 */
 
-import { Magnifier, TOP } from "./Magnifier";
+import { CONTROLS, Magnifier, TOP } from "./Magnifier";
 import { AutoScroll } from "./AutoScroll";
 import type { ModulationMode } from "../model/Modulation";
 import { defaultDepth, depthRange, hasDepth } from "../model/Modulation";
@@ -172,10 +172,12 @@ export class PatchView {
             }
             return null;
         },
-        // the whole band of the title, its buttons included
-        onTitle: (container, x, y) => {
-            const title = container.querySelector(":scope > .module-title");
-            return title !== null && y < title.getBoundingClientRect().bottom;
+        // what is on top there: not a control under a jack, or under a menu
+        controlAt: (x, y) => {
+            const part = document.elementFromPoint(x, y)?.closest(CONTROLS);
+            const container = part?.closest<HTMLElement>(".moduleFaust");
+            if (!part || !container || !this.fContainers.has(container)) return null;
+            return { container, control: part.closest(".control-group") ?? part };
         },
         state: () => this.fModuleDrags.size > 0 || this.fDepthDrags.size > 0 || this.fBand ? "frozen" : this.fCableDrags.size > 0 ? "cable" : "free",
         redraw: (container) => {

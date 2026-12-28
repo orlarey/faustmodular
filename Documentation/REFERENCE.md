@@ -65,13 +65,14 @@ outside of the modules.
   + ⤢ buttons of the header zoom out, back to 100%, in, and fit the scene in the window. The browser remembers
   the view (zoom and position) of each document: opened again, after a reload or from the Documents, a
   document is shown as it was left (`localStorage`, as the volume: a setting of the view, not of the scene).
-- Zoomed out under 75 %, the module under the pointer is shown at its real size after 250 ms, above the
-  others, as in the Dock of macOS (the point under the pointer stays, the module is kept inside the window):
-  its widgets work, and it goes back when the pointer leaves it. While a cable is drawn, the module under it is
-  magnified too, so that a widget can be aimed at. The title bar does not magnify: a module taken by its title
-  is moved at its size on the stage, among the others, however far the stage is zoomed out. A module already
-  magnified and then moved keeps its size (it is aligned at its size on the stage) and goes back when the pointer
-  leaves it. Zooming or moving the stage ends it (`src/view/Magnifier.ts`).
+- Zoomed out under 75 %, a module is shown at its real size, above the others, once the pointer has rested for 600 ms
+  on one of its controls: a slider, a knob, a button, a menu, a value, a meter, the screen of a Scope, an Orbit (the
+  point under the pointer stays, the module is kept inside the window). Its widgets work, and it goes back when the
+  pointer leaves it. The panel, the title and the jacks do not magnify, nor does a pointer that passes: the modules are
+  moved and connected at their size on the stage, however far it is zoomed out. A cable being drawn, held still on
+  a control, magnifies its module too, so that the control can be aimed at. A control used before it is magnified answers
+  at once, and does not magnify its module while the pointer stays on it. A module already magnified and then moved
+  keeps its size (it is aligned at its size on the stage) and goes back when the pointer leaves it. Zooming or moving the stage ends it (`src/view/Magnifier.ts`).
 - **The ports lit by their signal** (3.61.0, `src/view/PortMeters.ts`), discreetly: a glow inside a port, whose
   opacity follows its level, from −48 dB (off) to 0 dB (at most 40 % of white; 35 % of amber for a modulation port),
   rising at once and falling in about 150 ms. An output is metered by an `AnalyserNode` of 2048 samples on its

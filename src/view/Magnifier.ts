@@ -1,23 +1,31 @@
 /*				MAGNIFIER.TS
-    The magnifier of the modules, as the Dock of macOS: when the stage is zoomed out (under 75 %), the module
-    under the pointer is shown at its real size (100 % on the screen) after 250 ms, above the others, without
-    moving them. It is the module itself, scaled: its widgets, its value fields, its Orbit work; its cables
-    and ports follow it. The point under the pointer stays in place; the module is moved back into the window
-    if it would leave it, and made smaller if it would not fit.
+    The magnifier of the modules: when the stage is zoomed out (under 75 %), a module is shown at its real size (100 %
+    on the screen), above the others, without moving them, once the pointer has rested on one of its controls. It is
+    the module itself, scaled: its widgets, its value fields, its Orbit work; its cables and ports follow it. The
+    point under the pointer stays in place; the module is moved back into the window if it would leave it, and made
+    smaller if it would not fit.
 
-    The title bar does not magnify: a module taken by its title is moved at its size on the stage, among the
-    others, so that a patch can be reorganised however far it is zoomed out. (While a cable is drawn, the title
-    magnifies as the rest: there is nothing to move.) A module already magnified stays so under its title.
+    To rest is not to move by more than 4 pixels for 600 ms. A control is what is set or read: a slider, a knob, a
+    button, a menu, a value, a meter, the screen of a Scope, an Orbit. The rest of the module (its panel, its title, its jacks)
+    never magnifies it, nor does a pointer that passes: the modules are moved and connected at their size on the
+    stage. The same holds while a cable is drawn: held still on a control, it magnifies its module, so that the control can
+    be aimed at (a modulation).
 
-    It stays while the pointer is on it and goes back when the pointer leaves it. While a button is pressed (a
-    slider moved, a module moved, a selection drawn) nothing changes, except while a cable is drawn: the
-    module under the cable is magnified, so that its widgets can be aimed at. A module moved keeps its size,
-    as when a widget is used: it is moved magnified, and aligned at its size on the stage (PatchView). It goes
-    back when the stage is zoomed or moved.
+    A control used before it is magnified answers at once, and does not magnify its module afterwards, as long as the
+    pointer stays on it.
+
+    A module stays magnified while the pointer is on it, whatever is under it, and goes back when the pointer leaves
+    it. While a button is pressed (a slider moved, a module moved, a selection drawn) nothing changes, except while a
+    cable is drawn. A magnified module that is moved keeps its size, and is aligned at its size on the stage
+    (PatchView). It goes back when the stage is zoomed or moved.
 */
 
 export const MAGNIFY_BELOW = 0.75;      // the zoom of the stage under which the modules are magnified
-export const MAGNIFY_DELAY = 250;       // ms on a module before it is magnified
+export const MAGNIFY_DELAY = 600;       // ms at rest on a control before its module is magnified
+export const REST = 4;                  // px the pointer may move and still be at rest
+// what is set or read in a module
+export const CONTROLS = [".control-group :is(input, select, svg.knob, .value, .entry-box, .choice-radios, .led, .bar-track)",
+    ".display-frame", ".orbit-frame"].join(",");
 const MARGIN = 8;                       // px between a magnified module and the edges of the window
 export const TOP = 48;                  // px of the toolbar, not covered
 const GLIDE = 120;                      // ms of the change of size
@@ -25,15 +33,16 @@ const GLIDE = 120;                      // ms of the change of size
 export interface MagnifierHost {
     zoom(): number;                                         // of the stage
     containerAt(clientX: number, clientY: number): HTMLElement | null;  // the module under a point
-    onTitle(container: HTMLElement, clientX: number, clientY: number): boolean;  // a point of its title bar
+    controlAt(clientX: number, clientY: number): { container: HTMLElement; control: Element } | null;  // its control there
     state(): "free" | "frozen" | "cable";                   // a drag of the stage: nothing changes, but a cable
     redraw(container: HTMLElement): void;                   // its ports and cables, where it is shown
 }
 
 export class Magnifier {
     private fActive: HTMLElement | null = null;
-    private fCandidate: HTMLElement | null = null;
-    private fTimer = 0;
+    private fTimer = 0;                             // 0: the pointer does not rest on a control
+    private fRest = { x: 0, y: 0 };                 // where it rests
+    private fUsed: Element | null = null;           // the control pressed, until the pointer leaves it
     private fLast = { x: 0, y: 0 };
     private fButtons = 0;
 
@@ -43,6 +52,11 @@ export class Magnifier {
             this.fLast = { x: e.clientX, y: e.clientY };
             this.fButtons = e.buttons;
             this.update();
+        }, true);
+        document.addEventListener("pointerdown", (e) => {
+            if (e.pointerType == "touch") return;
+            this.cancel();
+            this.fUsed = this.fHost.controlAt(e.clientX, e.clientY)?.control ?? null;
         }, true);
         document.addEventListener("pointerleave", () => this.release());
         window.addEventListener("blur", () => this.release());
@@ -61,43 +75,41 @@ export class Magnifier {
 
     private cancel(): void {
         window.clearTimeout(this.fTimer);
-        this.fCandidate = null;
+        this.fTimer = 0;
+    }
+
+    // A button pressed (a slider moved, a drag): nothing changes, except while a cable is drawn.
+    private held(): boolean {
+        const state = this.fHost.state();
+        return state == "frozen" || (this.fButtons != 0 && state != "cable");
     }
 
     private update(): void {
-        // a button pressed (a slider moved, a drag): nothing changes, except while a cable is drawn
-        const state = this.fHost.state();
-        if (state == "frozen" || (this.fButtons != 0 && state != "cable")) return;
+        if (this.held()) return;
         if (this.fHost.zoom() >= MAGNIFY_BELOW) {
             this.release();
             return;
         }
-        const hit = this.fHost.containerAt(this.fLast.x, this.fLast.y);
-        if (hit && hit === this.fActive) {
+        const { x, y } = this.fLast;
+        if (this.fActive) {
+            if (this.fHost.containerAt(x, y) === this.fActive) return;
+            this.shrink();
+        }
+        const control = this.fHost.controlAt(x, y)?.control ?? null;
+        if (control !== this.fUsed) this.fUsed = null;
+        if (!control || this.fUsed) {
             this.cancel();
             return;
         }
-        if (this.fActive) this.shrink();
-        if (!hit || this.taken(hit, state)) {
-            this.cancel();
-            return;
-        }
-        if (hit === this.fCandidate) return;
+        if (this.fTimer && Math.hypot(x - this.fRest.x, y - this.fRest.y) <= REST) return;
         this.cancel();
-        this.fCandidate = hit;
+        this.fRest = { x, y };
         this.fTimer = window.setTimeout(() => {
-            if (this.fCandidate !== hit || !hit.isConnected) return;
-            this.fCandidate = null;
-            const now = this.fHost.state();
-            if (now == "frozen" || (this.fButtons != 0 && now != "cable") || this.fHost.zoom() >= MAGNIFY_BELOW) return;
-            if (this.fHost.containerAt(this.fLast.x, this.fLast.y) !== hit || this.taken(hit, now)) return;
-            this.magnify(hit, this.fLast.x, this.fLast.y);
+            this.fTimer = 0;
+            if (this.held() || this.fHost.zoom() >= MAGNIFY_BELOW) return;
+            const hit = this.fHost.controlAt(this.fLast.x, this.fLast.y);
+            if (hit) this.magnify(hit.container, this.fLast.x, this.fLast.y);
         }, MAGNIFY_DELAY);
-    }
-
-    // On its title bar, a module is about to be moved: it keeps its size on the stage.
-    private taken(container: HTMLElement, state: string): boolean {
-        return state != "cable" && this.fHost.onTitle(container, this.fLast.x, this.fLast.y);
     }
 
     // The module at 100 % on the screen around a point, kept inside the window.

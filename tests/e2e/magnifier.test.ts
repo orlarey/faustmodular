@@ -1,8 +1,9 @@
-// The magnifier (src/view/Magnifier.ts): zoomed out under 75 %, the module under the pointer is shown at its
-// real size after 250 ms, above the others, and goes back when the pointer leaves it; it stays usable (a
-// slider moved, even out of it); a module moved keeps its size, as a widget used, and is aligned at its size
-// on the stage; while a cable is drawn, the module under it is magnified, so that a widget can be aimed at
-// (a modulation). The title bar does not magnify: the modules are reorganised at their size on the stage.
+// The magnifier (src/view/Magnifier.ts): zoomed out under 75 %, a module is shown at its real size, above the others, once
+// the pointer has rested for 600 ms on one of its controls, and goes back when the pointer leaves it. Its panel, its
+// title and its jacks do not magnify it, nor does a pointer that passes: the modules are moved and connected at their
+// size on the stage. It stays usable (a slider moved, even out of it); a module moved keeps its size, as a widget used,
+// and is aligned at its size on the stage; a cable held still on a control magnifies its module, so that the control can
+// be aimed at (a modulation).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, Browser, BrowserContext, Page } from "playwright";
 import { createServer, ViteDevServer } from "vite";
@@ -54,26 +55,35 @@ const shown = (page: Page, sel: string) => page.evaluate((s) => {
     return { magnified: e.classList.contains("magnified"), width: r.width, height: r.height, real: e.offsetWidth, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
 }, sel);
 
+const magnified = async (page: Page, sel: string) => (await shown(page, sel)).magnified;
+const centre = async (page: Page, sel: string) => {
+    const box = (await page.locator(sel).first().boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+const KNOB = " .control-knob svg.knob";
+const REST = 900;       // ms: more than the 600 of the magnifier
+
 describe("magnifier", () => {
     it("does nothing at 75 % and more", async () => {
         const { context, page, errors, comp } = await open(0.8);
         const sel = await selector(page, comp);
-        const box = (await page.locator(sel).boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
-        await page.waitForTimeout(500);
+        const knob = await centre(page, sel + KNOB);
+        await page.mouse.move(knob.x, knob.y, { steps: 3 });
+        await page.waitForTimeout(REST);
         expect((await shown(page, sel)).magnified).toBe(false);
         expect(errors).toEqual([]);
         await context.close();
     }, 120_000);
 
-    it("shows the module under the pointer at its real size after 250 ms, inside the window, until the pointer leaves", async () => {
+    it("shows a module at its real size once the pointer has rested 600 ms on a control, inside the window, until the pointer leaves", async () => {
         const { context, page, errors, comp } = await open(0.45);
         const sel = await selector(page, comp);
         const small = await shown(page, sel);
-        await page.mouse.move(small.left + small.width / 2, small.top + 40, { steps: 3 });
-        await page.waitForTimeout(120);
+        const knob = await centre(page, sel + KNOB);
+        await page.mouse.move(knob.x, knob.y, { steps: 3 });
+        await page.waitForTimeout(350);
         expect((await shown(page, sel)).magnified).toBe(false);
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(550);
         const big = await shown(page, sel);
         expect(big.magnified).toBe(true);
         expect(big.width).toBeCloseTo(big.real, 0);         // 100 % on the screen
@@ -102,9 +112,9 @@ describe("magnifier", () => {
     it("stays usable: a slider moved, even out of the module; a module moved keeps its size", async () => {
         const { context, page, errors, comp } = await open(0.45);
         const sel = await selector(page, comp);
-        const small = await shown(page, sel);
-        await page.mouse.move(small.left + small.width / 2, small.top + small.height / 2, { steps: 3 });
-        await page.waitForTimeout(450);
+        const knob = await centre(page, sel + KNOB);
+        await page.mouse.move(knob.x, knob.y, { steps: 3 });
+        await page.waitForTimeout(REST);
         expect((await shown(page, sel)).magnified).toBe(true);
         // the Makeup Gain slider, dragged to the left and out of the module
         const slider = page.locator(`${sel} .control-group:not(.control-knob) input[type=range]`).last();
@@ -147,7 +157,7 @@ describe("magnifier", () => {
         await context.close();
     }, 120_000);
 
-    it("does not magnify under the title bar: the module is moved at its size on the stage", async () => {
+    it("does not magnify under the title bar, the panel, the jacks: the module is moved at its size on the stage", async () => {
         const { context, page, errors, comp } = await open(0.3);
         const sel = await selector(page, comp);
         const small = await shown(page, sel);
@@ -172,10 +182,17 @@ describe("magnifier", () => {
         await page.waitForTimeout(500);
         expect((await shown(page, sel)).magnified).toBe(false);
         expect(((await place()) - x0) * 0.3).toBeGreaterThan(70);
-        // from the title to the settings: magnified; back on the title of the magnified module: it stays so
-        const now = await shown(page, sel);
-        await page.mouse.move(cx, now.top + now.height / 2, { steps: 3 });
-        await page.waitForTimeout(500);
+        // at rest on a jack, on a screw of the panel: nothing
+        const jack = await centre(page, `${sel} .port-output`), edge = await shown(page, sel);
+        for (const [px, py] of [[jack.x, jack.y], [edge.left + 5, edge.bottom - 3]]) {
+            await page.mouse.move(px, py, { steps: 3 });
+            await page.waitForTimeout(REST);
+            expect(await magnified(page, sel)).toBe(false);
+        }
+        // on a control: magnified; back on the title of the magnified module: it stays so
+        const knob = await centre(page, sel + KNOB);
+        await page.mouse.move(knob.x, knob.y, { steps: 3 });
+        await page.waitForTimeout(REST);
         expect((await shown(page, sel)).magnified).toBe(true);
         const big = (await page.locator(`${sel} > .module-title`).boundingBox())!;
         await page.mouse.move(big.x + big.width / 2, big.y + big.height / 2, { steps: 4 });
@@ -185,16 +202,93 @@ describe("magnifier", () => {
         await context.close();
     }, 120_000);
 
-    it("magnifies the module under a cable being drawn: a knob aimed at, a modulation", async () => {
+    it("does not magnify under a pointer that moves, even on one control, nor after a control was used", async () => {
+        const { context, page, errors, sine } = await open(0.6);
+        const sel = await selector(page, sine);
+        const range = (await page.locator(`${sel} input[type=range]`).first().boundingBox())!;
+        const y = range.y + range.height / 2, left = range.x + 8, right = range.x + range.width - 8;
+        // to and fro along the slider for 1.5 s
+        for (let k = 0; k < 30; k++) {
+            await page.mouse.move(k % 2 ? right : left, y, { steps: 2 });
+            await page.waitForTimeout(50);
+            expect(await magnified(page, sel)).toBe(false);
+        }
+        // a click on it sets it at once; the pointer stays on it: no magnifier
+        const value = () => page.evaluate((m) => Number((globalThis as any).faustPlayground.scene.getModuleById(m).moduleControles[0].value), sine);
+        const before = await value();
+        await page.mouse.move((left + right) / 2, y);
+        await page.mouse.down();
+        await page.mouse.up();
+        expect(await value()).not.toBe(before);
+        await page.mouse.move((left + right) / 2 + 2, y);
+        await page.waitForTimeout(REST);
+        expect(await magnified(page, sel)).toBe(false);
+        // left, then back at rest on it: magnified
+        const out = await shown(page, sel);
+        await page.mouse.move(out.left - 30, out.top - 30, { steps: 3 });
+        await page.mouse.move((left + right) / 2, y, { steps: 3 });
+        await page.waitForTimeout(REST);
+        expect(await magnified(page, sel)).toBe(true);
+        expect(errors).toEqual([]);
+        await context.close();
+    }, 120_000);
+
+    it("takes the screen of a Scope, a menu, a check box, a value and an Orbit for controls, not a name", async () => {
+        const { context, page, errors, comp } = await open(0.45);
+        const scope = await page.evaluate(async () => {
+            const scene = (globalThis as any).faustPlayground.scene;
+            const code = await (await fetch("faust-modules/display/Scope.dsp")).text();
+            const id = (await scene.addModuleFromCode("Scope", code, { x: 1300, y: 100 })).moduleId;
+            scene.setView(0.45, 100, 100);
+            return id as string;
+        });
+        await page.waitForTimeout(300);
+        const scopeSel = await selector(page, scope), compSel = await selector(page, comp);
+        const rests = async (sel: string, part: string) => {
+            await page.mouse.move(5, 790, { steps: 3 });        // out of all the modules
+            await page.waitForTimeout(300);
+            const c = await centre(page, `${sel} ${part}`);
+            await page.mouse.move(c.x, c.y, { steps: 3 });
+            await page.waitForTimeout(REST);
+            return magnified(page, sel);
+        };
+        expect(await rests(scopeSel, ".display-frame")).toBe(true);
+        expect(await rests(scopeSel, "select.choice-menu")).toBe(true);
+        expect(await rests(scopeSel, ".control-fader .value")).toBe(true);
+        expect(await rests(scopeSel, ".control-fader .label")).toBe(false);
+        expect(await rests(compSel, ".control-checkbox .led")).toBe(true);
+        await page.mouse.move(5, 790, { steps: 3 });
+        await page.locator(`${compSel} > .orbit-toggle`).click();
+        await page.waitForSelector(`${compSel} .orbit-frame`);
+        expect(await rests(compSel, ".orbit-frame")).toBe(true);
+        expect(errors).toEqual([]);
+        await context.close();
+    }, 120_000);
+
+    it("connects two jacks without magnifying, however long the cable is held over them", async () => {
+        const { context, page, errors, sine, comp } = await open(0.45);
+        const compSel = await selector(page, comp);
+        const from = await centre(page, `${await selector(page, sine)} .port-output`), to = await centre(page, `${compSel} .port-input`);
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 10 });
+        await page.waitForTimeout(REST);
+        expect(await magnified(page, compSel)).toBe(false);
+        await page.mouse.up();
+        expect(await page.evaluate((m) => (globalThis as any).faustPlayground.scene.patch.connectionsTo(m).length, comp)).toBe(1);
+        expect(errors).toEqual([]);
+        await context.close();
+    }, 120_000);
+
+    it("magnifies the module under a cable held still on a control: a knob aimed at, a modulation", async () => {
         const { context, page, errors, sine, comp } = await open(0.45);
         const sineSel = await selector(page, sine), compSel = await selector(page, comp);
         const port = (await page.locator(`${sineSel} .port-output`).first().boundingBox())!;
-        const target = await shown(page, compSel);
+        const target = await centre(page, compSel + KNOB);
         await page.mouse.move(port.x + port.width / 2, port.y + port.height / 2);
         await page.mouse.down();
-        await page.mouse.move(target.left + target.width / 2, target.top + target.height / 2, { steps: 8 });
-        await page.mouse.move(target.left + target.width / 2 + 2, target.top + target.height / 2, { steps: 2 });
-        await page.waitForTimeout(450);
+        await page.mouse.move(target.x, target.y, { steps: 8 });
+        await page.waitForTimeout(REST);
         expect((await shown(page, compSel)).magnified).toBe(true);
         // the Ratio knob, at its real size
         const knob = (await page.locator(`${compSel} .control-knob svg.knob`).first().boundingBox())!;

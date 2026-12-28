@@ -135,8 +135,9 @@ You can also:
   after a dropout of the audio device; its tooltip gives the dropouts. Near 100 %, the sound breaks up.
 - A browser tab runs **about 120 Faust modules** at most (a limit of the browser on WebAssembly memories): past it,
   a new module stays silent, outlined in red, and you are told; remove modules and they start again.
-- Zoomed out, the module under the pointer is **magnified** to its real size: you can read and play it
-  without zooming in. Its title bar does not magnify it: take a module by its title to reorganise the patch. While you draw a cable, it lets you aim at a precise setting.
+- Zoomed out, rest the pointer on a control: its module is **magnified** to its real size, and you can read and play it
+  without zooming in. Elsewhere on a module, nothing changes: move and connect the modules as they are. With a cable in
+  hand, rest on a control to aim at it.
 - Modules snap to the **edges and centres** of the others while you move them (Alt: no snapping).
 - Drag a rectangle on the empty stage, or Shift-click, to select several modules.
 - **Undo** anything with Ctrl/Cmd-Z.

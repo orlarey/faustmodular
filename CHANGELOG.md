@@ -8,6 +8,10 @@
   compile is compiled in the page, as before.
 - **The modules have a thickness**: the lower side of the panel is seen, and they cast a shadow on the stage, which is a
   lighter grey so that it shows (`--mod-relief`, `css/Modular.css`; `--fp-bg`, `css/Theme.css`).
+- **The magnifier no longer comes in the way of moving and connecting modules**: zoomed out, a module is magnified only
+  once the pointer has rested for 600 ms on one of its controls (a slider, a knob, a button, a menu, a value, a meter, the screen of a Scope,
+  an Orbit), a cable in hand or not. Its panel, its title and its jacks never magnify it; it took 250 ms anywhere but on the
+  title, the pointer moving or not. A control used at once does not magnify its module afterwards.
 - **A module added whose code does not compile no longer leaves the page blocked** by the waiting page.
 - The Scope no longer shows the settings of the waveform under those of the spectrum, nor the reverse (since 3.66.0).
 - Tests: `tests/e2e/compile-status.test.ts`.
