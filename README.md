@@ -125,7 +125,8 @@ You can also:
 
 ## Large patches
 
-- **Zoom** with Ctrl/Cmd + the wheel (or a pinch), move with the wheel; ⤢ fits the whole patch in the window.
+- **Zoom** with Ctrl/Cmd + the wheel (or a pinch); **move** with the wheel (Shift: horizontally), the arrows, the scrollbars, or by
+  hand: hold Space (or the middle button) and drag. ⤢ fits the whole patch in the window.
   Each scene opens again at the zoom and place you left it.
 - The **ports glow softly** with their signal, so you see what plays (right click the stage: *Animate the ports*,
   to turn it off).
@@ -218,7 +219,7 @@ can open them; a name taken by another code asks what to do.
 | Type a value | double click it |
 | Depth of a modulation | drag its port vertically (Shift: finer; double click: default) |
 | Volume / mute | drag the speaker vertically / double click it |
-| Zoom / move | Ctrl/Cmd + wheel, pinch / wheel; or drag to an edge |
+| Zoom / move | Ctrl/Cmd + wheel, pinch / wheel, arrows, scrollbars, Space + drag; or drag to an edge |
 | Select | rectangle on the stage, Shift-click |
 | Move without snapping | Alt while dragging |
 | Undo / redo | Ctrl/Cmd-Z / Ctrl/Cmd-Shift-Z |

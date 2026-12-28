@@ -65,6 +65,10 @@ outside of the modules.
   + ⤢ buttons of the header zoom out, back to 100%, in, and fit the scene in the window. The browser remembers
   the view (zoom and position) of each document: opened again, after a reload or from the Documents, a
   document is shown as it was left (`localStorage`, as the volume: a setting of the view, not of the scene).
+- The stage is also moved by its two scrollbars, always there (they cover the modules, with half a window of room around
+  them), by the arrows of the keyboard (60 pixels; most of a window with Shift; a slider that has the focus keeps them),
+  by the hand (Space held, or the middle button, and a drag, over the modules too), and horizontally by Shift + wheel
+  (`src/view/StageScroll.ts`). The page itself never scrolls.
 - Zoomed out under 75 %, a module is shown at its real size, above the others, once the pointer has rested for 600 ms
   on one of its controls: a slider, a knob, a button, a menu, a value, a meter, the screen of a Scope, an Orbit (the
   point under the pointer stays, the module is kept inside the window). Its widgets work, and it goes back when the

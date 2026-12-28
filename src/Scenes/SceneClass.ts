@@ -28,6 +28,7 @@ import { ModuleClass } from "../Modules/ModuleClass";
 import { setControlerValue } from "../Modules/FaustInterface";
 import { CompileFaust, PositionModule, Utilitary } from "../Utilitary";
 import { PatchView } from "../view/PatchView";
+import { StageScroll } from "../view/StageScroll";
 import { MenuItem, shortcut, showContextMenu } from "../view/ContextMenu";
 import { rewrapModuleCode, unwrapModuleCode, userCode, userError, wrapModuleCode } from "../model/ModuleCode";
 import { History } from "./History";
@@ -207,9 +208,18 @@ export class Scene {
             if (e.ctrlKey || e.metaKey) {
                 this.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01));
             } else {
-                this.setView(this.fView.zoom, this.fView.x - e.deltaX, this.fView.y - e.deltaY);
+                // Shift: horizontally, for a mouse whose wheel only turns one way (some browsers already do it)
+                var [dx, dy] = e.shiftKey && e.deltaX == 0 ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+                this.setView(this.fView.zoom, this.fView.x - dx, this.fView.y - dy);
             }
         }, { passive: false });
+        // the scrollbars, the arrows of the keyboard, the hand (view/StageScroll.ts)
+        this.stageScroll = new StageScroll(this.sceneView.fSceneContainer, {
+            view: () => this.fView,
+            pan: (dx, dy) => this.setView(this.fView.zoom, this.fView.x + dx, this.fView.y + dy),
+            boxes: () => this.moduleBoxes(),
+        });
+        this.patch.subscribe(() => this.stageScroll!.update());
         this.setView(1, 0, 0);
         // the view of the document opened (documents/Documents.ts emits documentchange)
         document.addEventListener("documentchange", () => this.recallView());
@@ -257,6 +267,7 @@ export class Scene {
     static ZOOM_MIN = 0.2;
     static ZOOM_MAX = 3;
     private fView = { zoom: 1, x: 0, y: 0 };
+    private stageScroll?: StageScroll;
     private fViewDocument: string | null = null;   // the document whose view is shown, and remembered
     private fViewTimer = 0;
 
@@ -276,6 +287,7 @@ export class Scene {
         // the grid of the background follows
         document.body.style.backgroundSize = `${24 * zoom}px ${24 * zoom}px`;
         document.body.style.backgroundPosition = `${x}px ${y}px`;
+        this.stageScroll?.update();
         if (!keepMagnified) this.patchView.magnifier.release(true);
         this.patchView.zoom = zoom;
         this.patchView.redrawAll();
@@ -318,15 +330,20 @@ export class Scene {
         this.zoomAt(window.innerWidth / 2, window.innerHeight / 2, factor);
     }
 
+    // The modules on the stage, the physical ones included.
+    private moduleBoxes(): Array<{ x: number; y: number; width: number; height: number }> {
+        return [...this.fModuleList, this.fAudioInput, this.fAudioOutput].filter(Boolean).map((m) => {
+            var c = m.moduleView.getModuleContainer();
+            return { x: m.moduleView.x, y: m.moduleView.y, width: c.offsetWidth, height: c.offsetHeight };
+        });
+    }
+
     // Shows all the modules (at most at 100%).
     fit(): void {
-        var boxes = [...this.fModuleList, this.fAudioInput, this.fAudioOutput].filter(Boolean).map((m) => {
-            var c = m.moduleView.getModuleContainer();
-            return { x: m.moduleView.x, y: m.moduleView.y, w: c.offsetWidth, h: c.offsetHeight };
-        });
+        var boxes = this.moduleBoxes();
         if (boxes.length == 0) { this.setView(1, 0, 0); return; }
         var left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y));
-        var right = Math.max(...boxes.map((b) => b.x + b.w)), bottom = Math.max(...boxes.map((b) => b.y + b.h));
+        var right = Math.max(...boxes.map((b) => b.x + b.width)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
         var header = 50, margin = 30;
         var width = window.innerWidth - 2 * margin, height = window.innerHeight - header - 2 * margin;
         var zoom = Math.min(1, width / Math.max(1, right - left), height / Math.max(1, bottom - top));

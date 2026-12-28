@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.71.0 (2026-12-28)
+
+- **The stage can always be moved, in every direction** (`src/view/StageScroll.ts`): two scrollbars that are always there; the
+  four arrows of the keyboard (by most of a window with Shift); the hand, Space held or the middle button and a drag,
+  over the modules too; Shift and the wheel, horizontally. In a slider that has the focus, the arrows still set it.
+- The page itself no longer scrolls. Its scrollbars came and went with what was beyond the right and bottom edges of the
+  window, so that the stage could often not be moved horizontally, and the toolbar left with the page.
+- Tests: `tests/e2e/stage-scroll.test.ts`, `tests/model/stage-scroll.test.ts`.
+
 ## 3.70.0 (2026-12-28)
 
 - **The page stays alive while a module is compiled**: libfaust runs in a worker (`src/compiler`), and what is compiled is

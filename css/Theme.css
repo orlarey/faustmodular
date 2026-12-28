@@ -46,7 +46,7 @@ body {
 a#signature {
 	position: fixed;
 	left: 16px;
-	bottom: 14px;
+	bottom: 20px;
 	width: 44px;
 	height: 44px;
 	z-index: 1;					/* above the stage: a link to the repository (its README) */
@@ -873,6 +873,35 @@ canvas.display-canvas {
 #stage > #svgCanvas {
 	overflow: visible;
 }
+/* The page does not scroll: the stage is moved in it (view/StageScroll.ts) */
+html, body {
+	overflow: hidden;
+}
+#Normal {
+	position: relative;
+	overflow: clip;
+}
+/* Its scrollbars, along the edges */
+.stage-scrollbar {
+	position: absolute;
+	z-index: 2;
+	touch-action: none;
+}
+.stage-scrollbar.horizontal { left: 0; right: 14px; bottom: 0; height: 14px; }
+.stage-scrollbar.vertical { top: 42px; bottom: 14px; right: 0; width: 14px; }
+.stage-scrollbar > div {
+	position: absolute;
+	border-radius: 4px;
+	background: rgba(255, 255, 255, 0.2);
+	transition: background 120ms;
+}
+.stage-scrollbar.horizontal > div { top: 4px; height: 7px; }
+.stage-scrollbar.vertical > div { left: 4px; width: 7px; }
+.stage-scrollbar:hover > div { background: rgba(255, 255, 255, 0.38); }
+.stage-scrollbar.dragged > div { background: rgba(255, 255, 255, 0.55); }
+/* The hand: Space held, or the middle button */
+#Normal.hand, #Normal.hand * { cursor: grab !important; }
+#Normal.grabbing, #Normal.grabbing * { cursor: grabbing !important; }
 .zoomButton {
 	font: 12px/28px var(--fp-mono);
 	color: var(--fp-pill-text);

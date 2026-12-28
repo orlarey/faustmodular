@@ -183,7 +183,7 @@ export class App {
     ********************************************************************/
 
     //-- custom event to load file from the load menu with the file explorer
-    //Init drag and drop reactions, scroll event and body resize event to resize svg element size,
+    //Init drag and drop reactions,
     // add custom double touch event to load dsp from the library menu
     setGeneralAppListener(app: App): void {
 
@@ -216,15 +216,6 @@ export class App {
                 e.preventDefault()
             }
         }
-
-        //scroll event to check the size of the document
-        document.onscroll = () => {
-            this.checkRealWindowSize()
-        };
-
-        //resize event
-        var body: HTMLBodyElement = document.getElementsByTagName("body")[0]
-        body.onresize = () => { this.checkRealWindowSize() };
 
         window.ondrop = (e) => {
             this.styleOnDragEnd()
@@ -423,29 +414,6 @@ export class App {
         for (var i = 0; i < modules.length; i++) {
             modules[i].moduleView.fModuleContainer.style.opacity = "1";
             modules[i].moduleView.fModuleContainer.style.boxShadow = "";
-        }
-    }
-
-    //manage the window size
-    checkRealWindowSize() {
-
-        if (window.scrollX > 0) {
-            console.log(document.getElementsByTagName("html")[0]);
-            document.getElementsByTagName("html")[0].style.width = window.innerWidth + window.scrollX + "px";
-            document.getElementById("svgCanvas")!.style.width = window.innerWidth + window.scrollX + "px";
-            document.getElementById("menuContainer")!.style.width = window.innerWidth + window.scrollX + "px";
-        } else {
-
-            document.getElementsByTagName("html")[0].style.width = "100%";
-            document.getElementById("svgCanvas")!.style.width = "100%";
-            document.getElementById("menuContainer")!.style.width = "100%";
-        }
-        if (window.scrollY > 0) {
-            document.getElementsByTagName("html")[0].style.height = window.innerHeight + window.scrollY + "px";
-            document.getElementById("svgCanvas")!.style.height = window.innerHeight + window.scrollY + "px";
-        } else {
-            document.getElementsByTagName("html")[0].style.height = "100%";
-            document.getElementById("svgCanvas")!.style.height = "100%";
         }
     }
 
