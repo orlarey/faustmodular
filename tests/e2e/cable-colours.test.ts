@@ -22,7 +22,7 @@ afterAll(async () => {
     await server?.close();
 });
 
-const GREY = "rgb(123, 133, 137)", YELLOW = "rgb(226, 198, 0)", RED = "rgb(217, 64, 47)", BLUE = "rgb(47, 127, 216)";
+const SOUND = "rgb(242, 197, 0)", PITCH = "rgb(123, 133, 137)", GATE = "rgb(217, 64, 47)", CONTROL = "rgb(47, 127, 216)";
 
 describe("the colours of the cables", () => {
     it("follow the source, through the modules that do not change the signal, and change with it", async () => {
@@ -46,26 +46,26 @@ describe("the colours of the cables", () => {
             return ids;
         });
         const colour = (from: string, port = 0) => page.evaluate(([f, p]) => (globalThis as any).colour(f, p), [from, port] as const);
-        expect(await colour("Seq")).toEqual([YELLOW, YELLOW, "1"]);
-        expect(await colour("Shift")).toEqual([YELLOW, YELLOW, "1"]);
-        expect(await colour("Seq", 1)).toEqual([RED, RED, "1"]);
-        expect(await colour("Tone")).toEqual([GREY, GREY, "1"]);
+        expect(await colour("Seq")).toEqual([PITCH, PITCH, "1"]);
+        expect(await colour("Shift")).toEqual([PITCH, PITCH, "1"]);
+        expect(await colour("Seq", 1)).toEqual([GATE, GATE, "1"]);
+        expect(await colour("Tone")).toEqual([SOUND, SOUND, "1"]);
         // another source: what is further on follows
         await page.evaluate((ids) => {
             const s = (globalThis as any).faustPlayground.scene;
             s.patch.connectionsTo(ids.Shift).forEach((c: any) => s.patch.disconnect(c.id));
             s.patch.connect({ module: ids.Env, port: 0 }, { module: ids.Shift, port: 0 });
         }, ids);
-        expect(await colour("Shift")).toEqual([BLUE, BLUE, "1"]);
+        expect(await colour("Shift")).toEqual([CONTROL, CONTROL, "1"]);
         // another code, that says what its output is
         await page.evaluate((ids) => { const s = (globalThis as any).faustPlayground.scene; return s.editModuleCode(s.getModuleById(ids.Shift), 'declare signals "gate";\nprocess = _;'); }, ids);
-        expect(await colour("Shift")).toEqual([RED, RED, "1"]);
+        expect(await colour("Shift")).toEqual([GATE, GATE, "1"]);
         // in the hand
         const at = await page.evaluate((ids) => { const r = (globalThis as any).faustPlayground.scene.getModuleById(ids.Env).moduleView.getPort("out", 0).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, ids);
         await page.mouse.move(at.x, at.y);
         await page.mouse.down();
         await page.mouse.move(at.x + 100, at.y + 60, { steps: 3 });
-        expect(await page.evaluate(() => getComputedStyle(document.querySelector(".cable.dragging")!).stroke)).toBe(BLUE);
+        expect(await page.evaluate(() => getComputedStyle(document.querySelector(".cable.dragging")!).stroke)).toBe(CONTROL);
         await page.mouse.up();
     }, 60_000);
 });

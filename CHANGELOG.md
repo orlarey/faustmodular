@@ -1,14 +1,19 @@
 # Changelog
 
-## Unreleased
+## 3.74.0 (2026-12-28)
 
-- **The colour of a cable tells its signal** (`src/model/Signals.ts`): grey for a sound, yellow for a pitch, red for a gate, a
-  trigger or a clock, blue for a control (envelope, LFO, velocity). It is that of the source: the name of the output
+- **The colour of a cable tells its signal** (`src/model/Signals.ts`): yellow for a sound, red for a gate, a
+  trigger or a clock, blue for a control (envelope, LFO, velocity), grey for a pitch, as in the book *Patch & Tweak*. It is that of the source: the name of the output
   (`declare outlets "pitch; gate";`), or what the module declares (`declare signals "control";`); a module that does not
   change the nature of a signal (an offset, a mixer) gives the colour of what comes in. The cables are opaque.
+- **A cable can be unplugged at one end and plugged elsewhere.** A drag from an input that has a cable takes its plug; a drag from
+  an output adds a cable, as before; with Cmd (Ctrl on Windows and Linux), the reverse. Of several cables, the last one plugged comes,
+  thicker while the pointer is on the port; a right click on the port lists them all, to take another one in hand. Dropped on the
+  empty stage, the cable is unplugged; on its port, or on a module without a port there, it stays as it was. On the port of a
+  modulation, whose drag sets the depth, Cmd takes the cable.
 - Nine modules of the library name their outputs or declare their signals (the *Modulation* family, Random Values, Shift Register,
   SampleHold).
-- Tests: `tests/model/signals.test.ts`, `tests/e2e/cable-colours.test.ts`.
+- Tests: `tests/model/signals.test.ts`, `tests/e2e/cable-colours.test.ts`, `tests/e2e/replug.test.ts`.
 
 ## 3.73.0 (2026-12-28)
 

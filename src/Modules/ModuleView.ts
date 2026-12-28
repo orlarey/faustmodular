@@ -196,6 +196,10 @@ export class ModuleView {
     // The nature of the outputs, when the module declares it (declare signals "pitch; gate";): the colour of their cables.
     signals: Array<Signal | null> = [];
 
+    portName(dir: "in" | "out", port: number): string {
+        return this.fPortNames[dir][port] ?? "";
+    }
+
     get outlets(): string[] {
         return this.fPortNames.out;
     }

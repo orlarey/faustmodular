@@ -1432,6 +1432,12 @@ export class Scene {
                 this.outputPortMenu(outputPort.dataset.module, Number(outputPort.dataset.port), e.clientX, e.clientY);
                 return;
             }
+            // an input with cables, a modulation: its cables
+            var inputPort = (e.target as HTMLElement).closest?.(".port-input") as HTMLElement | null;
+            if (inputPort?.dataset.module !== undefined && this.patchView.cablesOf(inputPort.dataset.module, "in", Number(inputPort.dataset.port)).length > 0) {
+                this.inputPortMenu(inputPort.dataset.module, Number(inputPort.dataset.port), e.clientX, e.clientY);
+                return;
+            }
             var id = this.patchView.moduleOf(e.target as Element);
             var paste: MenuItem = { label: t().menuPaste, shortcut: shortcut("mod+V"), action: () => this.pasteFromClipboard(at) };
             var rack = id === undefined ? this.patchView.rackAt(e.clientX, e.clientY) : null;
@@ -1840,7 +1846,7 @@ export class Scene {
                 items.push({ label: t.speakersOther, enabled: reach, items: others });
             }
         }
-        items.push("separator", {
+        items.push("separator", ...this.cableItems(id, "out", port, clientX, clientY), {
             label: t.unplugOutput,
             enabled: this.patch.getConnections().some((c) => c.from.module == id && c.from.port == port),
             action: () => { this.step(() => this.unplugOutput(id, port)) },
@@ -1851,6 +1857,35 @@ export class Scene {
                 { label: t.moduleOffSpeakers, enabled: this.speakerConnections(id).length > 0, action: () => { this.step(() => this.offSpeakers([id])) } });
         }
         showContextMenu(clientX, clientY, items);
+    }
+
+    // The cables of a port, to take one in the hand and plug it elsewhere: the last one plugged first.
+    private cableItems(id: ModuleId, dir: "in" | "out", port: number, clientX: number, clientY: number): MenuItem[] {
+        var t = Utilitary.messageResource;
+        return this.patchView.cablesOf(id, dir, port).reverse().map((cable) => {
+            var end = dir == "out" ? cable.to : cable.from;
+            return {
+                label: `${t.cableMove} ${dir == "out" ? "\u2192" : "\u2190"} ${this.portName(end, dir == "out" ? "in" : "out")}`, title: t.cableMoveTitle,
+                signal: this.patchView.signalOf(cable.from), action: () => this.patchView.takeInHand(cable, dir, clientX, clientY),
+            };
+        });
+    }
+
+    // "VCF · audio", "VCF · Cutoff", "Speakers 1"
+    private portName(ref: PortRef, dir: "in" | "out"): string {
+        var t = Utilitary.messageResource, n = String(ref.port + 1);
+        if (ref.module == OUTPUT_ID) return t.cableSpeakers.replace("{n}", n);
+        if (ref.module == INPUT_ID) return t.cableMicrophone.replace("{n}", n);
+        var module = this.getModuleById(ref.module)!, modulation = dir == "in" ? this.patch.modulationAt(ref.module, ref.port) : undefined;
+        var name = modulation ? modulation.widget.split("/").pop()!.replace(/_/g, " ") : module.moduleView.portName(dir, ref.port) || n;
+        return `${module.moduleFaust.getName()} \u00b7 ${name}`;
+    }
+
+    private inputPortMenu(id: ModuleId, port: number, clientX: number, clientY: number): void {
+        showContextMenu(clientX, clientY, [
+            ...this.cableItems(id, "in", port, clientX, clientY),
+            { label: Utilitary.messageResource.unplugInput, action: () => { this.step(() => this.patchView.cablesOf(id, "in", port).forEach((c) => this.patch.disconnect(c.id))) } },
+        ]);
     }
 
     unplugModules(ids: ModuleId[]): void {

@@ -226,6 +226,11 @@ export class Resources {
     rackUnplug: string;
     rackUnplugInside: string;
     rackExport: string;
+    cableMove: string;
+    cableMoveTitle: string;
+    cableSpeakers: string;
+    cableMicrophone: string;
+    unplugInput: string;
     rackNew: string;
     rackMake: string;
     rackDissolve: string;

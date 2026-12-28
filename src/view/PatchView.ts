@@ -12,6 +12,9 @@
         - on the body of another module: bus connection between the two modules (cyclic rule);
         - on a widget (from an output): modulates the widget with the mode of its kind ("modulate"
           for sliders, "add" for pitch sliders, "linear" for [mod:lin] sliders, "drive" for buttons and checkboxes; Documentation/widget-modulation/PLAN.md);
+    - drag from an input that has a cable to take its plug: it is plugged where it is dropped, unplugged on the empty
+      stage. From an output, a drag adds a cable; with Cmd (Ctrl), the reverse. Of several cables, the last one plugged
+      comes; a right click on a port lists them (Scene.portCablesMenu), to take one in the hand, without a button pressed;
     - click on a cable to delete it.
 
     - racks (view/RackView.ts, Documentation/RACK-SPEC.md): a module dropped over a rack takes its rank there, a line
@@ -104,6 +107,7 @@ interface CableDrag {
     startX: number;
     startY: number;
     moved: boolean;             // false: a click on the port (its menu, for an output)
+    taken?: Connection;         // the cable whose plug was taken: `module`, `dir`, `port` are its end that stays
 }
 
 interface ModuleDrag {
@@ -141,6 +145,10 @@ interface BandDrag {
 }
 
 // Elements of a module that keep their own pointer behaviour (controls, buttons, editor).
+const IN_HAND = -7;                     // the pointer of a cable taken from a menu, without a button pressed
+const MAC = typeof navigator != "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+// Cmd on a Mac (where Ctrl and a click are a right click), Ctrl elsewhere
+const modKey = (e: { metaKey: boolean; ctrlKey: boolean }) => MAC ? e.metaKey : e.ctrlKey;
 const LIFT_MARGIN = 12;                 // px of a module kept under the pointer that takes it out of its rack
 const ORBIT_PORT_TOP = 13;              // from the title to the first port of a modulation, beside the keys of the Orbit
 const INTERACTIVE = "input, textarea, select, button, a, .close, .minus, .max, .edit, .update, .duplicate, .orbit-toggle, .display-grip, .orbit-frame, .value-editable, .volume-icon";
@@ -326,6 +334,9 @@ export class PatchView {
 
     // The empty stage: a click clears the selection, a drag draws a selection rectangle.
     attachStage(stage: HTMLElement): void {
+        for (const type of ["keydown", "keyup"] as const) document.addEventListener(type, (e) => {
+            if (this.fHovered && (e.key == "Meta" || e.key == "Control")) this.showReached(this.fHovered, modKey(e));
+        });
         stage.addEventListener("pointerdown", (e) => {
             if (e.pointerType == "mouse" && e.button != 0) return;
             const target = e.target as HTMLElement;
@@ -349,6 +360,7 @@ export class PatchView {
             }
             // a frame can be taken: it does not have the pointer itself
             if (e.buttons == 0) stage.classList.toggle("on-rack", !(e.target as Element).closest(".moduleFaust, .cable, .rack-bar, #menuContainer, #dialogue, .stage-scrollbar") && this.rackAt(e.clientX, e.clientY) !== null);
+            if (e.buttons == 0) this.showReached((e.target as Element).closest<HTMLElement>(".port"), modKey(e));
             if (this.fBand?.pointer != e.pointerId) return;
             this.moveBand(e);
             this.trackAutoScroll(e);
@@ -686,7 +698,7 @@ export class PatchView {
         }
     }
 
-    private signalOf(output: PortRef): Signal {
+    signalOf(output: PortRef): Signal {
         return signalOf(output, (id) => {
             const state = this.fPatch.getModule(id), view = this.fLookup(id)?.moduleView;
             if (!state || !view || state.kind != "faust") return null;
@@ -776,7 +788,10 @@ export class PatchView {
         if (e.pointerType == "mouse" && e.button != 0) return;
         const target = e.target as HTMLElement;
         const port = target.closest(".port") as HTMLElement | null;
-        if (port && port.dataset.module == module.moduleId && port.classList.contains("has-depth")) {
+        const taken = port && port.dataset.module == module.moduleId ? this.reached(port, modKey(e)) : null;
+        if (port && taken) {
+            this.takeCable(e, taken, port.dataset.dir as Dir, port);
+        } else if (port && port.dataset.module == module.moduleId && port.classList.contains("has-depth")) {
             this.startDepthDrag(e, module, port);
         } else if (port && port.dataset.module == module.moduleId) {
             this.startCableDrag(e, module, port);
@@ -867,19 +882,17 @@ export class PatchView {
         const cableDrag = this.fCableDrags.get(e.pointerId);
         if (cableDrag) {
             this.fCableDrags.delete(e.pointerId);
-            if (commit && !cableDrag.moved && cableDrag.dir == "out" && this.onOutputClick) {
+            const { module, port, taken } = cableDrag;
+            if (commit && !cableDrag.moved) {
                 // a click on an output: its menu (the speakers)
-                const { module, port } = cableDrag;
-                queueMicrotask(() => this.onOutputClick?.(module.moduleId, port, e.clientX, e.clientY));
+                const output = taken ? taken.from : { module: module.moduleId, port };
+                if ((taken ? cableDrag.dir == "in" : cableDrag.dir == "out") && this.onOutputClick) {
+                    queueMicrotask(() => this.onOutputClick?.(output.module, output.port, e.clientX, e.clientY));
+                }
             } else if (commit) {
-                this.setTarget(cableDrag, this.findTarget(cableDrag, e));
-                this.fPlugged = this.fCords.belly(cableDrag.cord);
-                this.connect(cableDrag);
-                this.fPlugged = null;
+                this.dropCable(cableDrag, e);
             }
-            this.setTarget(cableDrag, undefined);
-            this.fCords.remove(cableDrag.cord);
-            cableDrag.path.remove();
+            this.endCable(cableDrag);
         }
         this.endAutoScroll();
     }
@@ -972,21 +985,131 @@ export class PatchView {
         return layer;
     }
 
-    private startCableDrag(e: PointerEvent, module: ModuleClass, port: HTMLElement): void {
+    /******************** A CABLE PLUGGED ELSEWHERE ********************/
+
+    // The cables of a port, in the order they were plugged.
+    cablesOf(module: ModuleId, dir: Dir, port: number): Connection[] {
+        return this.fPatch.getConnections().filter((c) => { const end = dir == "out" ? c.from : c.to; return end.module == module && end.port == port; });
+    }
+
+    // The cable a drag from a port takes: the last one plugged; none when the drag adds one, or sets a depth.
+    private reached(port: HTMLElement, mod: boolean): Connection | null {
+        const dir = port.dataset.dir as Dir;
+        if (port.classList.contains("has-depth") ? !mod : (dir == "in") == mod) return null;
+        return this.cablesOf(port.dataset.module!, dir, Number(port.dataset.port)).pop() ?? null;
+    }
+
+    private fHovered: HTMLElement | null = null;
+
+    // The cable that would come is thicker, while the pointer is on its port.
+    private showReached(port: HTMLElement | null, mod: boolean): void {
+        this.fHovered = port;
+        const cable = port && this.fCableDrags.size == 0 ? this.reached(port, mod) : null;
+        document.querySelectorAll<HTMLElement>(".front-cable.reach").forEach((c) => { if (c.dataset.cable != cable?.id) c.classList.remove("reach"); });
+        if (cable) this.layer("svgFront").querySelector(`[data-cable="${CSS.escape(cable.id)}"]`)?.classList.add("reach");
+    }
+
+    // Takes the plug of a cable that is at `end`; the other one stays. `grabbed`: the port the drag starts from.
+    private takeCable(e: PointerEvent, taken: Connection, end: Dir, grabbed?: HTMLElement): void {
+        const fixed = end == "in" ? taken.from : taken.to, dir: Dir = end == "in" ? "out" : "in";
+        const module = this.fLookup(fixed.module);
+        const modulation = dir == "in" ? this.fPatch.modulationAt(fixed.module, fixed.port) : undefined;
+        const element = modulation ? this.modulationPort(fixed.module, modulation.id) : module?.moduleView.getPort(dir, fixed.port);
+        if (!module || !element) return;
+        this.showReached(null, false);
+        this.startCableDrag(e, module, element, taken, grabbed);
+    }
+
+    // The same without a button pressed, from a menu: the cable follows the pointer until a press, that drops it, or
+    // Escape, that puts it back.
+    takeInHand(taken: Connection, end: Dir, clientX: number, clientY: number): void {
+        const at = new PointerEvent("pointermove", { pointerId: IN_HAND, clientX, clientY });
+        this.takeCable(at, taken, end);
+        const drag = this.fCableDrags.get(IN_HAND);
+        if (!drag) return;
+        const finish = (e: PointerEvent | null) => {
+            document.removeEventListener("pointermove", move, true);
+            document.removeEventListener("pointerdown", press, true);
+            document.removeEventListener("keydown", key, true);
+            this.fCableDrags.delete(IN_HAND);
+            if (e) this.dropCable(drag, e);
+            this.endCable(drag);
+        };
+        const move = (e: PointerEvent) => this.moveCable(drag, e);
+        const press = (e: PointerEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            finish(e.button == 0 ? e : null);
+        };
+        const key = (e: KeyboardEvent) => { if (e.key == "Escape") { e.stopPropagation(); finish(null); } };
+        document.addEventListener("pointermove", move, true);
+        document.addEventListener("pointerdown", press, true);
+        document.addEventListener("keydown", key, true);
+    }
+
+    private hold(cable: Connection, held: boolean): void {
+        this.fCables.get(cable.id)?.classList.toggle("held", held);
+        this.layer("svgFront").querySelector(`[data-cable="${CSS.escape(cable.id)}"]`)?.classList.toggle("held", held);
+    }
+
+    private dropCable(drag: CableDrag, e: PointerEvent): void {
+        this.setTarget(drag, this.findTarget(drag, e));
+        this.fPlugged = this.fCords.belly(drag.cord);
+        if (drag.taken) this.replug(drag, drag.taken, e); else this.connect(drag);
+        this.fPlugged = null;
+    }
+
+    private endCable(drag: CableDrag): void {
+        this.setTarget(drag, undefined);
+        this.fCords.remove(drag.cord);
+        drag.path.remove();
+        if (drag.taken) this.hold(drag.taken, false);
+    }
+
+    // The plug that was taken goes to another port: the new cable first, so that a modulation whose source changes stays.
+    // To another control: unplugged first, so that its module is compiled with the new modulation only. On the empty
+    // stage it is unplugged; anywhere else it goes back.
+    private replug(drag: CableDrag, taken: Connection, e: PointerEvent): void {
+        if (!this.fPatch.getConnection(taken.id)) return;            // removed meanwhile
+        const was = drag.dir == "out" ? taken.to : taken.from;
+        let target = drag.target;
+        if (target?.kind == "bus") {
+            // on a module: its port, if it has only one
+            const { module } = target, state = this.fPatch.getModule(module)!;
+            const element = (drag.dir == "out" ? state.numInputs : state.numOutputs) == 1 ? this.fLookup(module)?.moduleView.getPort(drag.dir == "out" ? "in" : "out", 0) : undefined;
+            if (!element) return;
+            this.setTarget(drag, target = { kind: "port", element, module, port: 0 });
+        }
+        if (!target) {
+            const under = document.elementFromPoint(e.clientX, e.clientY);
+            if (under?.closest("#stage, #Normal") && !under.closest(".moduleFaust, #menuContainer, .stage-scrollbar")) this.fPatch.disconnect(taken.id);
+            return;
+        }
+        if (target.kind == "port" ? target.module == was.module && target.port == was.port
+            : target.module == was.module && this.fPatch.modulationAt(was.module, was.port)?.widget == target.widget) return;
+        if (target.kind == "widget") this.fPatch.disconnect(taken.id);
+        this.connect(drag);
+        if (this.fPatch.getConnection(taken.id)) this.fPatch.disconnect(taken.id);
+    }
+
+    private startCableDrag(e: PointerEvent, module: ModuleClass, port: HTMLElement, taken?: Connection, grabbed = port): void {
         e.stopPropagation();
-        port.setPointerCapture(e.pointerId);
+        if (e.pointerId != IN_HAND) grabbed.setPointerCapture(e.pointerId);
         const path = document.createElementNS(SVG_NS, "path") as SVGPathElement;
         path.setAttribute("class", "cable dragging");
-        if (port.dataset.dir == "out") path.dataset.signal = this.signalOf({ module: module.moduleId, port: Number(port.dataset.port) });
+        if (taken || port.dataset.dir == "out") path.dataset.signal = this.signalOf(taken?.from ?? { module: module.moduleId, port: Number(port.dataset.port) });
         this.layer("svgOver").appendChild(path);
-        const drag: CableDrag = { module, dir: port.dataset.dir as Dir, port: Number(port.dataset.port), element: port, path, cord: `hand ${e.pointerId}`, startX: e.clientX, startY: e.clientY, moved: false };
+        const drag: CableDrag = { module, dir: port.dataset.dir as Dir, port: Number(port.dataset.port), element: port, path, cord: `hand ${e.pointerId}`, startX: e.clientX, startY: e.clientY, moved: false, taken };
         this.fCableDrags.set(e.pointerId, drag);
-        this.beginAutoScroll(e);
+        if (e.pointerId == IN_HAND) drag.moved = true; else this.beginAutoScroll(e);
         this.moveCable(drag, e);
     }
 
     private moveCable(drag: CableDrag, e: PointerEvent): void {
         drag.moved ||= Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 4;
+        // a click on a port takes nothing
+        drag.path.style.visibility = drag.taken && !drag.moved ? "hidden" : "";
+        if (drag.taken && drag.moved) this.hold(drag.taken, true);
         const start = this.center(drag.element);
         const pointer = this.toCanvas(e.clientX, e.clientY);
         this.fCords.set(drag.cord, start, pointer, (d) => drag.path.setAttribute("d", d));

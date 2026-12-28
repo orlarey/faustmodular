@@ -11,6 +11,7 @@ export interface MenuCommand {
     action?: () => void;
     items?: MenuItem[];         // a submenu
     title?: string;             // tooltip
+    signal?: string;            // a dot of the colour of a signal (model/Signals.ts), before the label
     checked?: boolean;          // a state (a check mark in a column on the left of the menu)
 }
 
@@ -65,6 +66,14 @@ export function showContextMenu(clientX: number, clientY: number, items: MenuIte
                 check.textContent = item.checked ? "\u2713" : "";
                 label.prepend(check);
                 if (item.checked !== undefined) button.setAttribute("aria-checked", String(!!item.checked));
+            }
+            if (item.signal) {
+                const dot = document.createElement("span");
+                dot.className = "context-menu-signal";
+                dot.dataset.signal = item.signal;
+                // in the column of the check marks, if there is one
+                const column = label.querySelector(".context-menu-check");
+                if (column) column.append(dot); else label.prepend(dot);
             }
             button.appendChild(label);
             if (item.shortcut || item.items) {

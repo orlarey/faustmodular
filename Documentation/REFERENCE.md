@@ -21,8 +21,8 @@ hole), outputs along the right edge (a red one). The name of a port, or its numb
 input and output modules have as many ports as the audio devices have channels.
 
 The cables are over all the modules. They are cords, a little longer than the distance
-between their ends, that hang and swing (`src/view/Cords.ts`), of the colour of the signal of their source: grey for a
-sound, yellow for a pitch, red for a gate or a clock, blue for a control (`src/model/Signals.ts`: `declare outlets`,
+between their ends, that hang and swing (`src/view/Cords.ts`), of the colour of the signal of their source: yellow for
+a sound, grey for a pitch, red for a gate or a clock, blue for a control (`src/model/Signals.ts`: `declare outlets`,
 `declare signals`); the controls they cover can still be used. To delete a cable, click it
 outside of the modules.
 
@@ -35,6 +35,9 @@ outside of the modules.
   checked line unplugs), unplug this output (all its cables); for a module of several outputs, all its outputs to
   the speakers (the bus rule) or none. The module menu has these two commands too. The microphone is not sent to
   the speakers (it would ring). Each command is one step of the history.
+- To move a cable, drag it from its input: it leaves it, and goes where it is dropped, or is unplugged on the empty stage.
+  From an output, a drag adds a cable; Cmd (Ctrl) takes the last one plugged instead (on an input, it adds one). A right
+  click on a port lists its cables, to take one in hand; Escape puts it back.
 - Click on a cable to delete it. Dashed cables close a cycle and are delayed by 128 samples.
 - Release on a widget to modulate it by the signal: the mode (± modulate, + add, ~ linear FM, ⇐ drive)
   follows from the widget and its metadata, and the depth is set by a vertical drag on the modulation port

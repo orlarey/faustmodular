@@ -8,8 +8,8 @@
        changes a signal, not its nature;
     4. a sound.
 
-    The colours follow the habits of the modular synthesizers (Serge: black for the sound, blue for the control voltages,
-    red for the pulses), with one more for the pitches.
+    The colours are those of the book Patch & Tweak: yellow for a sound, blue for a control, red for a gate, grey for a
+    pitch (css/Modular.css).
 */
 
 import type { ModuleId, PortRef } from "./Patch";
