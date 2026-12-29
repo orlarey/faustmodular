@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.77.1 (2026-12-29)
+
+- **A rack stopped and started again in the middle of its fade no longer clicks**: for an instant, now and then, the sound jumped to
+  another level. Tests: `tests/e2e/rack-power.test.ts`.
+
 ## 3.77.0 (2026-12-29)
 
 - **An assistant can work in the open scene** (`Documentation/REMOTE-SPEC.md`): Claude Code, or another MCP client, reads the scene and

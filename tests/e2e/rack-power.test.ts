@@ -94,6 +94,22 @@ describe("a rack stopped", () => {
         await context.close();
     }, 90_000);
 
+    // Each time, the events of the fade are replaced while the audio thread computes it: a block between the two must not jump.
+    it("turns back in the middle of a fade without a click, forty times", async () => {
+        const { context, page } = await open();
+        const step = await page.evaluate(async () => {
+            const w = window as any, s = (globalThis as any).faustPlayground.scene;
+            const dc = await w.add("DC", "process = 0.2;", 60);
+            w.plug(dc, 0, "output", 0);
+            const rack = s.racks.create(40, 60, [dc, "output"]).id;
+            await w.level();
+            const [tape] = await w.record(6500, async () => { for (let k = 0; k < 40; k++) { s.racks.turn(rack, k % 2 == 1); await w.wait(150); } });
+            return w.step(tape);
+        });
+        expect(step).toBeLessThan(0.004);
+        await context.close();
+    }, 90_000);
+
     it("does not compute its modules; those out of it get 0 and go on; what is changed meanwhile is heard afterwards", async () => {
         const { context, page, errors } = await open();
         const r = await page.evaluate(async (COUNTER) => {

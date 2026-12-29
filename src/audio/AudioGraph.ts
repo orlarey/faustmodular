@@ -55,6 +55,8 @@ export const METER_SIZE = 2048;
 
 // The time a stopped module takes to be silent, and a started one to be back (s).
 export const POWER_FADE = 0.5;
+// A fade begins, or turns back, a moment later: its events are there before the audio thread comes to them.
+const POWER_DELAY = 0.02;
 
 // A node being faded out, until it is retired (disconnected, then handed back to be destroyed).
 interface Fading {
@@ -354,7 +356,7 @@ export class AudioGraph {
             const stopped = this.fStoppedWith(id) !== null;
             if (stopped && ports.power == "on") {
                 ports.power = "stopping";
-                ports.timer = setTimeout(() => this.freeze(id, ports), POWER_FADE * 1000 + 50);
+                ports.timer = setTimeout(() => this.freeze(id, ports), (POWER_DELAY + POWER_FADE) * 1000 + 50);
             } else if (!stopped && ports.power != "on") {
                 clearTimeout(ports.timer);
                 if (ports.power == "off") power(ports.node, true);
@@ -392,10 +394,10 @@ export class AudioGraph {
     }
 
     // Opens or closes a gate, from where it is; `silent`: nothing comes to it, a closed one is disconnected at once.
+    // The gain is never left without its events: emptied, then given new ones, it could give another value for the blocks
+    // computed in between, a click in a fade that turns back.
     private setGate(gate: Gate, open: boolean, silent: boolean): void {
         const now = this.fContext.currentTime, gain = gate.node.gain;
-        const moved = (now - gate.start) / POWER_FADE;
-        const value = gate.open ? Math.min(1, gate.from + moved) : Math.max(0, gate.from - moved);
         if (!open && silent) {
             if (!gate.plugged) return;
             gate.node.disconnect();
@@ -406,10 +408,18 @@ export class AudioGraph {
         }
         if (open) plug(gate);
         if (gate.open == open) return;
-        gain.cancelScheduledValues(0);
-        gain.setValueAtTime(value, now);
-        gain.linearRampToValueAtTime(open ? 1 : 0, now + (open ? 1 - value : value) * POWER_FADE);
-        Object.assign(gate, { open, from: value, start: now });
+        const at = now + POWER_DELAY, moved = Math.max(0, at - gate.start) / POWER_FADE;
+        const value = gate.open ? Math.min(1, gate.from + moved) : Math.max(0, gate.from - moved);
+        if (value == (gate.open ? 1 : 0)) {
+            gain.setValueAtTime(value, at);                     // the last fade is over
+        } else if (gain.cancelAndHoldAtTime) {
+            gain.cancelAndHoldAtTime(at);
+        } else {
+            gain.cancelScheduledValues(at);                     // Firefox: the same ramp, that ends here
+            gain.linearRampToValueAtTime(value, at);
+        }
+        gain.linearRampToValueAtTime(open ? 1 : 0, at + (open ? 1 - value : value) * POWER_FADE);
+        Object.assign(gate, { open, from: value, start: at });
     }
 
     // An output of a module sent to an input of a node as well (src/remote/Measure.ts), until the function returned is
