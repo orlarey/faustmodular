@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.77.0 (2026-12-29)
+
+- **An assistant can work in the open scene** (`Documentation/REMOTE-SPEC.md`): Claude Code, or another MCP client, reads the scene and
+  the library, adds modules, connects, modulates and sets them, writes Faust code, puts them in racks. A change is made whole or not at
+  all, and is one step of the history. It can measure the outputs, down to the instants of the gates, to check what it did.
+- **The Assistant panel**, a plug in the toolbar: connect, disconnect, the last changes with their undo. The page connects to nothing
+  before the click.
+- **The bridge `faustmodular-mcp`** (`mcp/`), a program on the computer between the MCP client and the page. Several assistants can use it
+  at once. It answers only the page of faustmodular.
+- **WebMCP** (an origin trial of Chrome and Edge): the same commands for the agent of the browser, without the bridge.
+- Tests: `tests/faust/scene-edit.test.ts`, `tests/e2e/assistant.test.ts`, `tests/e2e/assistant-bridge.test.ts`, `mcp/bridge_test.go`.
+
 ## 3.76.0 (2026-12-29)
 
 - **A rack can be stopped and started** (`Documentation/RACK-SPEC.md`, "Arrêter un rack"): the button on the left of its name, green

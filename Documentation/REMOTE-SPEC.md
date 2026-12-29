@@ -75,7 +75,7 @@ L'assistant monte une basse. Tout tient dans un appel à `edit_scene` :
 
 ![Le rack Basse, ses cinq modules et ses câbles](images/remote-bass.png)
 
-*Le résultat, dans faustmodular 3.76.0. Une maquette de la commande a exécuté cette liste ; l'historique a compté une seule étape.*
+*Le résultat de cet appel. L'historique compte une seule étape.*
 
 Les noms qui commencent par `$` sont provisoires : ils désignent un module avant qu'il ait reçu son identifiant. La réponse donne la correspondance :
 
@@ -130,7 +130,7 @@ La sélection permet à l'utilisateur de dire « ce module » sans donner son no
 ```tsv
 opération	arguments	effet
 add	as, library ou code ou copy, name, at	ajoute un module de la bibliothèque, d'un code Faust, ou la copie d'un module
-remove	modules	supprime des modules et leurs câbles
+remove	modules, racks	supprime des modules et leurs câbles, ou des racks avec leurs modules
 connect	from, to	relie une sortie à une entrée
 disconnect	from, to	retire ce câble
 modulate	from, to, control, mode, depth	relie une sortie à un réglage
@@ -151,7 +151,7 @@ power	rack, on	met un rack en marche, ou l'arrête
 
 **Le mode d'une modulation.** Sans `mode`, c'est celui que faustmodular choisit quand on lâche un câble sur ce réglage.
 
-**Le code.** `code` agit comme une modification faite dans faustcode : tous les exemplaires du même module changent, et la réponse les énumère.
+**Le code.** `code` agit comme une modification faite dans faustcode : tous les exemplaires du même module changent, et la réponse les énumère. *My modules* n'est pas modifié : le code reste dans la scène.
 
 ## Écouter
 
@@ -176,10 +176,13 @@ Une erreur a un code, une phrase, et de quoi se corriger :
 
 ```tsv
 code	quand	ce qui l'accompagne
+invalid	un argument manque, est mal écrit ou n'existe pas	les arguments attendus
 unknown_module	l'identifiant n'existe pas	les modules présents
+unknown_rack	le rack n'existe pas	les racks présents
 unknown_port	la prise n'existe pas	les prises du module
 unknown_control	le réglage n'existe pas	les réglages du module
 ambiguous_control	plusieurs réglages portent ce nom	leurs adresses
+not_connected	le câble à retirer n'existe pas	les câbles de la sortie
 out_of_range	la valeur sort des bornes	les bornes
 compile_error	le code Faust ne compile pas	le message du compilateur
 not_found	aucun module à ce chemin	les chemins les plus proches
@@ -188,6 +191,8 @@ failed	une autre raison	sa description
 ```
 
 Dans `edit_scene`, l'erreur donne aussi le numéro de l'opération fautive.
+
+Le pont ajoute trois erreurs : `no_page` quand aucune page n'est connectée, `page_left` quand la page part pendant un appel, et `timeout` après deux minutes.
 
 # Les règles d'une modification
 
@@ -227,7 +232,7 @@ claude mcp add faustmodular ~/bin/faustmodular-mcp
 
 **V1 — Un bouton** dans la barre d'outils ouvre le panneau *Assistant* : *Connecter*, *Déconnecter*, et le mode d'emploi du pont.
 
-**V2 — Un voyant** sur ce bouton indique l'état : gris sans connexion, vert quand un pont est relié, clignotant pendant une commande.
+**V2 — Un voyant** sur ce bouton indique l'état : gris sans connexion, vert quand un pont est relié, clignotant pendant une commande, orange quand la page attend le pont.
 
 **V3 — Un journal** dans le panneau énumère les dernières modifications avec leur `label`, par exemple « une basse ». La plus récente porte un bouton *Annuler*.
 
@@ -239,7 +244,7 @@ claude mcp add faustmodular ~/bin/faustmodular-mcp
 
 **S2 — Le pont choisit ses pages.** Il n'accepte que l'adresse de faustmodular et les pages servies par la machine elle-même. Il refuse toutes les autres d'après l'en-tête `Origin`, que le navigateur remplit et qu'une page ne peut pas changer.
 
-**S3 — Une connexion locale.** Le pont n'écoute que `127.0.0.1`, et la page refuse toute autre adresse. Chrome demande en plus à l'utilisateur d'autoriser l'accès au réseau local.
+**S3 — Une connexion locale.** Le pont n'écoute que `127.0.0.1`, et la page refuse toute autre adresse. Chrome et Edge demandent en plus à l'utilisateur d'autoriser l'accès au réseau local. Safari bloque la connexion d'une page *https* à un programme de la machine : le panneau le dit, et nomme les navigateurs qui conviennent.
 
 **S4 — Ce qui reste hors d'atteinte.** Aucune commande ne donne accès :
 
@@ -256,9 +261,9 @@ Le limiteur de la sortie générale protège les oreilles pendant les essais. L'
 
 Avec WebMCP, une page déclare ses commandes au navigateur par `document.modelContext.registerTool`. Un agent qui visite la page peut alors les appeler, sans programme à installer.
 
-faustmodular parcourt son contrat et déclare chaque commande avec la même description, les mêmes arguments et la même exécution. La lecture de la scène porte l'indication `untrustedContentHint`, qui dit à l'agent que le contenu peut venir d'inconnus.
+faustmodular parcourt son contrat et déclare chaque commande avec la même description, les mêmes arguments et la même exécution. La lecture de la scène porte l'indication `untrustedContentHint`, qui dit à l'agent que le contenu peut venir d'inconnus. Une erreur est rendue comme une réponse, dans un champ `error` : d'une exception, l'agent saurait seulement que la commande a échoué.
 
-En décembre 2026, WebMCP est en essai dans Chrome, des versions 149 à 162, et dans Edge [1, 2]. Le site doit s'inscrire à l'essai. L'agent doit être dans le navigateur, ou savoir s'y relier. La documentation consultée ne dit pas que Claude Code appelle ces commandes directement ; il peut les atteindre par `chrome-devtools-mcp`, dont l'option est expérimentale et qui donne accès à tout le navigateur [3].
+En décembre 2026, WebMCP est en essai dans Chrome, des versions 149 à 162, et dans Edge [1, 2]. Le site doit s'inscrire à l'essai ; sinon, l'utilisateur l'active dans son navigateur. L'agent doit être dans le navigateur, ou savoir s'y relier. La documentation consultée ne dit pas que Claude Code appelle ces commandes directement ; il peut les atteindre par `chrome-devtools-mcp`, dont l'option est expérimentale et qui donne accès à tout le navigateur [3].
 
 Le pont est donc le chemin principal, et WebMCP un essai qui coûte peu.
 
@@ -272,37 +277,32 @@ Le pont est donc le chemin principal, et WebMCP un essai qui coûte peu.
 
 # Décisions
 
-Retenues :
-
 - Les commandes sont dans la page, et indépendantes du chemin qui les appelle.
 - Une seule commande modifie la scène, avec une liste d'opérations.
 - Une modification est complète ou absente, et fait une seule étape de l'historique.
 - Le pont d'abord, WebMCP ensuite.
 - Un pont propre à faustmodular, indépendant de celui de faustcode.
 - La page ne se connecte que sur un geste de l'utilisateur.
-
-À valider :
-
-- Le contrat lu à l'adresse de faustmodular, plutôt que placé dans le pont.
+- Le contrat est lu à l'adresse de faustmodular, et non placé dans le pont.
 - L'assistant ne touche ni au volume général, ni au démarrage du son.
 - Le code d'un module change dans tous ses exemplaires, comme depuis faustcode.
 
 # Critères d'acceptation
 
-- [ ] L'exemple de la basse donne cinq modules, sept câbles et un rack, en une étape de l'historique.
-- [ ] *Annuler* rend exactement la scène de départ, et *Rétablir* la scène obtenue.
-- [ ] Une liste dont la dernière opération est fausse laisse la scène, le son et l'historique inchangés.
-- [ ] Une compilation de plusieurs secondes ne coupe pas l'appel en deux étapes.
-- [ ] Un réglage déplacé par l'utilisateur juste avant un appel garde sa propre étape.
-- [ ] `undo_edit` refuse d'annuler une étape de l'utilisateur.
-- [ ] Chaque code d'erreur est obtenu par un test, avec les informations annoncées.
-- [ ] Toutes les commandes répondent quand l'onglet est caché.
-- [ ] `measure` donne les instants des montées d'une horloge connue, à l'échantillon près.
-- [ ] Une page d'une autre origine reçoit une erreur 403, et ne déconnecte pas l'onglet.
-- [ ] Sans clic sur *Connecter*, la page n'ouvre aucune connexion.
-- [ ] Deux assistants lancés ensemble lisent et modifient la même scène.
-- [ ] Le premier des deux s'arrête, et l'autre continue de travailler.
-- [ ] Le pont relie la page dans Chrome, Edge, Firefox et Safari, ou le panneau dit pourquoi il ne le peut pas.
+- [x] L'exemple de la basse donne cinq modules, sept câbles et un rack, en une étape de l'historique.
+- [x] *Annuler* rend exactement la scène de départ, et *Rétablir* la scène obtenue.
+- [x] Une liste dont la dernière opération est fausse laisse la scène, le son et l'historique inchangés.
+- [x] Une compilation de plusieurs secondes ne coupe pas l'appel en deux étapes.
+- [x] Un réglage déplacé par l'utilisateur juste avant un appel garde sa propre étape.
+- [x] `undo_edit` refuse d'annuler une étape de l'utilisateur.
+- [x] Chaque code d'erreur est obtenu par un test, avec les informations annoncées.
+- [x] Toutes les commandes répondent quand l'onglet est caché.
+- [x] `measure` donne les instants des montées d'une horloge connue, à l'échantillon près.
+- [x] Une page d'une autre origine reçoit une erreur 403, et ne déconnecte pas l'onglet.
+- [x] Sans clic sur *Connecter*, la page n'ouvre aucune connexion.
+- [x] Deux assistants lancés ensemble lisent et modifient la même scène.
+- [x] Le premier des deux s'arrête, et l'autre continue de travailler.
+- [x] Le pont relie la page dans Chrome, Edge et Firefox ; dans Safari, le panneau dit pourquoi il ne le peut pas.
 - [ ] Les ponts de faustcode et de faustmodular fonctionnent en même temps, chacun avec sa page.
 
 # Plan de réalisation

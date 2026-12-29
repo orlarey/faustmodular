@@ -15,7 +15,14 @@ export class Message {
     //if one click, it stays, if double click it's removed (also the close button works)
     //fadeOutType can be eather null or "messageTransitionOutFast", to have new animation create new rules css
 
+    // While the assistant changes the scene (src/remote): the messages go to it, no window opens.
+    static redirect: ((message: string) => void) | null = null;
+
     constructor(message: string, fadeOutType?: string, duration?: number, delay?: number) {
+        if (Message.redirect) {
+            Message.redirect(message);
+            return;
+        }
         this.messageView = new MessageView();
         this.messageViewContainer = this.messageView.init();
         this.messageView.message.textContent = message;

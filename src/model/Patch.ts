@@ -417,6 +417,14 @@ export class Patch {
         return module;
     }
 
+    // The number of the next module created.
+    get nextModuleId(): number {
+        while (this.fModules.has(String(this.fNextModuleId))) {
+            this.fNextModuleId++;
+        }
+        return this.fNextModuleId;
+    }
+
     private newModuleId(): ModuleId {
         while (this.fModules.has(String(this.fNextModuleId))) {
             this.fNextModuleId++;

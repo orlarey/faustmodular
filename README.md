@@ -211,6 +211,20 @@ stores are in write): one commit each, and the link to share the scene, at that 
 with its modules (those not already public: the library of faustmodular, or already in the store), so that faustcode
 can open them; a name taken by another code asks what to do.
 
+## Working with an assistant
+
+An assistant that speaks MCP, as Claude Code, can work in the scene you have open: read it, add modules, connect and set them, write
+Faust code, and measure the signals to check what it did. You see and hear each change at once; *Undo* takes back a whole change, however
+many modules it has.
+
+1. Install the bridge, a small program on your computer: [mcp/README.md](mcp/README.md).
+2. Click the plug in the toolbar, then *Connect*. Chrome and Edge ask once for the access to the local network. Safari does not allow this
+   connection.
+3. Ask: "add an echo to the selected module", "make a bass line on this clock", "why is there no sound?"
+
+Nothing connects without this click. The assistant has no access to your other documents, to the tokens of your stores, to the volume, nor
+to the start of the sound.
+
 ## Keyboard and mouse
 
 | | |

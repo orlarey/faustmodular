@@ -1,0 +1,41 @@
+# Builds the bridge of the assistant (mcp/) for each system, and publishes a release, on a tag mcp-v<version>:
+#   git tag mcp-v0.1.0 && git push origin mcp-v0.1.0
+# The version is that of mcp/main.go.
+name: Release the bridge
+
+on:
+  push:
+    tags: ['mcp-v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mcp/go.mod
+          cache-dependency-path: mcp/go.sum
+      - name: The tag is the version of the program
+        working-directory: mcp
+        run: test "mcp-v$(go run . --version | cut -d' ' -f2)" = "$GITHUB_REF_NAME"
+      - name: Tests
+        run: make -C mcp test
+      - name: Build
+        working-directory: mcp
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64; do
+            os=${target%/*} arch=${target#*/}
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags='-s -w' -o "dist/faustmodular-mcp-$os-$arch$([ $os = windows ] && echo .exe)" .
+          done
+          ls -l dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: mcp/dist/*
+          make_latest: false
+          fail_on_unmatched_files: true

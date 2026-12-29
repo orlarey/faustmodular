@@ -47,6 +47,11 @@ export class History {
         return this.fTimer == null && this.fIndex < this.fStates.length - 1;
     }
 
+    // The state the scene is in, as recorded; null if it changed since (or before the first one).
+    get current(): string | null {
+        return this.fTimer == null && this.fIndex >= 0 ? this.fStates[this.fIndex] : null;
+    }
+
     // A new document (scene opened, application started): the current state is the only one.
     reset(): Promise<void> {
         this.cancelTimer();

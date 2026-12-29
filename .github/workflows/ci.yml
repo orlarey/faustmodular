@@ -20,12 +20,19 @@ jobs:
         with:
           node-version: 22.12.0
           cache: 'npm'
+      - name: Set up Go (the bridge of the assistant, mcp/)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: mcp/go.mod
+          cache-dependency-path: mcp/go.sum
       - name: Install dependencies
         run: npm ci
       - name: Install Chromium for the browser and end-to-end tests
         run: npx playwright install --with-deps chromium
       - name: Type check
         run: npm run typecheck
+      - name: Tests of the bridge
+        run: make -C mcp test
       - name: Tests
         run: npm test
       - name: Build

@@ -1000,6 +1000,74 @@ input.transportTempo:focus {
 .volume-value { min-width: 38px; font: 11px var(--fp-mono); font-variant-numeric: tabular-nums; }
 @media (max-width: 1450px) { .volume-value { display: none; } }			/* the tooltip gives it */
 
+/* The assistant (src/remote/AssistantPanel.ts): a plug, and its panel */
+#assistantButton {
+	display: flex;
+	margin-left: 6px;
+	padding: 4px;
+	border: none;
+	background: none;
+	color: var(--fp-text-quiet);
+	cursor: pointer;
+}
+#assistantButton svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#assistantButton:hover { color: var(--fp-text); }
+#assistantButton:focus-visible { outline: 2px solid var(--fp-accent); border-radius: 4px; }
+#assistantButton[data-state="connected"] { color: #57c97a; }
+#assistantButton[data-state="waiting"] { color: #e8a33a; }
+#assistantButton.running { animation: assistant-running 0.5s ease-in-out infinite alternate; }
+@keyframes assistant-running { to { opacity: 0.35; } }
+#assistantPanel {
+	position: fixed;
+	z-index: 1000;
+	box-sizing: border-box;
+	width: min(360px, calc(100vw - 16px));
+	max-height: calc(100vh - 70px);
+	overflow-y: auto;
+	padding: 14px 16px;
+	border: 1px solid var(--fp-border, #3a3f47);
+	border-radius: 10px;
+	background: #1d2229;
+	box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+	color: #dfe3e8;
+	font-size: 13px;
+	line-height: 1.45;
+	text-align: left;
+}
+#assistantPanel[hidden] { display: none; }
+#assistantPanel h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+#assistantPanel h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: #9aa4b0; }
+#assistantPanel p { margin: 0 0 10px; }
+#assistantPanel button { padding: 5px 12px; border: 1px solid #4a525d; border-radius: 6px; background: #2b323b; color: inherit; font: inherit; cursor: pointer; }
+#assistantPanel button:hover { background: #38414c; }
+#assistantPanel :focus-visible { outline: 2px solid var(--fp-accent); outline-offset: 1px; }
+.assistant-state::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: #6d7682; }
+.assistant-state[data-state="connected"]::before { background: #57c97a; }
+.assistant-state[data-state="waiting"]::before { background: #e8a33a; }
+.assistant-state[data-state="refused"]::before, .assistant-state[data-state="unsupported"]::before, .assistant-state[data-state="superseded"]::before { background: #ff6446; }
+.assistant-install { margin-top: 12px; }
+.assistant-install summary { cursor: pointer; }
+#assistantPanel details p { margin: 8px 0 6px; }
+.assistant-install code { display: block; padding: 7px 9px; border-radius: 6px; background: #12161b; font: 12px var(--fp-mono); overflow-wrap: anywhere; user-select: all; }
+#assistantPanel a { display: inline-block; margin: 8px 0; color: #7fb8ff; font-size: 13px; text-decoration: underline; }
+.assistant-install label { display: block; }
+.assistant-port { width: 76px; padding: 3px 6px; border: 1px solid #4a525d; border-radius: 5px; background: #12161b; color: inherit; font: 12px var(--fp-mono); }
+.assistant-journal { margin: 0; padding: 0; list-style: none; }
+.assistant-journal li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; border-top: 1px solid #2b323b; overflow-wrap: anywhere; }
+.assistant-journal .empty { color: #9aa4b0; }
+.assistant-journal button { padding: 2px 9px; font-size: 12px; }
+
+/* A module the assistant just changed (src/remote/Commands.ts): lit for a moment */
+@keyframes assistant-edit {
+	from { outline-color: rgba(120, 200, 255, 0.95); }
+	to { outline-color: rgba(120, 200, 255, 0); }
+}
+.assistant-edit {
+	outline: 3px solid transparent;
+	outline-offset: 2px;
+	animation: assistant-edit 1.6s ease-out;
+}
+
 .dspMeter.dropouts {
 	color: #ff5a5a;
 	background: rgba(255, 90, 90, 0.12);

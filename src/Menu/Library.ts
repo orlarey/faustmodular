@@ -45,6 +45,19 @@ export interface LibraryEntry {
     summary?: string;
 }
 
+// A module as the assistant sees it; `code`: its name and its code, null if they cannot be read.
+export interface RemoteModule {
+    path: string;
+    name: string;
+    family: string;
+    summary?: string;
+    description?: string;
+    functions?: string[];
+    inlets?: string[];
+    outlets?: string[];
+    code: () => Promise<{ name: string; code: string } | null>;
+}
+
 interface CatalogModule {
     path: string;
     name: string;
@@ -596,6 +609,34 @@ export class Library {
     entryFor(key: string): LibraryEntry | null {
         var m = this.allModules().find((m) => recentKey(m.href, location.href) == key);
         return m ? { name: m.name, family: m.familyLabel, href: m.href, summary: m.summary } : null;
+    }
+
+    /******************** THE ASSISTANT ********************/
+    // The modules as the assistant names them (src/remote/Commands.ts): "modular/VCO", a module delivered with the application;
+    // "scene:VCO", a resource of the scene; "user:<id>", one of My modules; "store:<owner>/<repository>/<path>", of a store followed.
+
+    remoteModules(): RemoteModule[] {
+        if (!this.fCatalog) return [];
+        const described = (path: string, m: CatalogModule, family: string, code: () => Promise<{ name: string; code: string } | null>): RemoteModule =>
+            ({ path, name: m.name, family, summary: m.summary, description: m.description, functions: m.functions, inlets: m.inlets, outlets: m.outlets, code });
+        const read = (address: string) => async () => {
+            const answer = await fetch(address);
+            return answer.ok ? { name: address.split("/").pop()!.split(".").shift()!, code: await answer.text() } : null;
+        };
+        const documents = this.documents;
+        return [
+            ...this.fCatalog.modules.filter((m) => m.family).map((m) => described(m.path.replace(/^faust-modules\//, "").replace(/\.dsp$/, ""), m, m.family!, read(m.path))),
+            ...(Utilitary.currentScene?.getResources() ?? []).map((r) => ({
+                path: "scene:" + r.name, name: r.name, family: SCENE_FAMILY, code: async () => r.wrapped ? { name: r.name, code: r.code } : null,
+            })),
+            ...(documents?.store.listModules() ?? []).map((m) => ({
+                path: "user:" + m.id, name: m.name, family: USER_FAMILY, code: () => documents!.moduleCode(m.id),
+            })),
+            ...(this.stores?.list() ?? []).flatMap((state) => (state.store?.index.modules ?? []).map((m) => {
+                const module = this.storeModule(state, m);
+                return described(`store:${state.key}/${m.path}`, module, state.key, read(module.path));
+            })),
+        ];
     }
 
     private renderResults() {

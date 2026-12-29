@@ -47,13 +47,15 @@ const channelsOf = (c: { itemParam: any }): string | undefined => (c.itemParam?.
 
 // What is needed to recreate a module from a patch file (v1 or v2).
 // A state of the scene for undo and redo (History): what the user can change.
-interface SceneSnapshot {
-    modules: Array<{
-        id: ModuleId; name: string; code: string; x: number; y: number; numInputs: number;
-        params: Record<string, number>;
-        modulations: Array<{ widget: string; spec: ModulationSpec }>;
-        view?: ModuleViewSettings;          // the Orbit and its size (the layout of its points is not undone)
-    }>;
+export interface SnapshotModule {
+    id: ModuleId; name: string; code: string; x: number; y: number; numInputs: number;
+    params: Record<string, number>;
+    modulations: Array<{ widget: string; spec: ModulationSpec }>;
+    view?: ModuleViewSettings;              // the Orbit and its size (the layout of its points is not undone)
+}
+
+export interface SceneSnapshot {
+    modules: SnapshotModule[];
     connections: string[];                                      // "from:port>to:port", sorted
     resources?: ResourceFile[];                                 // the resources of the scene, by name
     racks?: RackState[];
@@ -376,16 +378,15 @@ export class Scene {
     }
 
     // The modules on the stage, and the racks.
-    private moduleBoxes(): Array<{ x: number; y: number; width: number; height: number }> {
+    moduleBoxes(): Array<{ x: number; y: number; width: number; height: number }> {
         return this.fModuleList.map((m) => {
             var c = m.moduleView.getModuleContainer();
             return { x: m.moduleView.x, y: m.moduleView.y, width: c.offsetWidth, height: c.offsetHeight };
         }).concat(this.rackView.frames());
     }
 
-    // Shows all the modules (at most at 100%).
-    fit(): void {
-        var boxes = this.moduleBoxes();
+    // Shows all the modules (at most at 100%), or these boxes of the stage.
+    fit(boxes = this.moduleBoxes()): void {
         if (boxes.length == 0) { this.setView(1, 0, 0); return; }
         var left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y));
         var right = Math.max(...boxes.map((b) => b.x + b.width)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
@@ -556,7 +557,7 @@ export class Scene {
         return rack ? { x: rack.x, y: rack.y } : { x: state.x, y: state.y };
     }
 
-    private moveModule(module: ModuleClass, x: number, y: number): void {
+    moveModule(module: ModuleClass, x: number, y: number): void {
         var view = module.moduleView;
         if (view.x == x && view.y == y) return;
         view.x = x;
@@ -890,10 +891,15 @@ export class Scene {
     markModified(): void {
         if (this.fRecalling == 0) {
             this.fModified = true;
+            this.fRevision++;
             this.history?.touch();
             this.rackView?.settingsChanged();
         }
     }
+
+    // Grows with every change of the scene (the assistant: src/remote/Commands.ts).
+    private fRevision = 0;
+    get revision(): number { return this.fRevision; }
 
     markSaved(): void {
         this.fModified = false;
@@ -1001,6 +1007,28 @@ export class Scene {
         this.history.touch();
         await this.history.flush();
         return null;
+    }
+
+    // An edit of the assistant (src/remote): `plan` computes the state wanted from the present one, at once; `finish` completes it
+    // (the places that depend on the sizes of the new modules). One step of the history, whatever its duration; what the user
+    // changed just before is a step of its own. If what is reached is not what was wanted, the scene goes back to where it was.
+    async transform(plan: (snapshot: SceneSnapshot) => SceneSnapshot, finish: () => void): Promise<{ before: string; after: string }> {
+        await this.history.flush();
+        var before = await this.captureSnapshot();
+        var target = plan(JSON.parse(before));
+        var reached = false;
+        await this.operation(async () => {
+            await this.restoreSnapshot(JSON.stringify(target));
+            var modules = target.modules.map((m) => m.id).sort().join(), connections = target.connections.slice().sort().join();
+            reached = this.patch.getModules().map((m) => m.id).sort().join() == modules
+                && target.modules.every((m) => this.patch.getModule(m.id)!.code == m.code && this.patch.getModule(m.id)!.modulations.length == m.modulations.length)
+                && this.patch.getConnections().map((c) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`).sort().join() == connections;
+            if (reached) finish(); else await this.restoreSnapshot(before);
+        });
+        this.history.touch();
+        await this.history.flush();
+        if (!reached) throw new Error("the scene could not be brought to the state wanted");
+        return { before, after: this.history.current ?? "" };
     }
 
     // Renames a resource: its instances change group, their parameters and modulations follow.

@@ -21,11 +21,15 @@ import { DriveAPI } from "./DriveAPI";
 import { Resources } from "./Resources";
 import { Utilitary } from "./Utilitary";
 import { Message } from "./Messages";
-import { APP_TITLE } from "./Version";
+import { APP_TITLE, APP_VERSION } from "./Version";
 import { Documents } from "./documents/Documents";
 import { ResourceLink } from "./documents/ResourceLink";
 import { shippedEnvironment } from "./documents/Environment";
 import { DspMeter } from "./audio/DspMeter";
+import { AssistantPanel } from "./remote/AssistantPanel";
+import { Bridge } from "./remote/Bridge";
+import { Commands } from "./remote/Commands";
+import { registerWebMcp } from "./remote/WebMcp";
 import { Compiler } from "./compiler/Compiler";
 import { FactoryCache, IndexedPrograms } from "./compiler/FactoryCache";
 import faustwasmPackage from "@grame/faustwasm/package.json";
@@ -123,8 +127,25 @@ export function resumeInit(app: App) {
         var code = storedCode(name, module.moduleFaust.getSource()).code;
         app.menu.fileMenu.publishWith(detail.store, (p) => p.publishModule(detail.store, name, code));
     });
-    var access: any = { app, documents: null, dspMeter: null, stores, publishing, get scene() { return Utilitary.currentScene; } };
+    // what an assistant can do in the scene (Documentation/REMOTE-SPEC.md)
+    var commands = new Commands({
+        scene: () => Utilitary.currentScene,
+        library: () => app.menu.library,
+        documentName: () => access.documents?.current?.name ?? null,
+        context: Utilitary.audioContext,
+        version: APP_VERSION,
+    });
+    var access: any = { app, documents: null, dspMeter: null, stores, publishing, commands, bridge: null, get scene() { return Utilitary.currentScene; } };
     (globalThis as any).faustmodular = (globalThis as any).faustPlayground = access;
+    var bridge = access.bridge = new Bridge(commands, APP_VERSION), texts = Utilitary.messageResource;
+    var assistant = new AssistantPanel(bridge, commands, {
+        title: texts.assistant, about: texts.assistantAbout, connect: texts.assistantConnect, disconnect: texts.assistantDisconnect,
+        states: { off: texts.assistantOff, waiting: texts.assistantWaiting, connected: texts.assistantConnected, superseded: texts.assistantSuperseded, refused: texts.assistantRefused, unsupported: texts.assistantUnsupported },
+        install: texts.assistantInstall, installText: texts.assistantInstallText, guide: texts.assistantGuide, port: texts.assistantPort,
+        journal: texts.assistantJournal, journalEmpty: texts.assistantJournalEmpty, undo: texts.assistantUndo,
+    }, (error) => { new Message(error) });
+    app.menu.menuView.volume.element.after(assistant.button);
+    document.body.append(assistant.element);
 
     // The documents: the scene becomes the last open document (documents/Documents.ts), once the load meter is in
     // place (its modules are measured)
@@ -149,6 +170,9 @@ export function resumeInit(app: App) {
         access.documents = documents;
         app.menu.setDocuments(documents);
         openStoreLink(app, stores);
+        // the scene is there: the assistant may read it
+        bridge.resume();
+        registerWebMcp(commands).catch((e) => console.warn("WebMCP:", e));
     }).catch((e) => {
         console.error("documents unavailable", e);
         new Message(Utilitary.messageResource.documentsUnavailable + " : " + e);

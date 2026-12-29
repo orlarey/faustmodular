@@ -412,6 +412,15 @@ export class AudioGraph {
         Object.assign(gate, { open, from: value, start: now });
     }
 
+    // An output of a module sent to an input of a node as well (src/remote/Measure.ts), until the function returned is
+    // called; null if the module has no such output.
+    tap(id: ModuleId, output: number, target: AudioNode, input: number): (() => void) | null {
+        const ports = this.fPorts.get(id), splitter = ports?.splitter;
+        if (!splitter || output >= ports.numOutputs) return null;
+        splitter.connect(target, output, input);
+        return () => safely(() => splitter.disconnect(target, output, input));
+    }
+
     /******************** METERS ********************/
 
     // The modules whose outputs are metered (the others lose their analysers).

@@ -187,6 +187,10 @@ export class ModuleView {
         return this.fPortNames.out;
     }
 
+    get inlets(): string[] {
+        return this.fPortNames.in;
+    }
+
     setPortNames(inlets: string[], outlets: string[]): void {
         this.fPortNames = { in: inlets, out: outlets };
         this.fInputPorts?.forEach((port, i) => { port.title = this.portTitle("in", i) });

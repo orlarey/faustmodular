@@ -342,6 +342,18 @@ one instance per module, sums at the inputs, feedback cables delayed by one samp
 modules that reach the speakers. The inputs of the application are the channels of the microphone, if a module reads it, and its
 outputs those of the speakers, what the modules send to each of them summed; or 2 inputs and 2 outputs with the "force stereo" option.
 
+## The assistant
+
+What an assistant can do in the open scene, and how it reaches it, is specified in [REMOTE-SPEC.md](REMOTE-SPEC.md):
+
+- the commands (`src/remote/Commands.ts`) are described in `public/mcp/tools.json`, the contract that the bridge and WebMCP read;
+- an edit (`src/remote/SceneEdit.ts`) is a pure function from a state of the scene to the state wanted, applied as an undo is
+  (`Scene.transform`): all or nothing, one step of the history;
+- the bridge ([mcp/](../mcp/README.md), in Go) connects an MCP client to the page (`src/remote/Bridge.ts`);
+- in a browser that has WebMCP, the same commands are given to its agent (`src/remote/WebMcp.ts`).
+
+In the console, `faustmodular.commands.run("get_scene")` runs a command.
+
 ## Development
 
 ### Notes
@@ -387,6 +399,9 @@ Tests use [Vitest](https://vitest.dev/), in three projects (`vitest.config.mjs`)
 Run one project with `npx vitest run --project node`. The browser and e2e projects need Chromium for
 Playwright (`npx playwright install chromium`). In the browser console, `faustmodular.scene.patch`
 gives access to the patch model.
+
+The bridge of the assistant has its own tests, in Go: `make -C mcp test`. The e2e tests of the way from an MCP client to the page build
+it, and are skipped without Go.
 
 The e2e test of the link with the real faustcode runs when `FAUSTCODE_DIR` names a checkout of faustcode
 (`FAUSTCODE_DIR=../faustcode npm test`); otherwise the link is tested with a stub that follows the protocol.
