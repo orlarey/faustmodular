@@ -390,8 +390,14 @@ export class ModuleDisplays {
             this.dispose();
             return;
         }
+        const stopped = this.fBars.length > 0 && this.fContainer.closest(".moduleFaust.stopped") !== null;      // its rack is
         for (const bar of this.fBars) {
             const v = this.fValues.get(bar.item.address);
+            if (stopped) {
+                bar.meter.set(bar.item.min ?? 0);
+                bar.value.textContent = "–";
+                continue;
+            }
             if (v === undefined) continue;
             bar.meter.set(v);
             bar.value.textContent = (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + (bar.unit ? " " + bar.unit : "");

@@ -199,6 +199,7 @@ export function parseRacks(value: unknown, where: string): RackState[] {
             modules: expectArray(rack.modules, `${where}[${i}].modules`).map((m, j) => expectString(m, `${where}[${i}].modules[${j}]`)),
             ...(rack.presets === undefined ? {} : { presets: expectArray(rack.presets, `${where}[${i}].presets`).map((p, j) => parsePreset(p, `${where}[${i}].presets[${j}]`)) }),
             ...(rack.preset === undefined ? {} : { preset: expectString(rack.preset, `${where}[${i}].preset`) }),
+            ...(rack.on === undefined || expectBoolean(rack.on, `${where}[${i}].on`) ? {} : { on: false }),
         };
     });
 }

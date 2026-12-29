@@ -38,6 +38,8 @@ export interface ExportOptions {
     // The channels of the sound card: the program has these inputs (if a module reads the microphone) and outputs; by default,
     // those the modules declare.
     channels?: { inputs: number; outputs: number };
+    // The modules stopped (those of a stopped rack), left out: what they feed gets 0.
+    stopped?: ReadonlySet<ModuleId>;
     // Stereo application: the inputs are fed from 2 inputs and the outputs are mixed down to 2 outputs, with the bus
     // connection rule (busPairs).
     forceStereo?: boolean;
@@ -70,7 +72,7 @@ export function exportFaust(patch: Patch, options: ExportOptions): ExportResult 
     const { feedback, order } = patch.analyze();
     const connections = patch.getConnections();
 
-    const reaching = reachingOutput(patch);
+    const reaching = reachingOutput(patch, options.stopped);
     const used = connections.filter((c) => reaching.has(c.from.module) && reaching.has(c.to.module));
     const modules = order.map((id) => patch.getModule(id)!).filter((m) => reaching.has(m.id));
 
@@ -173,13 +175,14 @@ export function exportFaust(patch: Patch, options: ExportOptions): ExportResult 
     return { code, inputs, outputs };
 }
 
-// The modules that send to the speakers, and those that lead to one (through any connection, feedback included).
-function reachingOutput(patch: Patch): Set<ModuleId> {
-    const reaching = new Set<ModuleId>(patch.getModules().filter((m) => speakerOutputs(m.code) > 0).map((m) => m.id));
+// The modules that send to the speakers, and those that lead to one (through any connection, feedback included); without those
+// that are stopped.
+function reachingOutput(patch: Patch, stopped: ReadonlySet<ModuleId> = new Set()): Set<ModuleId> {
+    const reaching = new Set<ModuleId>(patch.getModules().filter((m) => speakerOutputs(m.code) > 0 && !stopped.has(m.id)).map((m) => m.id));
     for (let changed = true; changed;) {
         changed = false;
         for (const c of patch.getConnections()) {
-            if (reaching.has(c.to.module) && !reaching.has(c.from.module)) {
+            if (reaching.has(c.to.module) && !reaching.has(c.from.module) && !stopped.has(c.from.module)) {
                 reaching.add(c.from.module);
                 changed = true;
             }
@@ -189,7 +192,7 @@ function reachingOutput(patch: Patch): Set<ModuleId> {
 }
 
 // The modules left out by the export because they do not reach the speakers (silent live too).
-export function unexportedModules(patch: Patch): ModuleState[] {
-    const reaching = reachingOutput(patch);
+export function unexportedModules(patch: Patch, stopped?: ReadonlySet<ModuleId>): ModuleState[] {
+    const reaching = reachingOutput(patch, stopped);
     return patch.getModules().filter((m) => !reaching.has(m.id));
 }

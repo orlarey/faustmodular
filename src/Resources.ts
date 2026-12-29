@@ -214,6 +214,8 @@ export class Resources {
     outputMenuTitle: string;
     menuMinimize: string;
     menuExpand: string;
+    rackStart: string;
+    rackStop: string;
     rackRename: string;
     rackPresets: string;
     rackPresetPrevious: string;

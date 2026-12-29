@@ -143,6 +143,7 @@ You can also:
 - Drag a rectangle on the empty stage, or Shift-click, to select several modules.
 - **Racks**: right-click the stage for a new one, drop modules in it; they stand side by side at the same height, and move
   with its frame. Its title bar has its name, its **presets**, and buttons to unplug it, to export it to a file and to duplicate it.
+  Its power button stops it: its sound fades out and its modules cost nothing any more; started again, it goes on where it was.
 - **Undo** anything with Ctrl/Cmd-Z.
 
 <table><tr>

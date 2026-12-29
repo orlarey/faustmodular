@@ -148,7 +148,7 @@ Tout module peut les employer. On peut donc écrire sa propre sortie, avec un fi
 
 # Arrêter un rack
 
-Le bouton de marche arrête le rack entier. À l'arrêt, ses modules sont assombris ; ses câbles restent en place.
+Le bouton de marche arrête le rack entier. À l'arrêt, ses modules sont assombris et leurs vumètres éteints ; ses câbles restent en place.
 
 **A1 — La frontière.** Les signaux coupés sont ceux qui sortent du rack : les liaisons de ses modules avec la carte son, et ses câbles vers l'extérieur, modulations comprises. Un module extérieur reçoit alors zéro.
 
@@ -162,17 +162,19 @@ Le bouton de marche arrête le rack entier. À l'arrêt, ses modules sont assomb
 
 **A6 — Changer de rack.** Un module rangé dans un rack à l'arrêt s'arrête, avec le même fondu. Un module sorti d'un rack à l'arrêt se remet en marche. Défaire un rack à l'arrêt remet ses modules en marche.
 
-**A7 — L'état est enregistré** avec la scène et dans le rack exporté. Arrêter et remettre en marche sont des étapes de l'historique.
+**A7 — L'état est enregistré** avec la scène et dans le rack exporté. Arrêter et remettre en marche sont des étapes de l'historique. Un rack à l'arrêt dans une scène que l'on ouvre, collé ou rétabli par l'historique est muet dès le premier instant.
+
+**A8 — Le micro.** Un module Input à l'arrêt ne le demande pas. Le micro se referme quand le dernier Input qui l'utilise s'arrête.
 
 **Ce que l'arrêt économise.** Mesure faite dans Chromium sur un Mac M1, avec douze modules de 60 oscillateurs filtrés chacun :
 
 ```tsv
 situation	charge du processeur audio
-douze modules en marche	47 %
-câbles coupés à la frontière	3 à 4 %
+douze modules en marche	44 %
+leur rack à l'arrêt	moins de 1 %
 ```
 
-Pendant la coupure, un compteur placé dans un module n'avance plus ; il reprend ensuite de la valeur où il s'était arrêté.
+Pendant l'arrêt, un compteur placé dans un module n'avance plus ; il reprend ensuite de la valeur où il s'était arrêté.
 
 # Les gestes
 

@@ -45,6 +45,22 @@ describe("Faust export", () => {
         expect(r.out).toEqual([[4, 4], [0, 0], [3, 3]]);
     });
 
+    it("leaves out the modules of a stopped rack, and those that lead only to them: what they feed gets 0", async () => {
+        const patch = makePatch({ inputs: 0, outputs: 2 });
+        add(patch, "far", "1", 0, 1);
+        add(patch, "held", "+(2)", 1, 1);
+        add(patch, "free", "+(10)", 1, 1);
+        patch.connect(port("far", 0), port("held", 0));
+        patch.connect(port("held", 0), port("free", 0));
+        patch.connect(port("held", 0), port("output", 0));
+        patch.connect(port("free", 0), port("output", 1));
+        const stopped = new Set(["held"]);
+        const code = exportFaust(patch, { name: "Test", stopped }).code;
+        expect((await renderConstant("export", code, [], 2)).map((c) => [...c])).toEqual([[0, 0], [10, 10]]);
+        expect(unexportedModules(patch, stopped).map((m) => m.id)).toEqual(["far", "held"]);
+        expect(unexportedModules(patch)).toEqual([]);
+    });
+
     it("feeds the modules that read the microphone, keeping the numbers of its channels", async () => {
         const patch = makePatch({ inputs: 2, outputs: 2 });
         add(patch, "fx", "*(10)", 1, 1);

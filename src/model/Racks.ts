@@ -25,6 +25,7 @@ export interface RackState {
     modules: ModuleId[];
     presets?: RackPreset[];         // absent without any
     preset?: string;                // the name of the last one recalled or saved
+    on?: boolean;                   // false: stopped; absent when it runs
 }
 
 export interface Size {
@@ -79,6 +80,7 @@ const copyOf = (r: RackState): RackState => ({
     id: r.id, name: r.name, x: r.x, y: r.y, modules: [...r.modules],
     ...(r.presets && r.presets.length > 0 ? { presets: r.presets.map((p) => ({ name: p.name, values: Object.fromEntries(Object.entries(p.values).map(([m, v]) => [m, { ...v }])) })) } : {}),
     ...(r.preset !== undefined && r.presets?.some((p) => p.name == r.preset) ? { preset: r.preset } : {}),
+    ...(r.on === false ? { on: false } : {}),
 });
 
 // A name not taken yet: "Bass", "Bass 2"…
@@ -120,8 +122,8 @@ export class Racks {
         return this.list().find((r) => r.modules.includes(module));
     }
 
-    // A new rack with these modules, taken from the racks they are in; `from`: the name and the presets of another one.
-    create(x: number, y: number, modules: ModuleId[] = [], from: Partial<Pick<RackState, "name" | "presets" | "preset">> = {}): RackState {
+    // A new rack with these modules, taken from the racks they are in; `from`: the name and the presets of another one, stopped or not.
+    create(x: number, y: number, modules: ModuleId[] = [], from: Partial<Pick<RackState, "name" | "presets" | "preset" | "on">> = {}): RackState {
         while (this.fRacks.some((r) => r.id == "r" + this.fNext)) this.fNext++;
         const names = this.fRacks.map((r) => r.name);
         const name = from.name ? freeName(from.name, names) : numberedName("Rack", names);
@@ -162,6 +164,19 @@ export class Racks {
         if (!rack || !name || name == rack.name) return;
         rack.name = freeName(name, this.fRacks.filter((r) => r != rack).map((r) => r.name));
         this.changed();
+    }
+
+    // Stops a rack, or starts it again.
+    turn(id: string, on: boolean): void {
+        const rack = this.fRacks.find((r) => r.id == id);
+        if (!rack || (rack.on !== false) == on) return;
+        if (on) delete rack.on; else rack.on = false;
+        this.changed();
+    }
+
+    // The modules of the stopped racks: module -> rack.
+    stopped(): Map<ModuleId, string> {
+        return new Map(this.fRacks.filter((r) => r.on === false).flatMap((r) => r.modules.map((m) => [m, r.id] as const)));
     }
 
     // The presets of a rack, and the current one.

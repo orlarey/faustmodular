@@ -1,5 +1,6 @@
 /*				RACKBAR.TS
-    The title bar of a rack (Documentation/RACK-SPEC.md): its name, changed by a double click; its presets; its commands.
+    The title bar of a rack (Documentation/RACK-SPEC.md): its power, stopped or not; its name, changed by a double click;
+    its presets; its commands.
     It is over the cables under the modules, so that it can be used; a press elsewhere on it reaches the stage, which moves
     the rack (PatchView.pressRack).
 */
@@ -7,6 +8,7 @@
 import type { RackState } from "../model/Racks";
 
 export interface RackBarHost {
+    power(rack: string, on: boolean): void;
     rename(rack: string, name: string): void;
     presetStep(rack: string, step: 1 | -1): void;
     presetNew(rack: string): void;
@@ -16,11 +18,12 @@ export interface RackBarHost {
     duplicate(rack: string): void;
     remove(rack: string): void;
     modified(rack: RackState): boolean;                 // the settings are no longer those of the current preset
-    texts(): Record<"rename" | "presets" | "previous" | "next" | "add" | "unplug" | "export" | "duplicate" | "remove", string>;
+    texts(): Record<"start" | "stop" | "rename" | "presets" | "previous" | "next" | "add" | "unplug" | "export" | "duplicate" | "remove", string>;
 }
 
 const icon = (paths: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const ICONS = {
+    power: icon('<path d="M12 4v8M7.5 7a7 7 0 1 0 9 0"/>'),
     previous: icon('<path d="M14 6l-6 6 6 6"/>'),
     next: icon('<path d="M10 6l6 6-6 6"/>'),
     add: icon('<path d="M12 5v14M5 12h14"/>'),
@@ -32,6 +35,7 @@ const ICONS = {
 
 export class RackBar {
     readonly element = document.createElement("div");
+    private readonly fPower: HTMLButtonElement;
     private readonly fName = document.createElement("span");
     private readonly fPreset = document.createElement("button");
     private readonly fArrows: HTMLButtonElement[];
@@ -46,6 +50,7 @@ export class RackBar {
         this.fPreset.type = "button";
         this.fPreset.className = "rack-preset";
         this.fPreset.title = texts.presets;
+        this.fPower = this.button("power", texts.stop, () => host.power(this.fRack.id, this.fRack.on === false));
         const previous = this.button("previous", texts.previous, () => host.presetStep(this.fRack.id, -1));
         const next = this.button("next", texts.next, () => host.presetStep(this.fRack.id, 1));
         this.fArrows = [previous, next];
@@ -60,7 +65,7 @@ export class RackBar {
             this.button("duplicate", texts.duplicate, () => host.duplicate(this.fRack.id)),
             this.button("remove", texts.remove, () => host.remove(this.fRack.id)),
         );
-        this.element.append(this.fName, presets, commands);
+        this.element.append(this.fPower, this.fName, presets, commands);
         this.fPreset.addEventListener("click", () => {
             const r = this.fPreset.getBoundingClientRect();
             this.fPreset.blur();
@@ -77,9 +82,14 @@ export class RackBar {
     update(rack: RackState): void {
         this.fRack = rack;
         if (!this.fName.querySelector("input")) this.fName.textContent = rack.name;
+        const on = rack.on !== false, texts = this.host.texts();
+        this.element.classList.toggle("stopped", !on);
+        this.fPower.title = on ? texts.stop : texts.start;
+        this.fPower.setAttribute("aria-label", this.fPower.title);
+        this.fPower.setAttribute("aria-pressed", String(on));
         const some = (rack.presets?.length ?? 0) > 0;
         this.element.classList.toggle("has-presets", some);
-        this.fPreset.textContent = rack.preset ?? this.host.texts().presets;
+        this.fPreset.textContent = rack.preset ?? texts.presets;
         this.fArrows.forEach((b) => { b.disabled = !some; });
         this.check();
     }

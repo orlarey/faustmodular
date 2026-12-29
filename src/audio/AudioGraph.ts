@@ -7,8 +7,8 @@
         ChannelMergerNode(numInputs) --> node --> fader (GainNode) --> ChannelSplitterNode(numOutputs)
 
     so that a connection from output i of A to input j of B is the single mono link
-    splitterA[i] -> mergerB[j]. Several links reaching the same merger input are summed
-    by Web Audio. Feedback connections (Patch.analyze) go through a DelayNode, without
+    splitterA[i] -> gate -> mergerB[j], the gate being a gain of 1 (see below). Several links reaching the same
+    merger input are summed by Web Audio. Feedback connections (Patch.analyze) go through a DelayNode, without
     which Web Audio would cut the cycle; its delay is one render quantum (128 samples).
 
     A module may have reserved inputs (src/model/AudioModules.ts): channels of its merger after those of its ports, fed
@@ -32,6 +32,12 @@
     the patch whose two ends have a node is wired, with or without delay as required,
     and every other wire is removed.
 
+    Modules can be stopped together (a rack: Documentation/RACK-SPEC.md, "Arrêter un rack"). What they send to the others
+    and to their reserved outputs goes to 0 in POWER_FADE seconds, by the gates of these links; the links between them do
+    not change, so that a pitch does not fade. Then these links are disconnected and the nodes stopped: they are no longer
+    computed, and keep their state. Started again, they go on from it, and the gates open in the same time. Every link has
+    its gate from the start: stopping modules, or putting one among stopped ones, rewires nothing.
+
     The outputs of the modules can be metered (view/PortMeters.ts, the ports lit by their signal): an
     AnalyserNode per output, on its splitter, for the modules given (setMetered). An analyser makes Web Audio
     compute what feeds it: only the modules already computed (they lead to the speakers or to a display) are
@@ -46,6 +52,9 @@ export const CROSSFADE_DELAY = 0.02;
 // Samples an output meter looks at (about 43 ms at 48 kHz: the time between two reads at 20 Hz, so that a short gate
 // between them is seen).
 export const METER_SIZE = 2048;
+
+// The time a stopped module takes to be silent, and a started one to be back (s).
+export const POWER_FADE = 0.5;
 
 // A node being faded out, until it is retired (disconnected, then handed back to be destroyed).
 interface Fading {
@@ -67,12 +76,26 @@ export interface ReservedOutputs {
 
 const sameReserved = (a: ReservedInputs, b: ReservedInputs) => a.length == b.length && a.every((r, i) => r.source === b[i].source && r.output == b[i].output);
 
+// The gain of a link that leaves a module: 1 open, 0 closed. `from`: its value at `start`, when it was last set.
+interface Gate {
+    node: GainNode;
+    open: boolean;
+    from: number;
+    start: number;
+    plugged: boolean;                 // connected to its target
+    target: AudioNode;
+    input?: number;
+}
+
 interface ModulePorts {
     node: AudioNode;
     numInputs: number;
     reserved: ReservedInputs;         // reserved inputs, after the ports
     numOutputs: number;
     sent: number;                     // reserved outputs, after the ports
+    sentGates: Gate[];                // one per reserved output
+    power: "on" | "stopping" | "off"; // "off": its node is stopped
+    timer?: ReturnType<typeof setTimeout>;      // the end of "stopping"
     merger?: ChannelMergerNode;       // feeds the inputs of `node`
     fader?: GainNode;                 // between `node` and the splitter, 1 out of a crossfade
     splitter?: ChannelSplitterNode;   // fed by the outputs of `node`
@@ -84,6 +107,7 @@ interface Wire {
     output: number;
     merger: ChannelMergerNode;
     input: number;
+    gate: Gate;
     delay?: DelayNode;
 }
 
@@ -96,6 +120,14 @@ export class AudioGraph {
     private fSilence: AudioNode | null = null;
     private fReserved: (id: ModuleId) => ReservedInputs = () => [];
     private fReservedOutputs: (id: ModuleId) => ReservedOutputs | null = () => null;
+
+    private fStoppedWith: (id: ModuleId) => string | null = () => null;
+
+    // What a module is stopped with, the same for the modules stopped together; null: it runs. To be set before the modules
+    // get their nodes: a module that is stopped then is never heard. updatePower() when the answers change.
+    setStopped(stoppedWith: (id: ModuleId) => string | null): void {
+        this.fStoppedWith = stoppedWith;
+    }
 
     // The reserved inputs and outputs of the modules (the scene); to be set before the modules get their nodes.
     setReserved(inputs: (id: ModuleId) => ReservedInputs, outputs: (id: ModuleId) => ReservedOutputs | null): void {
@@ -206,22 +238,27 @@ export class AudioGraph {
     }
 
     // The splitter of a module: its ports, then its reserved outputs connected to their node; none without outputs.
-    private splitter(numOutputs: number, sent: ReservedOutputs | null): ChannelSplitterNode | undefined {
+    private splitter(id: ModuleId, ports: ModulePorts, numOutputs: number, sent: ReservedOutputs | null): void {
         const count = numOutputs + (sent?.count ?? 0);
-        if (count == 0) return undefined;
-        const splitter = this.fContext.createChannelSplitter(count);
-        for (let i = 0; i < count - numOutputs; i++) splitter.connect(sent!.target, numOutputs + i, i);
-        return splitter;
+        ports.sentGates.forEach((gate) => gate.node.disconnect());
+        ports.splitter = count > 0 ? this.fContext.createChannelSplitter(count) : undefined;
+        ports.sentGates = Array.from({ length: sent?.count ?? 0 }, (_, i) => {
+            const gate = this.gate(this.fStoppedWith(id) === null, ports.power != "off", sent!.target, i);
+            ports.splitter!.connect(gate.node, numOutputs + i);
+            return gate;
+        });
     }
 
     private buildPorts(id: ModuleId, node: AudioNode, numInputs: number, numOutputs: number): ModulePorts {
         const reserved = this.fReserved(id), sent = this.fReservedOutputs(id);
-        const ports: ModulePorts = { node, numInputs, reserved, numOutputs, sent: sent?.count ?? 0, fading: [] };
+        const stopped = this.fStoppedWith(id) !== null;
+        const ports: ModulePorts = { node, numInputs, reserved, numOutputs, sent: sent?.count ?? 0, sentGates: [], power: stopped ? "off" : "on", fading: [] };
+        if (stopped) power(node, false);
         // the node may not have the ports yet: a module without audio input gets its first input with
         // a modulation, before its new DSP replaces the node (setNode)
         ports.merger = this.merger(numInputs, reserved);
         if (ports.merger && node.numberOfInputs > 0) ports.merger.connect(node);
-        ports.splitter = this.splitter(numOutputs, sent);
+        this.splitter(id, ports, numOutputs, sent);
         if (ports.splitter) {
             ports.fader = this.fader(1);
             ports.fader.connect(ports.splitter);
@@ -254,7 +291,7 @@ export class AudioGraph {
             const faders = [ports.fader, ...ports.fading.map((f) => f.fader)].filter((f): f is GainNode => !!f);
             faders.forEach((f) => f.disconnect());
             if (ports.splitter) ports.splitter.disconnect();
-            ports.splitter = this.splitter(numOutputs, sent);
+            this.splitter(id, ports, numOutputs, sent);
             if (ports.splitter) {
                 if (!ports.fader) {
                     ports.fader = this.fader(1);
@@ -283,6 +320,7 @@ export class AudioGraph {
             fader.gain.setValueAtTime(from, t0);
             fader.gain.linearRampToValueAtTime(to, t1);
         };
+        if (ports.power == "off") power(node, false);
         const old = ports.fader!;
         const fader = this.fader(0);
         fader.connect(ports.splitter!);
@@ -308,7 +346,72 @@ export class AudioGraph {
         fading.retire();
     }
 
-    // Detaches the merger/splitter of a module; its wires become stale and are removed by reconcile().
+    /******************** POWER ********************/
+
+    // The modules stopped, or started again, since the last call (setStopped).
+    updatePower(): void {
+        this.fPorts.forEach((ports, id) => {
+            const stopped = this.fStoppedWith(id) !== null;
+            if (stopped && ports.power == "on") {
+                ports.power = "stopping";
+                ports.timer = setTimeout(() => this.freeze(id, ports), POWER_FADE * 1000 + 50);
+            } else if (!stopped && ports.power != "on") {
+                clearTimeout(ports.timer);
+                if (ports.power == "off") power(ports.node, true);
+                ports.power = "on";
+            }
+        });
+        this.fPorts.forEach((ports, id) => {
+            const open = this.fStoppedWith(id) === null;
+            ports.sentGates.forEach((gate) => this.setGate(gate, open, ports.power == "off"));
+        });
+        this.fPatch.getConnections().forEach((c) => {
+            const wire = this.fWires.get(c.id);
+            if (wire) this.setGate(wire.gate, this.passes(c), this.fPorts.get(c.from.module)?.power == "off");
+        });
+    }
+
+    // The signal of a connection passes unless its source is stopped, and its target not with it.
+    private passes(c: Connection): boolean {
+        const from = this.fStoppedWith(c.from.module);
+        return from === null || from === this.fStoppedWith(c.to.module);
+    }
+
+    // The fade is over: nothing leaves the module any more, and it is no longer computed.
+    private freeze(id: ModuleId, ports: ModulePorts): void {
+        ports.power = "off";
+        const gates = [...ports.sentGates, ...this.fPatch.connectionsFrom(id).map((c) => this.fWires.get(c.id)?.gate)];
+        gates.forEach((gate) => { if (gate && !gate.open) this.setGate(gate, false, true); });
+        power(ports.node, false);
+    }
+
+    private gate(open: boolean, plugged: boolean, target: AudioNode, input?: number): Gate {
+        const gate: Gate = { node: this.fader(open ? 1 : 0), open, from: open ? 1 : 0, start: 0, plugged: false, target, input };
+        if (open || plugged) plug(gate);
+        return gate;
+    }
+
+    // Opens or closes a gate, from where it is; `silent`: nothing comes to it, a closed one is disconnected at once.
+    private setGate(gate: Gate, open: boolean, silent: boolean): void {
+        const now = this.fContext.currentTime, gain = gate.node.gain;
+        const moved = (now - gate.start) / POWER_FADE;
+        const value = gate.open ? Math.min(1, gate.from + moved) : Math.max(0, gate.from - moved);
+        if (!open && silent) {
+            if (!gate.plugged) return;
+            gate.node.disconnect();
+            gain.cancelScheduledValues(0);
+            gain.value = 0;
+            Object.assign(gate, { open, from: 0, start: now, plugged: false });
+            return;
+        }
+        if (open) plug(gate);
+        if (gate.open == open) return;
+        gain.cancelScheduledValues(0);
+        gain.setValueAtTime(value, now);
+        gain.linearRampToValueAtTime(open ? 1 : 0, now + (open ? 1 - value : value) * POWER_FADE);
+        Object.assign(gate, { open, from: value, start: now });
+    }
+
     /******************** METERS ********************/
 
     // The modules whose outputs are metered (the others lose their analysers).
@@ -356,10 +459,12 @@ export class AudioGraph {
         return peaks;
     }
 
+    // Detaches the merger/splitter of a module; its wires become stale and are removed by reconcile().
     private releasePorts(id: ModuleId): void {
         this.unmeter(id);
         const ports = this.fPorts.get(id);
         if (!ports) return;
+        clearTimeout(ports.timer);
         this.fPorts.delete(id);
         if (ports.merger) {
             ports.merger.disconnect();
@@ -371,6 +476,7 @@ export class AudioGraph {
             if (ports.node.numberOfOutputs > 0) safely(() => ports.node.disconnect(ports.fader!));
             ports.fader.disconnect();
         }
+        ports.sentGates.forEach((gate) => gate.node.disconnect());
         if (ports.sent > 0) ports.splitter?.disconnect();
         // a crossfade cut short: the old nodes go at once
         ports.fading.forEach((fading) => this.retire(fading));
@@ -399,28 +505,37 @@ export class AudioGraph {
             const splitter = this.fPorts.get(c.from.module)?.splitter;
             const merger = this.fPorts.get(c.to.module)?.merger;
             if (splitter && merger) {
-                const wire: Wire = { splitter, output: c.from.port, merger, input: c.to.port };
+                let delay: DelayNode | undefined;
                 if (feedback.has(id)) {
-                    wire.delay = this.fContext.createDelay(1);
-                    wire.delay.delayTime.value = 0;     // clamped to one render quantum inside a cycle
-                    splitter.connect(wire.delay, c.from.port, 0);
-                    wire.delay.connect(merger, 0, c.to.port);
-                } else {
-                    splitter.connect(merger, c.from.port, c.to.port);
+                    delay = this.fContext.createDelay(1);
+                    delay.delayTime.value = 0;          // clamped to one render quantum inside a cycle
+                    delay.connect(merger, 0, c.to.port);
                 }
-                this.fWires.set(id, wire);
+                const running = this.fPorts.get(c.from.module)!.power != "off";
+                const gate = delay ? this.gate(this.passes(c), running, delay, 0) : this.gate(this.passes(c), running, merger, c.to.port);
+                splitter.connect(gate.node, c.from.port);
+                this.fWires.set(id, { splitter, output: c.from.port, merger, input: c.to.port, gate, delay });
             }
         });
     }
 
     private unwire(wire: Wire): void {
-        if (wire.delay) {
-            safely(() => wire.splitter.disconnect(wire.delay!, wire.output, 0));
-            wire.delay.disconnect();
-        } else {
-            safely(() => wire.splitter.disconnect(wire.merger, wire.output, wire.input));
-        }
+        safely(() => wire.splitter.disconnect(wire.gate.node, wire.output));
+        wire.gate.node.disconnect();
+        wire.delay?.disconnect();
     }
+}
+
+function plug(gate: Gate): void {
+    if (gate.plugged) return;
+    gate.node.connect(gate.target, 0, gate.input);
+    gate.plugged = true;
+}
+
+// A Faust node stopped is no longer computed, gives 0 and keeps its state.
+function power(node: AudioNode, on: boolean): void {
+    const faust = node as Partial<{ start(): void; stop(): void }>;
+    if (on) faust.start?.(); else faust.stop?.();
 }
 
 // disconnect() throws InvalidAccessError when the link does not exist (e.g. already removed).

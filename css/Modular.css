@@ -155,6 +155,14 @@
 }
 .has-presets button.rack-preset { background: #121214; box-shadow: 0 0 0 1px #3a3a3e; color: #ffcd28; }
 .rack-preset.modified::after { content: " •"; }
+/* The power button, lit when the rack runs; a stopped rack is dark, its bar excepted, as its sound fades (POWER_FADE) */
+.rack-bar button.rack-power { width: 26px; height: 26px; margin-left: -6px; border-radius: 50%; background: #1b1c1e; box-shadow: 0 0 0 1px #3a3a3e, 0 1px 0 1px rgba(255, 255, 255, 0.18); color: #7c7e83; }
+.rack-bar button.rack-power[aria-pressed="true"] { color: #58e070; }
+.rack-power[aria-pressed="true"] svg { filter: drop-shadow(0 0 3px rgba(88, 224, 112, 0.75)); }
+.rack-bar button.rack-power:hover { background: #2a2b2e; }
+.moduleFaust.racked { transition: filter 0.5s; }
+.moduleFaust.stopped { filter: brightness(0.42) saturate(0.55); }
+.rack-bar.stopped .rack-name { color: #c4c5c8; }
 .rack.selected { outline: 2px solid var(--mod-light, #ffcd28); outline-offset: 1px; }
 .rack-mark { position: absolute; width: 4px; margin-left: -2px; border-radius: 2px; background: #ffcd28; box-shadow: 0 0 6px rgba(255, 205, 40, 0.8); z-index: 5; pointer-events: none; }
 #Normal.on-rack #svgCanvas { cursor: move; }

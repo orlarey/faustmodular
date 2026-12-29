@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.76.0 (2026-12-29)
+
+- **A rack can be stopped and started** (`Documentation/RACK-SPEC.md`, "Arrêter un rack"): the button on the left of its name, green
+  when it runs, or its context menu. Everything that leaves the rack fades in half a second, then its modules are frozen: they
+  cost nothing any more, and go on where they were when it starts again, in time if they follow the shared clock. Meanwhile its
+  settings, presets, cables and code can be changed.
+- A stopped rack is saved stopped, in the scene and in its exported file: opened, it stays silent until it is started. It is left
+  out of the Faust export, and does not ask for the microphone. Stopping and starting are steps of the history.
+- Tests: `tests/e2e/rack-power.test.ts`.
+
 ## 3.75.0 (2026-12-28)
 
 - **The audio inputs and outputs are modules as the others** (`Documentation/RACK-SPEC.md`): *Input* and *Output*, of the library,

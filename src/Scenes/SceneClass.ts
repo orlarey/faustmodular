@@ -118,6 +118,14 @@ interface ModuleDescription {
     numInputs?: number;                     // audio inputs, needed with modulations
     modulations?: Array<{ widget: string; spec: ModulationSpec }>;
     view?: ModuleViewSettings;              // the Orbit interface
+    stopped?: string;                       // the stopped rack it is going to be put in
+}
+
+// The modules of the stopped racks of a file: module -> rack.
+function stoppedIn(racks: RackState[] = []): Map<ModuleId, string> {
+    var stopped = new Racks();
+    stopped.replace(racks);
+    return stopped.stopped();
 }
 
 export class Scene {
@@ -166,6 +174,7 @@ export class Scene {
         this.integrateSceneInBody();
         this.audioGraph = new AudioGraph(Utilitary.audioContext, this.patch);
         this.soundCard = new SoundCard(Utilitary.audioContext, (state) => this.microphoneChanged(state));
+        this.audioGraph.setStopped((id) => this.fStopped.get(id) ?? this.fBornStopped.get(id) ?? null);
         this.startSync();
         this.patch.subscribe(() => this.markModified());     // modules, connections, positions, code, modulations
         var svgCanvas = this.sceneView.fSceneContainer.querySelector("#svgCanvas") as SVGSVGElement;
@@ -180,6 +189,7 @@ export class Scene {
             place: (id, x, y) => { var module = this.getModuleById(id); if (module) this.moveModule(module, x, y); },
             redraw: () => this.patchView.redrawAll(),
         }, {
+            power: (id, on) => { this.step(() => this.racks.turn(id, on)) },
             rename: (id, name) => { this.step(() => this.racks.rename(id, name)) },
             presetStep: (id, step) => this.stepPreset(id, step),
             presetNew: (id) => { this.step(() => this.newPreset(id)) },
@@ -191,11 +201,11 @@ export class Scene {
             modified: (rack) => this.presetModified(rack),
             texts: () => {
                 var t = Utilitary.messageResource;
-                return { rename: t.rackRename, presets: t.rackPresets, previous: t.rackPresetPrevious, next: t.rackPresetNext, add: t.rackPresetNew, unplug: t.rackUnplug, export: t.rackExport, duplicate: t.menuDuplicate, remove: t.rackDelete };
+                return { start: t.rackStart, stop: t.rackStop, rename: t.rackRename, presets: t.rackPresets, previous: t.rackPresetPrevious, next: t.rackPresetNext, add: t.rackPresetNew, unplug: t.rackUnplug, export: t.rackExport, duplicate: t.menuDuplicate, remove: t.rackDelete };
             },
         });
         this.patchView.attachRacks(this.racks, this.rackView);
-        this.racks.subscribe(() => { this.markModified(); this.stageScroll?.update(); });
+        this.racks.subscribe(() => { this.updatePower(); this.markModified(); this.stageScroll?.update(); });
         this.patch.subscribe((event) => {
             if (event.type == "moduleRemoved") this.racks.forget(event.module.id);
             else if (event.type == "arityChanged") this.rackView.later();       // its rows of jacks, so its height
@@ -221,9 +231,10 @@ export class Scene {
         // the ports lit by their signal, discreetly (view/PortMeters.ts)
         this.portMeters = new PortMeters({
             meter: this.audioGraph,
-            connections: () => this.patch.getConnections(),
+            // nothing leaves a stopped module
+            connections: () => this.patch.getConnections().filter((c) => !this.fStopped.has(c.from.module)),
             modules: () => this.patch.getModules().map((m) => m.id),
-            roots: () => [...this.fModuleList.filter((m) => m.displays?.analysing || speakerOutputs(m.moduleFaust.getSource()) > 0).map((m) => m.moduleId)],
+            roots: () => [...this.fModuleList.filter((m) => !this.fStopped.has(m.moduleId)).filter((m) => m.displays?.analysing || speakerOutputs(m.moduleFaust.getSource()) > 0).map((m) => m.moduleId)],
             container: (id) => this.getModuleById(id)?.moduleView.getModuleContainer(),
             running: () => Utilitary.audioContext.state == "running",
         });
@@ -439,10 +450,11 @@ export class Scene {
         for (var module of this.fModuleList.slice()) {
             if (!wanted.has(module.moduleId)) module.deleteModule();
         }
+        var stopped = stoppedIn(target.racks);
         for (var t of target.modules) {
             var existing = this.getModuleById(t.id);
             if (!existing) {
-                await this.createModule({ id: t.id, name: t.name, code: t.code, x: t.x, y: t.y, params: t.params, acc: [], numInputs: t.numInputs, modulations: t.modulations, view: t.view }, true);
+                await this.createModule({ id: t.id, name: t.name, code: t.code, x: t.x, y: t.y, params: t.params, acc: [], numInputs: t.numInputs, modulations: t.modulations, view: t.view, stopped: stopped.get(t.id) }, true);
                 continue;
             }
             var state = this.patch.getModule(t.id)!;
@@ -476,6 +488,7 @@ export class Scene {
             }
         }
         this.racks.replace(target.racks ?? []);
+        this.settlePower();
         this.rackView.update();
         this.syncResources();
     }
@@ -600,8 +613,9 @@ export class Scene {
     getModules(): ModuleClass[] { return this.fModuleList; }
 
     // Registers a module whose DSP is created: adds it to the patch, the audio graph and the view.
-    // `modulations`: those of the effective code the DSP was compiled from (recalled modules).
-    addModule(module: ModuleClass, modulations: Array<{ widget: string; spec: ModulationSpec }> = [], id?: ModuleId): void {
+    // `modulations`: those of the effective code the DSP was compiled from (recalled modules). `stopped`: the stopped rack
+    // it is going to be put in (settlePower).
+    addModule(module: ModuleClass, modulations: Array<{ widget: string; spec: ModulationSpec }> = [], id?: ModuleId, stopped?: string): void {
         var dsp = module.moduleFaust.getDSP();
         var state = this.patch.addModule({
             id,
@@ -616,6 +630,7 @@ export class Scene {
         module.moduleId = state.id;
         // in the list before its node: the graph asks for its reserved inputs (startSync)
         this.fModuleList.push(module);
+        if (stopped !== undefined) this.fBornStopped.set(state.id, stopped);
         this.audioGraph.setNode(state.id, dsp);
         if (syncInputs(module.moduleFaust.getSource()).length > 0) this.sync?.probe(dsp);
         this.patchView.addModule(module);
@@ -719,9 +734,9 @@ export class Scene {
     }
 
     // The microphone is open while the signal of a module that reads it goes somewhere: a cable leaves the module, or it
-    // sends to the speakers itself.
+    // sends to the speakers itself; not for a module of a stopped rack.
     private checkMicrophone(): void {
-        this.soundCard.want(this.patch.getModules().some((m) => this.readsMicrophone(m) && (speakerOutputs(m.code) > 0 || this.patch.connectionsFrom(m.id).length > 0)));
+        this.soundCard.want(this.patch.getModules().some((m) => this.readsMicrophone(m) && !this.fStopped.has(m.id) && !this.fBornStopped.has(m.id) && (speakerOutputs(m.code) > 0 || this.patch.connectionsFrom(m.id).length > 0)));
     }
 
     private microphoneChanged(state: MicrophoneState): void {
@@ -1106,7 +1121,7 @@ export class Scene {
         this.sceneName = sceneName;
         this.fResources = (resources ?? []).map((r) => ({ ...r }));
         var warnings: string[] = [];
-        var ids = await this.recallModules(file.getModules(), warnings, keepIds);
+        var ids = await this.recallModules(file.getModules(), warnings, keepIds, stoppedIn(racks));
         for (var c of file.getConnections()) {
             var from = ids.get(c.from.module);
             var to = ids.get(c.to.module);
@@ -1121,6 +1136,7 @@ export class Scene {
             }
         }
         this.racks.replace(adoptRacks(racks, (id) => ids.get(id), warnings));
+        this.settlePower();
         return warnings;
     }
 
@@ -1135,11 +1151,11 @@ export class Scene {
     }
 
     // Creates the modules (in sequence) and returns the map: id in the file -> id in the patch.
-    private async recallModules(descriptions: ModuleDescription[], warnings: string[], keepIds: boolean = false): Promise<Map<ModuleId, ModuleId>> {
+    private async recallModules(descriptions: ModuleDescription[], warnings: string[], keepIds: boolean = false, stopped?: Map<ModuleId, string>): Promise<Map<ModuleId, ModuleId>> {
         var ids = new Map<ModuleId, ModuleId>();
         for (var description of descriptions) {
             // the first Output keeps its id, in all the scenes
-            var module = await this.createModule(description, keepIds || (description.id == OUTPUT_ID && !this.patch.getModule(OUTPUT_ID)));
+            var module = await this.createModule({ ...description, stopped: stopped?.get(description.id) }, keepIds || (description.id == OUTPUT_ID && !this.patch.getModule(OUTPUT_ID)));
             if (module) {
                 ids.set(description.id, module.moduleId);
             } else {
@@ -1190,11 +1206,12 @@ export class Scene {
             }
             var copied = fragment.racks ?? [];
             var below = copied.length > 0 ? Math.max(...copied.map((r) => this.rackView.frame(r.id)!.height)) + Scene.RACK_OFFSET : 0;
-            var copies = await this.insertFragment(fragment, below ? 0 : Scene.DUPLICATE_OFFSET, below || Scene.DUPLICATE_OFFSET);
+            var copies = await this.insertFragment(fragment, below ? 0 : Scene.DUPLICATE_OFFSET, below || Scene.DUPLICATE_OFFSET, this.racks.stopped());
             for (var [original, copy] of copies) {
                 var rack = this.racks.rackOf(original);
                 if (rack && !copied.some((r) => r.id == rack!.id)) this.racks.insert(rack.id, rack.modules.indexOf(original) + 1, [copy]);
             }
+            this.settlePower();
             return Array.from(copies.values());
         });
     }
@@ -1249,13 +1266,15 @@ export class Scene {
 
     // Creates the modules of a fragment, moved by (dx, dy), its racks, and its connections: between its modules,
     // and from the modules of this scene its other connections name. Returns the new modules, by the id
-    // they have in the fragment; they become the selection.
-    private async insertFragment(fragment: PatchFileV2, dx: number, dy: number): Promise<Map<ModuleId, ModuleId>> {
+    // they have in the fragment; they become the selection. `stopped`: the modules, by the same id, whose copies go in a
+    // stopped rack; by default, that of the fragment.
+    private async insertFragment(fragment: PatchFileV2, dx: number, dy: number, stopped?: Map<ModuleId, string>): Promise<Map<ModuleId, ModuleId>> {
         var inside = new Set(fragment.modules.map((m) => m.id));
         var modules = fragment.modules.filter((m) => m.kind == "faust").map((m) => this.adoptModule({ ...m, x: m.x + dx, y: m.y + dy }));
         var parsed = parsePatchV2({ ...fragment, version: PATCH_VERSION_AUDIO, modules, connections: [], resources: undefined, racks: undefined });
         var warnings: string[] = [];
-        var created = await this.recallModules(parsed.patch.getModules(), warnings);
+        var racks = parseRacks(fragment.racks, "racks");
+        var created = await this.recallModules(parsed.patch.getModules(), warnings, false, stopped ?? stoppedIn(racks));
         for (var c of fragment.connections) {
             var from = inside.has(c.from.module) ? created.get(c.from.module) : this.patch.getModule(c.from.module) ? c.from.module : undefined;
             var to = created.get(c.to.module);
@@ -1267,13 +1286,13 @@ export class Scene {
             }
         }
         var copies = new Map(modules.map((m) => [m.id, created.get(m.id)] as const).filter((c): c is [ModuleId, ModuleId] => c[1] !== undefined));
-        var racks = parseRacks(fragment.racks, "racks");
         // a module whose name was taken here has another group, so other addresses
         for (var m of modules) {
             var before = fragment.modules.find((f) => f.id == m.id)!.name, after = m.name;
             if (before != after) racks = readdressPresets(racks, m.id, (a) => renameAddress(a, before, after));
         }
         for (var rack of adoptRacks(racks, (id) => copies.get(id), warnings)) this.racks.create(rack.x + dx, rack.y + dy, rack.modules, rack);
+        if (!stopped) this.settlePower();
         warnings.forEach((w) => console.warn("insert:", w));
         this.patchView.select(copies.values());
         return copies;
@@ -1361,6 +1380,9 @@ export class Scene {
                     paste,
                     { label: t().menuDuplicate, shortcut: shortcut("mod+D"), action: () => this.duplicateModules(held, true, [r]) },
                     "separator",
+                    this.racks.get(rack)!.on === false
+                        ? { label: t().rackStart, action: () => { this.step(() => this.racks.turn(r, true)) } }
+                        : { label: t().rackStop, action: () => { this.step(() => this.racks.turn(r, false)) } },
                     { label: t().rackRename, action: () => this.rackView.rename(r) },
                     { label: t().rackExport, enabled: held.length > 0, action: () => { this.exportRack(r) } },
                     { label: t().rackUnplug, enabled: held.length > 0, action: () => { this.step(() => this.unplugModules(held)) } },
@@ -1493,6 +1515,31 @@ export class Scene {
 
     /*********************** RACKS ***************************/
     // Documentation/RACK-SPEC.md; the gestures are those of PatchView.
+
+    // The modules of the stopped racks (audio/AudioGraph.ts, updatePower), and those being created for one (a scene opened,
+    // a rack pasted, an undo): stopped from the start, so that they are not heard until they are in it.
+    private fStopped = new Map<ModuleId, string>();
+    private fBornStopped = new Map<ModuleId, string>();
+
+    private updatePower(): void {
+        var stopped = this.racks.stopped();
+        if (JSON.stringify([...stopped]) == JSON.stringify([...this.fStopped])) return;
+        this.fStopped = stopped;
+        this.powerChanged();
+    }
+
+    // The modules created are in their racks.
+    private settlePower(): void {
+        if (this.fBornStopped.size == 0) return;
+        this.fBornStopped.clear();
+        this.powerChanged();
+    }
+
+    private powerChanged(): void {
+        this.audioGraph.updatePower();
+        this.portMeters?.changed();
+        this.checkMicrophone();
+    }
 
     // An empty rack, its corner at a point of the stage.
     newRack(at: { x: number; y: number }): string {
@@ -2195,7 +2242,7 @@ export class Scene {
         module.recallInterfaceParams();
         module.setFaustInterfaceControles();
         module.createFaustInterface();
-        this.addModule(module, modulations.map((m) => ({ widget: m.widget, spec: m.spec })), keepId ? description.id : undefined);
+        this.addModule(module, modulations.map((m) => ({ widget: m.widget, spec: m.spec })), keepId ? description.id : undefined, description.stopped);
         this.recallAccValues(description.acc, module);
         var orbit = description.view?.orbit;
         if (orbit && module.setOrbit(orbit)) {

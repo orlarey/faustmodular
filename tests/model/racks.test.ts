@@ -80,6 +80,15 @@ describe("the racks", () => {
         expect(racks.get(a.id)!.presets![0].values["1"]).toEqual({ "/a": 1 });
         racks.forget("1");
         expect(racks.get(a.id)!.presets![0].values).toEqual({ "9": { "/b": 2 } });
+        // stopped, and started again
+        racks.insert(a.id, 0, ["1", "2"]);
+        racks.turn(a.id, false);
+        expect(racks.get(a.id)!.on).toBe(false);
+        expect([...racks.stopped()]).toEqual([["1", a.id], ["2", a.id]]);
+        expect(racks.create(0, 0, [], racks.get(a.id)!).on).toBe(false);
+        racks.turn(a.id, true);
+        expect("on" in racks.get(a.id)!).toBe(false);
+        expect(racks.stopped().size).toBe(0);
         racks.setPresets(a.id, [], undefined);
         expect("presets" in racks.get(a.id)! || "preset" in racks.get(a.id)!).toBe(false);
     });
@@ -123,6 +132,10 @@ describe("the storage of the racks", () => {
         expect(parsePatchV2(file([])).racks).toEqual([]);
         expect(parsePatchV2(file([{ id: "r9", x: 1, y: 2, modules: [] }])).racks).toEqual([{ id: "r9", name: "Rack 1", x: 1, y: 2, modules: [] }]);    // 3.72.0
         expect(() => parsePatchV2(file([{ ...RACKS[0], presets: [{ name: "P", values: { "1": { g: "x" } } }] }]))).toThrow(/presets\[0\]\.values/);
+        const stopped = [{ ...RACKS[0], on: false }];
+        expect(parsePatchV2(file(stopped)).racks).toEqual(stopped);
+        expect(parsePatchV2(file([{ ...RACKS[0], on: true }])).racks).toEqual([RACKS[0]]);
+        expect(() => parsePatchV2(file([{ ...RACKS[0], on: "no" }]))).toThrow(/racks\[0\]\.on/);
         expect(() => parsePatchV2({ ...file([]), racks: [{ id: "r1", name: "r1", x: "0", y: 0, modules: [] }] })).toThrow(/racks\[0\]\.x/);
         expect(() => parsePatchV2({ ...file([]), version: 7 })).toThrow(/version/);
     });

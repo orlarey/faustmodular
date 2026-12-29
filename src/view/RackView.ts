@@ -63,11 +63,12 @@ export class RackView {
         const racked = new Set<ModuleId>();
         const sizes = new Map<ModuleId, Size>();
         for (const rack of racks) for (const id of rack.modules) racked.add(id);
+        const stopped = this.racks.stopped();
         // out of a rack: its own height again
         this.fRacked.forEach((id) => { if (!racked.has(id) || this.fLifted.has(id)) this.free(id); });
         // measured together, then placed together: one layout of the page
         const containers = new Map([...racked].map((id) => [id, this.host.container(id)] as const).filter((e): e is [ModuleId, HTMLElement] => !!e[1]));
-        containers.forEach((c) => { c.style.minHeight = ""; c.classList.add("racked"); });
+        containers.forEach((c, id) => { c.style.minHeight = ""; c.classList.add("racked"); c.classList.toggle("stopped", stopped.has(id)); });
         containers.forEach((c, id) => sizes.set(id, { width: c.offsetWidth, height: c.offsetHeight }));
         this.fRacked = new Set([...containers.keys()].filter((id) => !this.fLifted.has(id)));
         this.fLayouts = new Map(racks.map((rack) => [rack.id, this.layoutOf(rack, sizes)]));
@@ -89,7 +90,7 @@ export class RackView {
         const container = this.host.container(id);
         if (!container) return;
         container.style.minHeight = "";
-        container.classList.remove("racked");
+        container.classList.remove("racked", "stopped");
     }
 
     // The interface of a module as well as the module: extended, a module that gets smaller does not change its size.
@@ -128,6 +129,7 @@ export class RackView {
             const { x, y, width, height } = this.fLayouts.get(rack.id)!.frame;
             Object.assign(frame.style, { left: x + "px", top: y + "px", width: width + "px", height: height + "px" });
             frame.classList.toggle("selected", rack.id == this.fSelected);
+            frame.classList.toggle("stopped", rack.on === false);
             let bar = this.fBars.get(rack.id);
             if (!bar) {
                 bar = new RackBar(rack, this.bars);

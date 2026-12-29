@@ -84,7 +84,10 @@ outside of the modules.
   keeps its size (it is aligned at its size on the stage) and goes back when the pointer leaves it. Zooming or moving the stage ends it (`src/view/Magnifier.ts`).
 - **Racks** (`src/model/Racks.ts`, `src/view/RackView.ts`; `RACK-SPEC.md`): modules side by side, as high as the tallest one,
   480 pixels at least. A module being dragged keeps its place in its rack until it is dropped.
-  Its title bar (`src/view/RackBar.ts`): name, presets, unplug, export, duplicate, delete.
+  Its title bar (`src/view/RackBar.ts`): power, name, presets, unplug, export, duplicate, delete.
+- **A rack stopped** (`src/audio/AudioGraph.ts`, `updatePower`): what leaves it, cables and speakers, fades in half a second
+  (every link has its gain from the start, so nothing is rewired); then its modules are no longer computed, and keep their
+  state. It is saved stopped, left out of the Faust export, and does not ask for the microphone.
 - **The compiled modules are kept** by the browser (`src/compiler/FactoryCache.ts`): by program, options and version of the
   compiler; 100 MB, those used last.
 - **The ports lit by their signal** (3.61.0, `src/view/PortMeters.ts`), discreetly: a glow inside a port, whose
