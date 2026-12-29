@@ -207,15 +207,15 @@ Dans `edit_scene`, l'erreur donne aussi le numéro de l'opération fautive.
 
 # Le pont
 
-**B1 — Un seul programme.** Le pont `faust-mcp` sert faustmodular et faustcode. Il reçoit l'adresse de l'application :
+**B1 — Un programme propre à faustmodular.** Le pont `faustmodular-mcp` a son code dans le dossier `mcp/` du dépôt de faustmodular. Il est indépendant de celui de faustcode : on installe l'un, l'autre, ou les deux.
 
 ```sh
-claude mcp add faustmodular -- faust-mcp --app https://orlarey.github.io/faustmodular/
+claude mcp add faustmodular ~/bin/faustmodular-mcp
 ```
 
-**B2 — Il ne connaît aucune commande.** Il lit le contrat publié à cette adresse, et en garde une copie pour démarrer sans réseau. Une nouvelle commande de faustmodular ne demande donc pas d'installer un nouveau pont.
+**B2 — Il ne connaît aucune commande.** Il lit le contrat publié avec faustmodular, et en garde une copie pour démarrer sans réseau. Une nouvelle commande de faustmodular ne demande donc pas d'installer un nouveau pont. L'option `--app` désigne un faustmodular servi à une autre adresse.
 
-**B3 — Un port par application.** faustcode garde le port 7777, faustmodular prend le 7778. L'option `--port` en choisit un autre.
+**B3 — Son propre port.** faustmodular utilise le port 7778, et faustcode le 7777 : les deux ponts fonctionnent ensemble. L'option `--port` en choisit un autre.
 
 **B4 — Plusieurs assistants.** Le premier pont lancé tient le port. Les suivants se relient à lui et lui transmettent leurs appels. S'il s'arrête, un autre prend sa place, et la page se reconnecte.
 
@@ -237,7 +237,7 @@ claude mcp add faustmodular -- faust-mcp --app https://orlarey.github.io/faustmo
 
 **S1 — La connexion est un geste.** La page ne se relie au pont qu'après un clic sur *Connecter*. Le choix vaut pour cet onglet, et tient quand on le recharge.
 
-**S2 — Le pont choisit ses pages.** Il n'accepte que l'adresse de l'application et les pages servies par la machine elle-même. Il refuse toutes les autres d'après l'en-tête `Origin`, que le navigateur remplit et qu'une page ne peut pas changer.
+**S2 — Le pont choisit ses pages.** Il n'accepte que l'adresse de faustmodular et les pages servies par la machine elle-même. Il refuse toutes les autres d'après l'en-tête `Origin`, que le navigateur remplit et qu'une page ne peut pas changer.
 
 **S3 — Une connexion locale.** Le pont n'écoute que `127.0.0.1`, et la page refuse toute autre adresse. Chrome demande en plus à l'utilisateur d'autoriser l'accès au réseau local.
 
@@ -278,12 +278,12 @@ Retenues :
 - Une seule commande modifie la scène, avec une liste d'opérations.
 - Une modification est complète ou absente, et fait une seule étape de l'historique.
 - Le pont d'abord, WebMCP ensuite.
+- Un pont propre à faustmodular, indépendant de celui de faustcode.
 - La page ne se connecte que sur un geste de l'utilisateur.
 
 À valider :
 
-- Un pont commun à faustcode et à faustmodular, plutôt qu'un pont par application.
-- Le contrat lu à l'adresse de l'application, plutôt que placé dans le pont.
+- Le contrat lu à l'adresse de faustmodular, plutôt que placé dans le pont.
 - L'assistant ne touche ni au volume général, ni au démarrage du son.
 - Le code d'un module change dans tous ses exemplaires, comme depuis faustcode.
 
@@ -303,12 +303,12 @@ Retenues :
 - [ ] Deux assistants lancés ensemble lisent et modifient la même scène.
 - [ ] Le premier des deux s'arrête, et l'autre continue de travailler.
 - [ ] Le pont relie la page dans Chrome, Edge, Firefox et Safari, ou le panneau dit pourquoi il ne le peut pas.
-- [ ] faustcode fonctionne avec le pont commun comme avec le sien.
+- [ ] Les ponts de faustcode et de faustmodular fonctionnent en même temps, chacun avec sa page.
 
 # Plan de réalisation
 
 1. **Les commandes** dans faustmodular, le contrat, et leurs tests dans la page, sans réseau.
-2. **Le pont commun**, à partir de celui de faustcode, et le panneau *Assistant*.
+2. **Le pont**, à partir du code de celui de faustcode, et le panneau *Assistant*.
 3. **`measure`**, dans le calcul audio.
 4. **L'essai de WebMCP**, avec les mêmes commandes.
 
@@ -318,4 +318,4 @@ Retenues :
 - **[2]** Vercel, [*Making the web agent-native with WebMCP*](https://vercel.com/blog/making-the-web-agent-native-with-webmcp), 15 décembre 2026.
 - **[3]** [*chrome-devtools-mcp*, liste des outils](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/tool-reference.md).
 - **[4]** [*Model Context Protocol*](https://modelcontextprotocol.io), le protocole entre l'assistant et le pont.
-- **[5]** [Le pont de faustcode](https://github.com/orlarey/faustcode/tree/main/mcp), point de départ du pont commun.
+- **[5]** [Le pont de faustcode](https://github.com/orlarey/faustcode/tree/main/mcp), point de départ de celui de faustmodular.
