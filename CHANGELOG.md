@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.79.0 (2026-12-30)
 
 - **The sliders and the knobs show what a modulation does of them** (`Documentation/MODULATION-FEEDBACK-SPEC.md`): a light goes from the
   setting to the value the signal gives it, in the slot of the slider or in a ring around the knob. A clearer point follows a slow
