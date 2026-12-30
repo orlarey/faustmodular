@@ -94,6 +94,18 @@ function cableMiddle(page: Page, connection: string): Promise<Point> {
     }, connection);
 }
 
+// Deletes a cable by a click on its middle. A cable swings after a change (src/view/Cords.ts): one that moved between the
+// reading of its place and the click is clicked again, where it is.
+async function clickCable(page: Page, connection: string): Promise<void> {
+    const there = async () => (await state(page)).connections.includes(connection);
+    for (let i = 0; i < 20 && await there(); i++) {
+        const p = await cableMiddle(page, connection);
+        await page.mouse.click(p.x, p.y);
+        if (await there()) await page.waitForTimeout(100);
+    }
+    expect(await there()).toBe(false);
+}
+
 // Largest distance between the ends of the cables and the centers of their ports, in pixels.
 function cableMisalignment(page: Page): Promise<number> {
     return page.evaluate(() => {
@@ -332,7 +344,7 @@ describe("application", () => {
     it("connects port to port in both directions and deletes a cable by click", async () => {
         const { page, errors } = await openApp();
         await loadExample(page, "patch_light.json");
-        await page.mouse.click(...Object.values(await cableMiddle(page, "3:1>output:1")) as [number, number]);
+        await clickCable(page, "3:1>output:1");
         expect((await state(page)).connections).toEqual(["1:0>3:0", "1:0>3:1", "2:0>1:0", "3:0>output:0"]);
 
         // output port -> input port
@@ -715,9 +727,7 @@ describe("widget modulation (interface)", () => {
         expect(await inputsOf(page, osc)).toBe(1);
 
         // deleting the cables one by one: the modulation goes with the last one
-        for (const source of [lfo, second]) {
-            await page.mouse.click(...Object.values(await cableMiddle(page, `${source}:0>${osc}:0`)) as [number, number]);
-        }
+        for (const source of [lfo, second]) await clickCable(page, `${source}:0>${osc}:0`);
         await page.waitForFunction((m) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleFaust.getDSP().getNumInputs() == 0, osc);
         expect(await modulations(page, osc)).toEqual([]);
         expect(await page.locator(".cable.modulation, .modulation-port, .widget.modulated").count()).toBe(0);
