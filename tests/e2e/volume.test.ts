@@ -61,6 +61,12 @@ describe("volume of the scene", () => {
     it("is set by the slider, the wheel and the arrows, and remembered after a reload", async () => {
         const { context, page, errors } = await open();
         expect(await volume(page)).toMatchObject({ volume: 100, gain: 1, slider: 100, crossed: false });
+        // the toolbar moves when its meter is there, some 300 ms after the opening: a press once the slider is still
+        await page.waitForFunction(() => {
+            const g = globalThis as any, x = document.querySelector("#volume .volume-slider")!.getBoundingClientRect().x;
+            if (g.sliderAt?.x !== x) g.sliderAt = { x, since: performance.now() };
+            return performance.now() - g.sliderAt.since > 1000;
+        }, null, { timeout: 10_000 });
         // a press on the slider, at 40 % of its length
         const box = (await page.locator("#volume .volume-slider").boundingBox())!;
         await page.mouse.click(box.x + 4 + 0.4 * (box.width - 8), box.y + box.height / 2);
