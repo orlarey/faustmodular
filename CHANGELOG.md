@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.79.1 (2026-12-30)
 
 - **The cables are stiffer** (`src/view/Cords.ts`): when a module moves, its cables follow it at once, late by some pixels only, and no
   longer bounce.
