@@ -1,9 +1,9 @@
 ---
 title: La modulation de widgets
-subtitle: Référence de faustmodular 3.60 — le choix du mode, les formules, les ports, l'écriture des modules
+subtitle: Référence de faustmodular 3.79 — le choix du mode, les formules, les circuits, les ports, l'écriture des modules
 author: Yann Orlarey
 organization: EMERAUDE (GRAME/INRIA/INSA)
-date: 2 novembre 2026
+date: 30 décembre 2026
 document-style: article-a4
 language: fr
 ---
@@ -12,6 +12,7 @@ language: fr
 - **Le principe** — un câble relâché sur un widget.
 - **Le choix du mode** — déduit du widget et de ses métadonnées.
 - **Les formules** — une par mode.
+- **Les circuits en Faust** — le code ajouté pour chaque mode, et ses bargraphes.
 - **Les ports de modulation** — profondeur, plage, réglage.
 - **La mise en œuvre** — le code effectif, la recompilation, le fondu enchaîné.
 - **Écrire un module modulable** — les métadonnées à poser, le lissage à éviter.
@@ -26,7 +27,7 @@ On tire un câble depuis une sortie audio et on le relâche sur un widget (curse
 
 - **Un mode par widget, sans choix à faire** : il est déduit du widget visé (section suivante).
 - **Une modulation par widget, plusieurs sources** : d'autres câbles relâchés sur le même port de modulation s'ajoutent ; le signal de modulation est leur **somme**, comme pour une entrée audio.
-- **Un port par modulation**, à cheval sur le bord gauche du module, à la hauteur du widget. On y règle la profondeur (section « Les ports »). Supprimer le dernier câble d'un port supprime la modulation.
+- **Un port par modulation**, à cheval sur le bord gauche de la place du widget, à sa hauteur. On y règle la profondeur (section « Les ports »). Supprimer le dernier câble d'un port supprime la modulation.
 
 Notations :
 
@@ -115,13 +116,197 @@ m              borné à [min, max] ; pas de profondeur
 
 Le signal remplace le widget, qui reste affiché, grisé. Pour un bouton : une porte ou un déclencheur (horloge → *Clock* d'un séquenceur, porte → *Gate* d'une ADSR).
 
-Le circuit de chaque mode ajoute un bargraphe caché, `[driven:<cible>][hidden:1]`, qui rapporte à l'interface la valeur donnée au widget : un bouton piloté s'allume tant que le signal le tient à 1, la LED d'une case à cocher pilotée suit le signal. Comme toute valeur de bargraphe, elle n'arrive que si le module est calculé, c'est-à-dire si sa sortie sert (vers les haut-parleurs, un afficheur…).
-
-Un curseur ou un bouton rotatif montre cette valeur par une lumière à la teinte de son câble ([MODULATION-FEEDBACK-SPEC.md](../MODULATION-FEEDBACK-SPEC.md)). Les autres modes que le pilotage ont pour cela deux bargraphes de plus, `[extent:low]` et `[extent:high]` : les extrêmes récents de la valeur.
-
 ## Modes hérités
 
 Les patchs enregistrés avant la version 2.8.0 peuvent porter, sur des curseurs, **× doser** (`w·m`, sans profondeur ni bornes) et **⇐ piloter**. Ils se chargent et sonnent comme avant (`supportedModes`), mais ne sont plus proposés. × multiplier (`[mod:mul]`) est un mode distinct de × doser : il a une quantité et des bornes.
+
+# Les circuits en Faust
+
+Cette section donne le code Faust ajouté pour chaque mode, tel que `circuit` le produit. Un circuit a deux parties : le **calcul** de la valeur, puis son **rapport** à l'interface par des bargraphes cachés.
+
+```faust
+["<cible>" : ( calcul <: attach(_, rapport) )
+  -> environment{ <code du module> }.process]
+```
+
+Le calcul reçoit deux signaux : d'abord w, la valeur du widget, puis m, le signal de modulation. Sa sortie remplace le widget dans le module. Le rapport est à côté de cette sortie, dans un `attach` : il ne change pas le son.
+
+Les exemples portent sur des widgets précis ; seuls changent d'un widget à l'autre son nom et ses bornes. Dans les noms du circuit, les caractères de la cible autres que les lettres sans accent, les chiffres, l'espace, `_` et `-` sont remplacés par `_`.
+
+## Le calcul, mode par mode
+
+La profondeur est un curseur du circuit, marqué `[modulation:<cible>]` et lissé par `si.smoo`. L'interface le montre sur le port, et non parmi les réglages.
+
+### ± moduler, linéaire
+
+Pour `hslider("Level", 0, 0, 1, 0.01)` :
+
+```faust
+( _,
+  ( *( hslider("[modulation:Level][style:knob]depth Level",
+             0.5, -1, 1, 0.001) : si.smoo )
+    : max(-1.0) : min(1.0) )
+  : \(w, u).(w + u * select2(u < 0, 1.0 - w, w - 0.0))
+  : max(0.0) : min(1.0) )
+```
+
+Les deuxième, troisième et quatrième lignes calculent u = D·m, borné à [−1, 1]. `select2` choisit le chemin vers le maximum (1.0 − w) quand u ≥ 0, vers le minimum (w − 0.0) quand u < 0.
+
+### ± moduler, exponentiel
+
+Pour `hslider("Cutoff[unit:Hz][scale:log]", 1000, 20, 20000, 1)` :
+
+```faust
+( _,
+  ( *( hslider("[modulation:Cutoff][style:knob]depth Cutoff",
+             0.5, -1, 1, 0.001) : si.smoo )
+    : max(-1.0) : min(1.0) )
+  : \(w, u).(w * pow(select2(u < 0, 20000.0 / w, w / 20.0), u))
+  : max(20.0) : min(20000.0) )
+```
+
+### + additionner
+
+Pour `hslider("Pitch[unit:pitch]", 0, -1, 1, 0.001)` :
+
+```faust
+( _,
+  *( hslider("[modulation:Pitch][style:knob]amount Pitch",
+             1.0, -1, 1, 0.001) : si.smoo )
+  : + : max(-1.0) : min(1.0) )
+```
+
+### ~ FM linéaire
+
+Pour `hslider("Freq[unit:Hz][scale:log][mod:lin]", 440, 20, 20000, 0.01)` :
+
+```faust
+( _,
+  *( hslider("[modulation:Freq][style:knob]deviation Freq",
+             1.0, -10, 10, 0.001) : si.smoo )
+  : \(w, u).(w * (1 + u))
+  : max(-20000.0) : min(20000.0) )
+```
+
+### × multiplier
+
+Pour `hslider("Gain[mod:mul]", 1, 0, 1, 0.01)` :
+
+```faust
+( _, _,
+  ( hslider("[modulation:Gain][style:knob]amount Gain",
+            1.0, -1, 1, 0.001) : si.smoo )
+  : \(w, m, d).(w * (1 - d + d * m))
+  : max(0.0) : min(1.0) )
+```
+
+### ⇐ piloter
+
+Pour `button("Gate")` :
+
+```faust
+(ro.cross(2) : attach : max(0.0) : min(1.0))
+```
+
+Le croisement met m devant w : `attach` garde m, et le widget reste dans l'interface sans agir sur le son.
+
+### × doser (hérité)
+
+```faust
+*
+```
+
+## Le rapport à l'interface
+
+### Les curseurs : la valeur et ses extrêmes
+
+Tous les modes, sauf le pilotage, ont le même rapport, de trois bargraphes. Pour `Level` :
+
+```faust
+<: attach(_, ( _ <:
+     hbargraph("[driven:Level][hidden:1]driven Level", 0.0, 1.0),
+     ( low : hbargraph(
+         "[driven:Level][extent:low][hidden:1]driven low Level",
+         0.0, 1.0) ),
+     ( high : hbargraph(
+         "[driven:Level][extent:high][hidden:1]driven high Level",
+         0.0, 1.0) )
+   :> _ ))
+   with {
+     back = ba.tau2pole(0.05);
+     low(x) = ( \(p).( (p - x) * back
+                    : \(d).(select2(d < 0, 0, d))
+                    : +(x) ) ) ~ _;
+     high(x) = ( \(p).( (p - x) * back
+                    : \(d).(select2(d > 0, 0, d))
+                    : +(x) ) ) ~ _;
+   }
+```
+
+```tsv
+bargraphe	métadonnées	ce qu'il rapporte
+driven Level	[driven:Level][hidden:1]	la valeur donnée au widget
+driven low Level	[driven:Level][extent:low][hidden:1]	son minimum récent
+driven high Level	[driven:Level][extent:high][hidden:1]	son maximum récent
+```
+
+- **Les métadonnées** : `driven` désigne le widget, `extent` l'extrême rapporté, et `hidden:1` cache le bargraphe. L'interface les lit pour dessiner la lumière du réglage ([MODULATION-FEEDBACK-SPEC.md](../MODULATION-FEEDBACK-SPEC.md)).
+- **Les extrêmes** : p est le maximum précédent et x la valeur. Si x dépasse p, le maximum prend la valeur x. Sinon il revient vers x, l'écart diminuant avec une constante de temps de 50 ms. Le minimum fait de même, dans l'autre sens. L'interface ne reçoit qu'une soixantaine de valeurs par seconde : sans eux, elle ne connaîtrait pas l'étendue d'un signal rapide.
+- **Une valeur qui n'est pas un nombre** ne reste pas dans la récursion : la comparaison est alors fausse, et `select2` donne 0.
+- **Les bornes des bargraphes** sont celles du widget. En FM linéaire, ce sont −M et M, avec M = max(|min|, |max|).
+- **Le nom** diffère de celui du widget : le compilateur refuse deux éléments de l'interface à la même adresse.
+
+### Les boutons et les cases : la valeur seule
+
+Le circuit complet du pilotage, pour `Gate` :
+
+```faust
+( (ro.cross(2) : attach : max(0.0) : min(1.0))
+  <: attach(_, hbargraph(
+       "[driven:Gate][hidden:1]driven Gate", 0.0, 1.0)) )
+```
+
+Un bouton piloté s'allume tant que cette valeur atteint 0,5 ; la LED d'une case à cocher fait de même.
+
+Comme toute valeur de bargraphe, celles-ci n'arrivent que si le module est calculé, c'est-à-dire si sa sortie sert (vers les haut-parleurs, un afficheur…).
+
+## Un exemple complet
+
+Le module `process = _ * hslider("Gain[mod:mul]", 1, 0, 1, 0.01);`, une entrée audio et une modulation de *Gain*, est compilé ainsi :
+
+```faust
+import("stdfaust.lib");
+process = route(2,2,(2,1),(1,2))
+  : ["Gain" :
+  ( ( _, _,
+      ( hslider("[modulation:Gain][style:knob]amount Gain",
+                1.0, -1, 1, 0.001) : si.smoo )
+      : \(w, m, d).(w * (1 - d + d * m))
+      : max(0.0) : min(1.0) )
+    <: attach(_, ( _ <:
+         hbargraph("[driven:Gain][hidden:1]driven Gain", 0.0, 1.0),
+         ( low : hbargraph(
+             "[driven:Gain][extent:low][hidden:1]driven low Gain",
+             0.0, 1.0) ),
+         ( high : hbargraph(
+             "[driven:Gain][extent:high][hidden:1]driven high Gain",
+             0.0, 1.0) )
+       :> _ ))
+    with {
+      back = ba.tau2pole(0.05);
+      low(x) = ( \(p).( (p - x) * back
+                     : \(d).(select2(d < 0, 0, d))
+                     : +(x) ) ) ~ _;
+      high(x) = ( \(p).( (p - x) * back
+                     : \(d).(select2(d > 0, 0, d))
+                     : +(x) ) ) ~ _;
+    } )
+    -> environment{
+process = _ * hslider("Gain[mod:mul]", 1, 0, 1, 0.01);
+}.process];
+```
+
+L'entrée 1 du module est l'audio, l'entrée 2 la modulation ; le `route` les échange, car Faust attend la modulation en premier.
 
 # Les ports de modulation
 
@@ -178,8 +363,10 @@ fréquence de coupure ou vitesse,"hslider(""Cutoff[unit:Hz][scale:log]"", 1000, 
 - **Plage de la FM linéaire.** Avec D ≤ 10 et g ≤ 1, l'indice ne dépasse pas 10·fc/fm : un modulateur plus aigu que le porteur limite l'indice atteignable.
 - **Un seul mode par widget.** Une fréquence déclarée `[mod:lin]` ne suit pas une hauteur à 0.1 par octave : un séquenceur ne joue pas juste un SineVCO.
 
+- **Les noms que Faust ne peut pas désigner.** Dans une cible, Faust lit « / » comme un chemin de groupes : un câble posé sur un widget dont le nom contient « / » (« Dry/Wet Mix ») n'a aucun effet, ni sur un widget sans nom. La bibliothèque a 29 widgets dans ce cas.
+
 # Références
 
 - Code : `src/model/Modulation.ts` (`allowedModes`, `isLinear`, `isMultiplied`, `isPitch`, `isExponential`, `circuit`, `modulatedCode`), `src/view/PatchView.ts` (ports), `src/audio/AudioGraph.ts` (fondu enchaîné).
-- Tests : `tests/faust/widget-modulation.test.ts` (la construction Faust), `tests/model/modulation.test.ts` (chaque formule, compilée et exécutée), `tests/library/modular.test.ts` (les modules, dont la FM comparée au spectre de Chowning), `tests/browser/audiograph.test.ts` (le fondu), `tests/e2e/app.test.ts` (le geste et les ports).
+- Tests : `tests/faust/widget-modulation.test.ts` (la construction Faust), `tests/faust/modulation-feedback.test.ts` (les bargraphes), `tests/model/modulation-doc.test.ts` (les circuits de ce document sont ceux de l'application), `tests/model/modulation.test.ts` (chaque formule, compilée et exécutée), `tests/library/modular.test.ts` (les modules, dont la FM comparée au spectre de Chowning), `tests/browser/audiograph.test.ts` (le fondu), `tests/e2e/app.test.ts` (le geste et les ports).
 - Histoire : `PLAN.md`.
