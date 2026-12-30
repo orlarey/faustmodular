@@ -38,6 +38,7 @@ import { faustWasmEnv } from "./Main";
 import { Message } from "./Messages";
 import { ModuleClass } from "./Modules/ModuleClass";
 import { wrapModuleCode } from "./model/ModuleCode";
+import { withObservedSettings } from "./model/ObservedSettings";
 import { QuickAdd } from "./view/QuickAdd";
 import { CompileStatus } from "./view/CompileStatus";
 import { recentKey, recentModules, recordRecent } from "./model/RecentModules";
@@ -119,7 +120,7 @@ export class App {
         var compiled = () => { };
         try {
             const factory = await faustWasmEnv.compiler
-                .compile("FaustDSP", compileFaust.sourceCode, FAUST_COMPILE_OPTIONS, () => { compiled = CompileStatus.start(compileFaust.name) })
+                .compile("FaustDSP", withObservedSettings(compileFaust.sourceCode), FAUST_COMPILE_OPTIONS, () => { compiled = CompileStatus.start(compileFaust.name) })
                 .finally(() => compiled());
             compileFaust.callback(factory);
         } catch (error) {

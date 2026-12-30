@@ -8,6 +8,10 @@
 - **One hidden bargraph per modulation**, instead of three: the interface finds the extremes (`src/model/ModulationLight.ts`). What the light
   of 20 settings adds to the computation goes from 2.1 to 0.4 ms per second of sound.
 - faustwasm 0.25.1-exp.5: the bargraphs are computed once per block, and reported with the range of their values.
+- **A setting that acts neither on an output nor on a bargraph disappears** from the interface of a module (new rule of the compiler). A
+  hidden bargraph observes those that the application reads itself (Scope, MIDI to CV), and the buttons and checkboxes driven by a cable.
+  The documents are not changed: the past versions of Scope and MIDI to CV that they keep are completed when they are compiled
+  (`src/model/ObservedSettings.ts`).
 
 ## 3.79.1 (2026-12-30)
 

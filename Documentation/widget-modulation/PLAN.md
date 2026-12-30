@@ -29,7 +29,7 @@ Les mesures de la section 1 sont figées dans `tests/faust/widget-modulation.tes
 | `c` à 1 entrée | pas d'entrée ajoutée ; le widget devient `c(w)` |
 | `c` à 0 entrée | pas d'entrée ajoutée ; le widget est remplacé par `c`, et il **disparaît** de l'interface |
 | `c = (!, _)` | le widget est remplacé par `m`, et il **disparaît** de l'interface |
-| `c = (ro.cross(2) : attach)` | le widget est remplacé par `m`, et il **reste** dans l'interface |
+| `c = \(w, m).(attach(m, w : hbargraph(…)))` | le widget est remplacé par `m`, et il **reste** dans l'interface : un bargraphe l'observe |
 
 Règles de correspondance et d'ordre :
 - **Position des entrées** : les entrées de modulation sont ajoutées **en tête**, avant celles de

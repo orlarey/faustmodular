@@ -24,10 +24,10 @@ describe("Faust widget modulation", () => {
         expect(await value(`process = ["gain": (_, *(0.5) : + : max(0) : min(1)) -> *(${GAIN})];`, [0.6, 1])).toBeCloseTo(0.8);
     });
 
-    it("keeps the widget with (ro.cross(2) : attach) but removes it with (!, _)", async () => {
-        const attach = `import("stdfaust.lib"); process = ["gain": (ro.cross(2) : attach) -> *(${GAIN})];`;
+    it("keeps the widget when a bargraph observes it, and removes it with (!, _)", async () => {
+        const attach = `import("stdfaust.lib"); process = ["gain": \\(w, m).(attach(m, w : hbargraph("set", 0, 1))) -> *(${GAIN})];`;
         expect(await value(attach.slice(attach.indexOf("process")), [2, 3])).toBeCloseTo(6);
-        expect(widgetAddresses(await compileJson("wm", attach))).toEqual(["/wm/gain"]);
+        expect(widgetAddresses(await compileJson("wm", attach))).toEqual(["/wm/gain", "/wm/set"]);
         expect(widgetAddresses(await compileJson("wm", `process = ["gain": (!, _) -> *(${GAIN})];`))).toEqual([]);
     });
 

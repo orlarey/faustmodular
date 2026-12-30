@@ -14,7 +14,7 @@ const close = (actual: number, expected: number) => expect(Math.abs(actual - exp
 const wrap = (name: string, body: string) => `process = vgroup("${name}", environment{\nimport("stdfaust.lib");\n${body}\n}.process);`;
 
 // Two audio inputs: (x1 * gain, x2 * 10); a frequency, a gate, homonym and unlabelled-group widgets.
-const MODULE = wrap("M", `process = (*(gain), *(10)) : (_, attach(_, other)) with {
+const MODULE = wrap("M", `process = (*(gain), *(10)) : (_, attach(_, other : hbargraph("seen", 0, 1))) with {
     gain = hslider("gain", 0.5, 0, 1, 0.01);
     other = hgroup("A", hslider("level", 0.5, 0, 1, 0.01)) + hgroup("B", hslider("level", 0.5, 0, 1, 0.01))
           + hslider("freq[unit:Hz]", 440, 20, 20000, 1) + button("gate")

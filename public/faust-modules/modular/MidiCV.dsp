@@ -17,7 +17,7 @@ import("stdfaust.lib");
 
 */
 
-process = vgroup("MidiCV", attach(pitch, settings), gate, velocity, mod, touch)
+process = vgroup("MidiCV", attach(pitch, settings : hbargraph("[5]Settings[hidden:1]", 0, 19)), gate, velocity, mod, touch)
 with {
     // set by the application from the MIDI messages (src/midi/MidiModules.ts), hidden
     note = hslider("note[midicv:note][hidden:1]", 60, 0, 127, 1);
@@ -30,7 +30,7 @@ with {
     // a new attack: the trigger counter changed, the gate falls for one sample
     gate = held * (trigger == trigger');
     pitch = (note - 60 + bend * range) / 120 : attach(_, note : hbargraph("[4]Note", 0, 127));
-    // read by the application (src/midi/MidiModules.ts)
+    // read by the application (src/midi/MidiModules.ts): a hidden bargraph observes them, so that they stay in the interface
     settings = nentry("[0]Channel[style:menu{'omni':0;'1':1;'2':2;'3':3;'4':4;'5':5;'6':6;'7':7;'8':8;'9':9;'10':10;'11':11;'12':12;'13':13;'14':14;'15':15;'16':16}][midicv:channel]", 0, 0, 16, 1)
         + nentry("[1]Priority[style:menu{'last':0;'lowest':1;'highest':2}][midicv:priority]", 0, 0, 2, 1)
         + checkbox("[2]Legato[midicv:legato]");

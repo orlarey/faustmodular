@@ -17,8 +17,8 @@ declare display "scope";
 
 */
 
-// the widgets are read by the display: attached, so that the compiler keeps them
-process = attach(_, view + time + trigger + slope + threshold + scale + width + height);
+// the widgets are read by the display: a hidden bargraph observes them, so that they stay in the interface
+process = attach(_, view + time + trigger + slope + threshold + scale + width + height : hbargraph("[8]Settings[hidden:1]", 0, 10000));
 
 view = hslider("[0]View[style:menu{'waveform':0;'spectrum':1}]", 0, 0, 1, 1);
 time = hslider("[1]Time[unit:ms][scale:log]", 20, 1, 5000, 1);

@@ -205,10 +205,11 @@ Pour `hslider("Gain[mod:mul]", 1, 0, 1, 0.01)` :
 Pour `button("Gate")` :
 
 ```faust
-(ro.cross(2) : attach : max(0.0) : min(1.0))
+( \(w, m).(attach(m, w : hbargraph("[hidden:1]set Gate", 0.0, 1.0)))
+  : max(0.0) : min(1.0) )
 ```
 
-Le croisement met m devant w : `attach` garde m, et le widget reste dans l'interface sans agir sur le son.
+Le module reçoit m à la place de w. Un réglage qui n'agit ni sur une sortie ni sur un bargraphe disparaît de l'interface : le bargraphe caché `set Gate` observe w, et le bouton reste affiché sans agir sur le son.
 
 ### × doser (hérité)
 
@@ -234,7 +235,8 @@ Tous les modes ont le même rapport : un bargraphe, à côté du signal. Pour `L
 Le circuit complet du pilotage, pour `Gate` :
 
 ```faust
-( (ro.cross(2) : attach : max(0.0) : min(1.0))
+( ( \(w, m).(attach(m, w : hbargraph("[hidden:1]set Gate", 0.0, 1.0)))
+    : max(0.0) : min(1.0) )
   <: attach(_, hbargraph(
        "[driven:Gate][hidden:1]driven Gate", 0.0, 1.0)) )
 ```

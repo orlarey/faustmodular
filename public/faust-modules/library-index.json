@@ -29,7 +29,7 @@
   "faust-modules/combined/Whistles.dsp": "d44ee896fad9760827f7a3f5936403afce274546",
   "faust-modules/combined/WoodenKeyboard.dsp": "9cceb5e17f1b863876eb53ff3a518c707dbcd84e",
   "faust-modules/display/Level.dsp": "0836ae77c6d22aa1828e82dbb7fd7462c75b4ecf",
-  "faust-modules/display/Scope.dsp": "7ba7d9250347900f42b4649871101d2aa4aa370e",
+  "faust-modules/display/Scope.dsp": "8cd5fd8283559de6fe3cfd18b86cc8ebe530da9c",
   "faust-modules/display/StereoLevel.dsp": "468030fbd130c4e5391fc978dd0d4cec096333fb",
   "faust-modules/display/Value.dsp": "069043fdc1e7589a88519ba31dd6167b33ff6afb",
   "faust-modules/effects/ASREnvelope.dsp": "8e82e97834378abceabf3c43c0e124b1a588e532",
@@ -202,7 +202,7 @@
   "faust-modules/modular/LFO.dsp": "dc90e8538bdbdab09d31b8f0abe7f298f2f29819",
   "faust-modules/modular/Logic.dsp": "9dff86c1832275e4926dc0f56e56f8189c5ffca3",
   "faust-modules/modular/MidiClock.dsp": "4588c554e3d25832d5f60d79219de8dabadf6d43",
-  "faust-modules/modular/MidiCV.dsp": "09d81aa998e6b8c7595c6e618ef51d358c7b5ba0",
+  "faust-modules/modular/MidiCV.dsp": "4623268af1533100dae8e330729e2abf459051fa",
   "faust-modules/modular/MidSide.dsp": "11ea042311423d9440af406b2806cd298e38f13e",
   "faust-modules/modular/Mixer.dsp": "c6c7dae465b409fbe0d2abc49e71e00a5d4a3063",
   "faust-modules/modular/Noise.dsp": "4b5a8ebd19c76731846541bf7bcc065ddaade7bf",
@@ -252,6 +252,10 @@
   "025333571c30dff246eebf26fe920790ec0ed46b": {
    "path": "faust-modules/display/Level.dsp",
    "until": "3.4.0"
+  },
+  "09d81aa998e6b8c7595c6e618ef51d358c7b5ba0": {
+   "path": "faust-modules/modular/MidiCV.dsp",
+   "until": "3.79.1"
   },
   "0ff2329e99d71c7d5b2df16c2f4d310c9cb03299": {
    "path": "faust-modules/modulation/QuadLFO.dsp",
@@ -400,6 +404,10 @@
   "7402199d5ea89d7e06ae7da2ff98a56ca10c2e79": {
    "path": "faust-modules/modular/Mixer.dsp",
    "until": "3.8.0"
+  },
+  "7ba7d9250347900f42b4649871101d2aa4aa370e": {
+   "path": "faust-modules/display/Scope.dsp",
+   "until": "3.79.1"
   },
   "7bae6a0a73332d865e3636f4ca48e5cb0a130464": {
    "path": "faust-modules/modulation/Clock.dsp",

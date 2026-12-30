@@ -1011,7 +1011,7 @@ describe("widget styles", () => {
         const { page, errors } = await openApp();
         const source = await addModule(page, "Half", 'process = vgroup("Half", 0.5);', 100);
         const value = await addModule(page, "Value", `process = vgroup("Value", _ <: attach(_, hbargraph("Value", -1, 1)));`, 350);
-        const scope = await addModule(page, "Scope", `declare display "scope"; process = vgroup("Scope", attach(_, hslider("Time[unit:ms][scale:log]", 20, 1, 5000, 1)));`, 650);
+        const scope = await addModule(page, "Scope", `declare display "scope"; process = vgroup("Scope", attach(_, hslider("Time[unit:ms][scale:log]", 20, 1, 5000, 1) : hbargraph("Settings[hidden:1]", 0, 5000)));`, 650);
         await page.evaluate(([a, b, c]) => {
             const s = (globalThis as any).faustPlayground.scene;
             s.patch.connect({ module: a, port: 0 }, { module: b, port: 0 });

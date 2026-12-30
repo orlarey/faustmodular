@@ -259,6 +259,12 @@ function reported(spec: ModulationSpec): string {
     return `hbargraph("[${DRIVEN_METADATA}:${key}][hidden:1]driven ${key}", ${float(min)}, ${float(max)})`;
 }
 
+// The hidden bargraph that observes the setting of a widget replaced by its modulation: Faust removes a setting that
+// acts neither on an output nor on a bargraph, and the interface shows this one.
+function observed(spec: ModulationSpec): string {
+    return `hbargraph("[hidden:1]set ${depthKey(spec)}", ${float(spec.min)}, ${float(spec.max)})`;
+}
+
 const bound = (spec: ModulationSpec) => Math.max(Math.abs(spec.min), Math.abs(spec.max));
 
 // Faust circuit replacing the widget w by f(w, m), its value reported to the interface.
@@ -297,7 +303,7 @@ export function bareCircuit(spec: ModulationSpec): string {
         case "scale":
             return "*";
         case "drive":
-            return `(ro.cross(2) : attach : ${clip})`;
+            return `(\\(w, m).(attach(m, w : ${observed(spec)})) : ${clip})`;
     }
 }
 
