@@ -9,10 +9,16 @@
     A rising edge is the first sample above 0.6 of a signal that was below 0.4 (public/faust-modules/modular: gate). A signal that
     is high from the start has not risen. The instants are in samples from the beginning of the measure, the same for all the
     outputs: two edges at the same instant are simultaneous.
+
+    Now and then, the processor is called once before its connections take effect: the measure begins with the first block where
+    all its inputs are there. An output that is not computed (a module stopped) has no input: it is waited for a short time only,
+    and measured as zeros.
 */
 
 export const MAX_OUTPUTS = 8;
 export const MAX_RISES = 256;               // told for each output; all are counted
+
+const MAX_WAIT = 16;                        // blocks waited for the inputs (about 45 ms)
 
 const PROCESSOR = "faustmodular-measure";
 const WORKLET = `
@@ -22,9 +28,11 @@ registerProcessor("${PROCESSOR}", class extends AudioWorkletProcessor {
         const { outputs, frames } = options.processorOptions;
         this.frames = frames;
         this.time = 0;
+        this.wait = ${MAX_WAIT};
         this.results = Array.from({ length: outputs }, () => ({ min: Infinity, max: -Infinity, sum: 0, squares: 0, invalid: 0, rises: [], count: 0, high: null }));
     }
     process(inputs) {
+        if (this.time == 0 && this.wait > 0 && inputs.some((x) => x.length == 0)) { this.wait--; return true; }
         const length = Math.min(128, this.frames - this.time);
         for (let k = 0; k < this.results.length; k++) {
             const r = this.results[k], x = inputs[k][0];

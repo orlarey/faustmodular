@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.77.3 (2026-12-30)
+
+- **`measure` begins when its connections are there**: now and then, on a loaded machine, the first block of a measure (128 samples)
+  was computed before them and counted as zeros, which changed the minimum and the mean.
+
 ## 3.77.2 (2026-12-30)
 
 - **A meter for each channel**: several bargraphs of the same name in the same group, on different signals (`par(i, 2, meter)`), are in a
