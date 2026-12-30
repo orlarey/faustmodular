@@ -3,8 +3,9 @@
     weight. The same rule for all of them, audio or modulation, in a rack or not, and for the one in the hand.
 
     - At rest, a cord has the shape of a heavy cord held by its two ends: a catenary (hang).
-    - It is elastic: its length follows the distance. When an end moves, the cord follows with a delay, swings, and comes
-      to rest within about half a second (Cords): its belly is a mass held to its place at rest by a damped spring.
+    - Its length follows the distance. When an end moves, it takes the cord with it: only a part of the way is left to the
+      weight of its belly, a mass held to its place at rest by a damped spring (Cords). It is late by some pixels, passes its
+      place by hardly anything, and is at rest within about a third of a second: a stiff cable, not a rubber band.
       Nothing is computed once the cords are at rest; none swings when the system asks for less motion.
 */
 
@@ -75,9 +76,10 @@ export function cordPath(cord: Hanging, sway: Point = { x: 0, y: 0 }): string {
     return path;
 }
 
-const PULSE = 2 * Math.PI * 2.2;        // of the spring: 2.2 swings per second
-const DAMPING = 0.4;                    // 1: no swing at all
-const REACH = 0.25;                     // the belly goes no further from its place than this part of the length
+const PULSE = 2 * Math.PI * 3;          // of the spring: 3 swings per second
+const DAMPING = 0.7;                    // 1: no swing at all
+const WEIGHT = 0.35;                    // the part of the way of the belly that is late
+const REACH = 0.06;                     // the belly goes no further from its place than this part of the length
 const STILL = 0.3;                      // px, and px in a tenth of a second: at rest
 
 // One step of the belly of a cord, `dt` seconds.
@@ -113,8 +115,10 @@ export class Cords {
         Object.assign(cord, { hanging, belly, draw });
         this.fCords.set(id, cord);
         if (Math.hypot(dx, dy) > STILL && !Cords.still()) {
-            cord.sway.x += dx;
-            cord.sway.y += dy;
+            // the cord that was in the hand goes on from where it was
+            const part = known ? WEIGHT : 1;
+            cord.sway.x += part * dx;
+            cord.sway.y += part * dy;
             const far = Math.hypot(cord.sway.x, cord.sway.y), most = REACH * hanging.length;
             if (far > most) { cord.sway.x *= most / far; cord.sway.y *= most / far; }
             this.fMoving.add(cord);

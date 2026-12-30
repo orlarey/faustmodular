@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The cables are stiffer** (`src/view/Cords.ts`): when a module moves, its cables follow it at once, late by some pixels only, and no
+  longer bounce.
+
 ## 3.79.0 (2026-12-30)
 
 - **The sliders and the knobs show what a modulation does of them** (`Documentation/MODULATION-FEEDBACK-SPEC.md`): a light goes from the

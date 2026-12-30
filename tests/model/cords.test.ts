@@ -49,18 +49,18 @@ describe("a cord at rest", () => {
 });
 
 describe("a cord whose end has moved", () => {
-    it("swings past its place, and is at rest within a second, whatever the rate of the frames", () => {
+    it("goes back to its place, hardly past it, within half a second, whatever the rate of the frames", () => {
         for (const rate of [30, 60, 120]) {
             const sway = { x: 60, y: -40 }, speed = { x: 0, y: 0 };
-            let past = false, last = 0;
+            let past = 0, last = 0;
             for (let i = 1; i <= 2 * rate; i++) {
                 swing(sway, speed, 1 / rate);
-                past ||= sway.x < -2;
+                past = Math.max(past, -sway.x);
                 if (Math.hypot(sway.x, sway.y) > 2) last = i / rate;
             }
-            expect(past, String(rate)).toBe(true);
-            expect(last, String(rate)).toBeLessThan(1);
-            expect(last, String(rate)).toBeGreaterThan(0.2);
+            expect(past, String(rate)).toBeLessThan(0.1 * 60);
+            expect(last, String(rate)).toBeLessThan(0.5);
+            expect(last, String(rate)).toBeGreaterThan(0.1);
         }
     });
 });

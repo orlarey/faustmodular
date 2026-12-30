@@ -54,13 +54,15 @@ describe("the cables", () => {
         expect((await middle()).y).toBeGreaterThan(ends[0] + 60);
     });
 
-    it("swing when a module moves, past their place at rest, then are still: nothing is drawn any more", async () => {
+    it("follow a module that moves, a little late and without a bounce, then are still: nothing is drawn any more", async () => {
         await move(200);
         await page.waitForTimeout(1500);
         const path = await drawn(), rest = await middle();
-        expect(path.length).toBeGreaterThan(10);
-        expect(path[0].y).toBeLessThan(rest.y - 10);                     // it starts from where it was
-        expect(Math.max(...path.map((p) => p.y))).toBeGreaterThan(rest.y + 2);     // and goes past
+        expect(path.length).toBeGreaterThan(5);
+        const late = rest.y - path[0].y;                                 // of the 100 px or more that its belly goes
+        expect(late).toBeGreaterThan(5);
+        expect(late).toBeLessThan(50);
+        expect(Math.max(...path.map((p) => p.y))).toBeLessThan(rest.y + 0.1 * late + 1);
         expect(Math.hypot(path.at(-1)!.x - rest.x, path.at(-1)!.y - rest.y)).toBeLessThan(0.5);
         await page.waitForTimeout(300);
         expect((await drawn()).length).toBe(path.length);
