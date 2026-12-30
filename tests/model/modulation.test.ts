@@ -84,7 +84,7 @@ describe("widget descriptions and Faust targets", () => {
         expect(widgetTarget(namedWidgets, namedX.address)).toBe("X/X");
         close((await run(modulatedCode(named, 0, [modulationSpec(namedX, namedWidgets, "modulate")]), [1], { "depth X_X": 1 })).out[0], 10 + 2 * 10);
         // the addresses of the widgets do not change
-        expect((await run(modulatedX, [0])).widgets.filter((w) => !w.meta.modulation).map((w) => w.address).sort()).toEqual(widgets.map((w) => w.address).sort());
+        expect((await run(modulatedX, [0])).widgets.filter((w) => !w.meta.modulation && !w.meta.driven).map((w) => w.address).sort()).toEqual(widgets.map((w) => w.address).sort());
     });
 
     it("offers one mode per kind of widget (modulate for sliders, drive for buttons), still accepts the others", async () => {

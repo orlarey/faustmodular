@@ -115,7 +115,9 @@ m              borné à [min, max] ; pas de profondeur
 
 Le signal remplace le widget, qui reste affiché, grisé. Pour un bouton : une porte ou un déclencheur (horloge → *Clock* d'un séquenceur, porte → *Gate* d'une ADSR).
 
-Le circuit ajoute un bargraphe caché, `[driven:<cible>][hidden:1]`, qui rapporte à l'interface la valeur donnée au widget : un bouton piloté s'allume tant que le signal le tient à 1, la LED d'une case à cocher pilotée suit le signal. Comme toute valeur de bargraphe, elle n'arrive que si le module est calculé, c'est-à-dire si sa sortie sert (vers les haut-parleurs, un afficheur…).
+Le circuit de chaque mode ajoute un bargraphe caché, `[driven:<cible>][hidden:1]`, qui rapporte à l'interface la valeur donnée au widget : un bouton piloté s'allume tant que le signal le tient à 1, la LED d'une case à cocher pilotée suit le signal. Comme toute valeur de bargraphe, elle n'arrive que si le module est calculé, c'est-à-dire si sa sortie sert (vers les haut-parleurs, un afficheur…).
+
+Un curseur ou un bouton rotatif montre cette valeur par une lumière à la teinte de son câble ([MODULATION-FEEDBACK-SPEC.md](../MODULATION-FEEDBACK-SPEC.md)). Les autres modes que le pilotage ont pour cela deux bargraphes de plus, `[extent:low]` et `[extent:high]` : les extrêmes récents de la valeur.
 
 ## Modes hérités
 
@@ -132,7 +134,7 @@ Mode,Icône,Curseur de profondeur,Plage,Défaut,Glisser vertical (Maj : fin)
 ⇐ piloter,→,—,—,—,—
 ```
 
-- L'anneau du port montre |D| rapporté à la plage, dans le sens horaire pour une valeur positive. Un double-clic remet la valeur par défaut.
+- L'anneau du port montre |D| rapporté à la plage, dans le sens horaire pour une valeur positive. Il a la teinte du câble, ou l'ambre si des câbles de types différents arrivent sur le port. Pendant le réglage, l'étendue que le signal peut atteindre est montrée sur le widget. Un double-clic remet la valeur par défaut.
 - La profondeur se règle **en direct, sans recompilation** : c'est un curseur Faust du circuit (`[modulation:<cible>]`, caché dans l'interface), lissé par `si.smoo` (constante de temps de 23 ms). Le lissage porte sur D, pas sur m.
 - Elle est enregistrée avec le module, et **mémorisée** quand la modulation est retirée : remodulé, par la même source ou une autre, le widget retrouve sa profondeur. Une profondeur mémorisée égale à sa valeur par défaut n'est pas conservée.
 - `<cible>` est le nom du widget : le plus court suffixe de son chemin qui le désigne sans ambiguïté, c'est-à-dire par lequel ne finit le chemin d'aucun autre widget ni d'aucun groupe (Faust module tous les widgets d'un groupe désigné, 3.65.0). La profondeur garde son nom quand d'autres modulations du module sont ajoutées ou retirées. Les modulations enregistrées avant 3.65.0 dont la cible désigne aussi un groupe sont recalculées au chargement, leur profondeur conservée.

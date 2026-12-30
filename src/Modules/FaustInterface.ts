@@ -2,6 +2,7 @@ import { AccelerometerHandler, AccelerometerSlider, Axis } from "../Acceleromete
 import { Utilitary } from "../Utilitary";
 import { ModuleClass } from "./ModuleClass";
 import { choicesOf } from "../model/WidgetStyle";
+import { ModulationLight } from "../view/ModulationLight";
 import { positionOf, sliderRange, sliderSteps, SliderRange, valueAt } from "../model/SliderScale";
 
 /*				FAUSTINTERFACE.JS
@@ -335,6 +336,8 @@ export class FaustInterfaceView {
     private fFader: HTMLElement | null = null;
     private fItemParam: Iitem | null = null;
     private fRange: SliderRange | null = null;
+    // what a modulation does of the value of a slider or a knob
+    light: ModulationLight | null = null;
     // a value typed in place of the value shown (a double click on it), set by the module
     onValueTyped: ((value: number) => void) | null = null;
 
@@ -461,6 +464,15 @@ export class FaustInterfaceView {
         ["mousedown", "touchstart"].forEach((type) => svg.addEventListener(type, (e) => e.stopPropagation()));
         slider.addEventListener("input", () => this.syncChoice());
         this.syncChoice();
+    }
+
+    // The light of the value a modulation gives a slider or a knob (view/ModulationLight.ts); null for the other widgets.
+    modulationLight(): ModulationLight | null {
+        var surface = this.fFader ?? this.fKnob?.ownerSVGElement;
+        if (!this.light && surface && this.fRange) {
+            this.light = new ModulationLight(this.group, surface, this.fRange, () => Number(this.slider.value) / Math.max(1, Number(this.slider.max)));
+        }
+        return this.light;
     }
 
     // The value of a slider or a knob: a double click turns it into a text field; Enter (or a click
@@ -614,6 +626,7 @@ export class FaustInterfaceView {
         if (this.fFader && this.slider) {
             this.fFader.style.setProperty("--at", (Number(this.slider.value) / Math.max(1, Number(this.slider.max))).toFixed(4));
         }
+        this.light?.refresh();
         if (this.fEntry && this.slider) {
             var range = this.fRange ?? sliderRange(this.fItemParam!);
             this.fEntry.input.value = valueAt(range, Number(this.slider.value)).toFixed(this.fEntry.precision);

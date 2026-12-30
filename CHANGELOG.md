@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **The sliders and the knobs show what a modulation does of them** (`Documentation/MODULATION-FEEDBACK-SPEC.md`): a light goes from the
+  setting to the value the signal gives it, in the slot of the slider or in a ring around the knob. A clearer point follows a slow
+  signal; a fast one shows all it covers. The setting, its text and its place do not change.
+- **A modulation has the hue of its cable**: its light, and its depth on the port, sign included (the direction of the arc). Amber: cables
+  of several kinds on the same port. While the depth is set, the range the signal can reach is shown on the setting.
+- The circuits of the modulations report the value by hidden bargraphs, beside the signal: the sound is the same.
+- Tests: `tests/model/modulation-light.test.ts`, `tests/faust/modulation-feedback.test.ts`, `tests/library/feedback-*.test.ts`,
+  `tests/e2e/modulation-light.test.ts`.
+
 ## 3.78.0 (2026-12-30)
 
 - **A module may have several channels** (`Documentation/CHANNELS-SPEC.md`): a small **+** between the ports of a module with one input and

@@ -247,10 +247,19 @@
 .modulation-port {
 	background: radial-gradient(circle at 50% 30%, #55565b, #2c2c30 55%, #1c1c1f);
 	box-shadow: 0 0 0 1px #101012, 0 2px 4px rgba(0, 0, 0, 0.45);
-	color: #ffb028;
+	color: var(--hue);
 }
-.modulation-port .depth-track { stroke: rgba(255, 176, 40, 0.24); }
-.modulation-port .depth-arc { stroke: #ffb028; }
+.modulation-port.adjusting { box-shadow: 0 0 0 3px color-mix(in srgb, var(--hue), transparent 50%); }
+/* the hue of a modulation, on its port and on its widget: that of its cable, clearer on the dark (model/ModulationLight.ts) */
+.modulation-port, .widget { --hue: #ffb028; }			/* cables of several kinds */
+[data-light="audio"] { --hue: #ffd21f; }
+[data-light="pitch"] { --hue: #cfdbe2; }
+[data-light="gate"] { --hue: #ff5a48; }
+[data-light="clock"] { --hue: #58d03c; }
+[data-light="control"] { --hue: #4b9bf5; }
+.modulation-port::after { background: var(--hue); }		/* lit by its signal */
+.modulation-port .depth-track { stroke: color-mix(in srgb, var(--hue), #1c1c1f 65%); }
+.modulation-port .depth-arc, .modulation-port.negative .depth-arc { stroke: var(--hue); }		/* its direction tells the sign */
 .port-label, .port-number {
 	color: var(--mod-ink);
 	font: 700 11px var(--fp-sans);
@@ -498,6 +507,70 @@
 	left: calc(50% - 13px); top: calc(17px + (100% - 34px) * (1 - var(--at)) - 14px);
 	width: 26px; height: 34px;
 	background-image: url(modular/cap-v.svg);
+}
+
+/* the light of a modulation (view/ModulationLight.ts): from the setting to the value the signal gives it, in the slot of a
+   slider or in a ring around a knob. --from, --to, --now: places on the course, 0 to 1 */
+.placed .has-light svg.knob { background-image: url(modular/knob-lit.svg); }
+.light-reach, .light-band, .light-point, .light-cap b { opacity: 0; }
+.lighting .light-band, .lighting .light-point, .lighting .light-cap b { opacity: 1; }
+.reaching .light-reach { opacity: 0.38; }
+svg.knob .light-reach, svg.knob .light-band, svg.knob .light-point { fill: none; stroke: var(--hue); stroke-width: 1.7; stroke-linecap: round; }
+svg.knob .light-band { filter: drop-shadow(0 0 1.1px var(--hue)); }
+svg.knob .light-point { stroke: color-mix(in srgb, var(--hue), white 70%); stroke-width: 2.4; }
+
+.light-places { position: absolute; inset: 0; }
+.light-slot, .fader .light-reach, .fader .light-band, .fader .light-point, .light-cap, .light-cap b { position: absolute; }
+.light-slot { left: 12px; right: 12px; top: calc(50% - 2.05px); height: 4.6px; border-radius: 2.3px; background: #17171a; }
+.fader .light-reach, .fader .light-band {
+	left: calc(17px + (100% - 34px) * var(--from) - 1.2px); right: calc(17px + (100% - 34px) * (1 - var(--to)) - 1.2px);
+	top: calc(50% - 0.95px);
+	height: 2.4px;
+	border-radius: 1.2px;
+	background: var(--hue);
+}
+.fader .light-reach { --from: var(--reach-from); --to: var(--reach-to); }
+.fader .light-band { box-shadow: 0 0 2px var(--hue); }
+.fader .light-point {
+	left: calc(17px + (100% - 34px) * var(--now) - 2px); top: calc(50% - 1.35px);
+	width: 4px; height: 3.2px;
+	border-radius: 1.6px;
+	background: color-mix(in srgb, var(--hue), white 70%);
+}
+.lighting .fader .light-point { opacity: var(--point); }
+/* over the cap, that hides the slot: a mark where the value is under it, or at the ends of what a fast one covers */
+.light-cap {
+	inset: 0;
+	clip-path: inset(calc(50% - 11px) calc(17px + (100% - 34px) * (1 - var(--at)) - 13px) calc(50% - 11px) calc(17px + (100% - 34px) * var(--at) - 13px) round 3.5px);
+}
+.light-cap b {
+	left: calc(17px + (100% - 34px) * var(--mark) - 0.9px); top: calc(50% - 7.5px);
+	width: 1.8px; height: 15px;
+	border-radius: 0.9px;
+	background: var(--hue);
+	box-shadow: 0 0 2px var(--hue);
+}
+.light-cap b.at { --mark: var(--now); }
+.light-cap b.low { --mark: var(--low); }
+.light-cap b.high { --mark: var(--high); }
+.lighting .light-cap b.at { opacity: var(--point); }
+.lighting .light-cap b.end { opacity: calc(1 - var(--point)); }
+.control-vertical .light-slot { top: 12px; bottom: 12px; left: calc(50% - 2.3px); right: auto; width: 4.6px; height: auto; }
+.control-vertical .fader .light-reach, .control-vertical .fader .light-band {
+	bottom: calc(17px + (100% - 34px) * var(--from) - 1.2px); top: calc(17px + (100% - 34px) * (1 - var(--to)) - 1.2px);
+	left: calc(50% - 1.2px); right: auto;
+	width: 2.4px; height: auto;
+}
+.control-vertical .fader .light-point {
+	top: calc(17px + (100% - 34px) * (1 - var(--now)) - 2px); left: calc(50% - 1.6px);
+	width: 3.2px; height: 4px;
+}
+.control-vertical .light-cap {
+	clip-path: inset(calc(17px + (100% - 34px) * (1 - var(--at)) - 13px) calc(50% - 11px) calc(17px + (100% - 34px) * var(--at) - 13px) calc(50% - 11px) round 3.5px);
+}
+.control-vertical .light-cap b {
+	top: calc(17px + (100% - 34px) * (1 - var(--mark)) - 0.9px); left: calc(50% - 7.5px);
+	width: 15px; height: 1.8px;
 }
 
 /* the buttons and the check boxes, their light on */

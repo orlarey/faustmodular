@@ -13,10 +13,10 @@ language: fr
 - **La lumière** — ce qu'elle montre, lente ou rapide.
 - **Le dessin** — le curseur, le bouton rotatif, le capuchon.
 - **La couleur** — la teinte du câble.
-- **Le programme** — un bargraphe caché dans le circuit de modulation.
+- **Le programme** — des bargraphes cachés dans le circuit de modulation.
 - **Ce que cela coûte** — le calcul, la mémoire, l'affichage.
 - **Hors périmètre** — ce que cette version laisse de côté.
-- **Décisions** — les choix à valider.
+- **Décisions** — les choix retenus.
 - **Critères d'acceptation** — ce que les tests vérifient.
 :::
 
@@ -28,11 +28,11 @@ Une seule règle guide le dessin : **le neutre pour ce que la main règle, la lu
 
 ![Un filtre dont trois réglages sont modulés, et un quatrième qui ne l'est pas](images/modulation-feedback.png)
 
-*Maquette. Cutoff et Resonance suivent un LFO, Drive un oscillateur. Level n'a pas de câble : son dessin ne change pas.*
+*Cutoff et Resonance suivent un LFO, Drive un oscillateur. Level n'a pas de câble : son dessin ne change pas.*
 
 # La lumière
 
-Les positions sont comptées sur la course du réglage, de 0 à 1, avec la même loi que le curseur (`[scale:log]` compris). Soit r la position du réglage, et V l'ensemble des positions de la valeur réelle pendant les 150 dernières millisecondes. La dernière est v.
+Les positions sont comptées sur la course du réglage, de 0 à 1, avec la même loi que le curseur (`[scale:log]` compris). Soit r la position du réglage, v celle de la valeur réelle, et V l'intervalle qu'elle a parcouru récemment. Chaque bout de V suit la valeur dès qu'elle le dépasse, puis revient vers elle : il l'a rejointe en 150 ms environ.
 
 **L1 — Le segment.** La lumière couvre l'intervalle de min(r, min V) à max(r, max V).
 
@@ -46,7 +46,7 @@ Une seule règle suffit ainsi aux deux cas. Un LFO lent donne un segment qui par
 
 ![Les cinq états d'un bouton rotatif et d'un curseur](images/modulation-feedback-states.png)
 
-*Maquette. Le réglage est le même partout : 0,40.*
+*Le réglage est le même partout : 0,40.*
 
 # Le dessin
 
@@ -55,7 +55,7 @@ Le dessin de modulation apparaît quand le réglage reçoit sa première modulat
 ```tsv
 partie	sans modulation	avec modulation
 curseur	une fente grise de 3 px	une fente sombre de 4,6 px, la lumière dedans (2,4 px)
-bouton rotatif	les graduations autour du bouton	un anneau sombre de 3 px contre le bouton, la lumière dedans (1,7 px), les graduations autour de l'anneau
+bouton rotatif	les graduations autour du bouton	un anneau sombre de 2,8 px contre le bouton, la lumière dedans (1,7 px), les graduations autour de l'anneau
 capuchon du curseur	son trait blanc	le trait blanc, et un trait de lumière à la place de v tant qu'elle est dessous
 ```
 
@@ -87,41 +87,58 @@ Les boutons poussoirs et les cases gardent leur lumière actuelle : la main les 
 
 # Le programme
 
-La modulation remplace déjà le réglage w par un circuit de w et du signal m. La sortie de ce circuit est la valeur réelle. Un bargraphe caché la rapporte à l'interface, comme pour les boutons :
+La modulation remplace déjà le réglage w par un circuit de w et du signal m. La sortie de ce circuit est la valeur réelle. Trois bargraphes cachés la rapportent à l'interface, avec les deux bouts de l'intervalle V :
 
 ```faust
-["Cutoff" : (_, u : \(w, u).(…) : max(min) : min(max))
-    <: attach(_, hbargraph("[driven:Cutoff][hidden:1]driven Cutoff", min, max))
+["Cutoff" : ((_, u : \(w, u).(…) : max(min) : min(max))
+    <: attach(_, (_ <: valeur, (low : bas), (high : haut) :> _))
+       with { back = ba.tau2pole(0.05); low(x) = …; high(x) = …; })
  -> environment{ … }.process]
 ```
 
-- Tous les modes de modulation ont ce bargraphe. En mode linéaire, où une fréquence peut devenir négative, ses bornes sont −max et max.
-- Le bargraphe est **à côté** du signal (`attach`), et non sur son chemin : le son est exactement le même, échantillon par échantillon.
-- Un module à plusieurs canaux n'a qu'un bargraphe par réglage, puisque ses canaux partagent la modulation.
-- Aucun module de la bibliothèque n'est modifié. Un module sans modulation a le même programme qu'avant.
-- Le bargraphe ne porte pas le nom du réglage : le compilateur refuse un réglage et un bargraphe qui ont la même adresse.
-- Dans un programme exporté, le bargraphe est présent et caché.
+```tsv
+bargraphe	métadonnées	ce qu'il rapporte
+valeur	[driven:Cutoff][hidden:1]	la valeur réelle
+bas	[driven:Cutoff][extent:low][hidden:1]	le bout bas de V
+haut	[driven:Cutoff][extent:high][hidden:1]	le bout haut de V
+```
 
-Rien n'est ajouté aux fichiers : la lumière ne dépend que des modulations et des câbles. Un module enregistré déjà compilé par une version antérieure n'a pas ce bargraphe ; il fonctionne, sans lumière, jusqu'à sa prochaine compilation.
+L'interface ne reçoit qu'une soixantaine de valeurs par seconde. À elle seule, elle ne connaîtrait pas l'étendue d'un son : un oscillateur à 500 Hz lui donnerait presque toujours la même valeur. C'est donc le programme qui suit les extrêmes, échantillon par échantillon, avec une constante de temps de 50 ms.
+
+- Tous les modes de modulation ont ces bargraphes, sauf le pilotage, celui des boutons et des cases, qui n'a que la valeur. En mode linéaire, où une fréquence peut devenir négative, ses bornes sont −max et max.
+- Les bargraphes sont **à côté** du signal (`attach`), et non sur son chemin : le son est le même, échantillon par échantillon. Il arrive que le compilateur y change l'ordre d'une addition, ce qui modifie le dernier bit : 1 programme sur les 302 de la bibliothèque, avec un écart de 2·10⁻⁹.
+- Un module à plusieurs canaux n'a pas plus de bargraphes qu'un autre, puisque ses canaux partagent la modulation.
+- Aucun module de la bibliothèque n'est modifié. Un module sans modulation a le même programme qu'avant.
+- Les bargraphes ne portent pas le nom du réglage : le compilateur refuse un réglage et un bargraphe qui ont la même adresse.
+- Dans un programme exporté, les bargraphes sont présents et cachés. Une application Qt pourra donc y lire la même lumière ; seule la teinte du câble devra être ajoutée au programme.
+
+Rien n'est ajouté aux fichiers : la lumière ne dépend que des modulations et des câbles. Un module enregistré déjà compilé par une version antérieure n'a pas ces bargraphes ; il fonctionne, sans lumière, jusqu'à sa prochaine compilation.
 
 # Ce que cela coûte
 
-- **Le calcul** : une écriture en mémoire par échantillon et par réglage modulé. Le code WebAssembly grandit de 331 octets pour un gain modulé.
-- **L'affichage** : les valeurs sont celles que le module envoie déjà pour ses bargraphes. Un réglage n'est redessiné que si sa lumière a changé, et seulement s'il est visible.
+Mesures faites avec vingt réglages modulés, sur un Mac M1, dans Node.js pour le calcul et dans Chromium sans fenêtre pour l'affichage.
+
+```tsv
+ce qui est mesuré	sans la lumière	avec	par réglage
+calcul d'une seconde de son	3,6 ms	6,7 ms	0,16 ms, soit 0,016 % du temps réel
+code WebAssembly	17 068 octets	35 784 octets	940 octets
+temps de la page, les vingt lumières en mouvement	20,7 %	27,6 %	0,35 % du fil principal
+```
+
+Un réglage n'est redessiné que si sa lumière a changé et s'il est visible, au plus trente fois par seconde.
 
 # Hors périmètre
 
+- Les réglages dont le nom contient « / » (« Dry/Wet Mix ») : Faust y lit un chemin de groupes, et leur modulation n'a pas d'effet.
 - Les menus, les boutons radio et les cases numériques : ils n'ont pas de course où placer une lumière.
 - L'interface Orbit, dont les points représentent deux réglages à la fois.
 - Un bargraphe que l'auteur d'un module lierait lui-même à un réglage, pour montrer une valeur lissée par exemple. La métadonnée serait alors commune à Qt et au web.
 
 # Décisions
 
-Retenues : la teinte du câble pour la lumière et pour la dose, le trait sur le capuchon, l'anneau fin avec les graduations autour.
+La teinte du câble pour la lumière et pour la dose, le trait sur le capuchon, l'anneau fin avec les graduations autour. Et aussi :
 
-À valider :
-
-1. La durée de la traînée : 150 ms.
+1. La traînée dure 150 ms environ.
 2. L'ambre quand des câbles de types différents arrivent sur la même prise.
 3. L'étendue possible montrée seulement pendant le réglage de la profondeur.
 4. Les boutons poussoirs et les cases gardent leur lumière actuelle.
@@ -129,10 +146,10 @@ Retenues : la teinte du câble pour la lumière et pour la dose, le trait sur le
 
 # Critères d'acceptation
 
-- [ ] Pour chaque mode de modulation, la valeur rapportée est celle que le module utilise, et le son est identique, échantillon par échantillon, à celui du circuit sans bargraphe.
-- [ ] Tous les réglages modulables de la bibliothèque se compilent avec leur bargraphe, avec un et deux canaux.
-- [ ] Un signal constant, un LFO lent et un oscillateur donnent le segment et le point des règles L1 à L4.
-- [ ] La lumière et la dose ont la teinte du câble, et la suivent quand un câble est ajouté, retiré ou changé.
-- [ ] Un réglage sans modulation a la même image qu'avant, au pixel près ; la modulation ne déplace aucun réglage.
-- [ ] La lumière s'éteint quand la scène ou le rack s'arrête, et avec la dernière modulation.
-- [ ] Le temps de calcul et le temps d'affichage sont mesurés sur une scène de vingt réglages modulés, avant et après.
+- [x] Pour chaque mode de modulation, la valeur rapportée est celle que le module utilise, et le son est celui du circuit sans bargraphe.
+- [x] Tous les réglages modulables de la bibliothèque se compilent avec leurs bargraphes, avec un et deux canaux.
+- [x] Un signal constant, un LFO lent et un oscillateur donnent le segment et le point des règles L1 à L4.
+- [x] La lumière et la dose ont la teinte du câble, et la suivent quand un câble est ajouté, retiré ou changé.
+- [x] Un réglage sans modulation a la même image qu'avant, au pixel près ; la modulation ne déplace aucun réglage.
+- [x] La lumière s'éteint quand la scène ou le rack s'arrête, et avec la dernière modulation.
+- [x] Le temps de calcul et le temps d'affichage sont mesurés sur une scène de vingt réglages modulés, avant et après.

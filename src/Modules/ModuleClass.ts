@@ -4,6 +4,7 @@
 */
 import type { FaustDspFactory } from "@grame/faustwasm";
 
+import { reachOf } from "../model/ModulationLight";
 import { sliderRange, valueAt } from "../model/SliderScale";
 import { ModuleDisplays } from "./Displays";
 import { InterfaceLayout, LayoutItem } from "../view/InterfaceLayout";
@@ -18,7 +19,7 @@ import { CompileFaust, IfDSP, Utilitary } from "../Utilitary";
 import { AccelerometerHandler } from "../Accelerometer";
 import { faustWasmEnv } from "../Main";
 import { forgeAccMetadata, updateAccInFaustCode } from "../CodeFaustParser";
-import { DEPTH_METADATA, DRIVEN_METADATA, depthKey, listWidgets, widgetTarget } from "../model/Modulation";
+import { DEPTH_METADATA, DRIVEN_METADATA, EXTENT_METADATA, ModulationSpec, depthKey, listWidgets, widgetTarget } from "../model/Modulation";
 import { MAX_CHANNELS, ModuleId } from "../model/Patch";
 import { userCode } from "../model/ModuleCode";
 import { hasOrbitWidgets, orbitDescriptor, OrbitPanel, OrbitSettings } from "./OrbitPanel";
@@ -502,24 +503,30 @@ export class ModuleClass {
         elements.forEach((widget) => container.appendChild(widget));     // none expected
         // bargraphs, oscilloscope or spectrum (Displays.ts)
         this.displays?.dispose();
-        // the buttons and checkboxes a modulation may drive: their key (Modulation.depthKey), and the
-        // hidden bargraphs that report the value they are driven to ([driven:<key>])
+        // the widgets a modulation may move: their key (Modulation.depthKey), and the hidden bargraphs that report
+        // the value it gives them ([driven:<key>])
         var ui = JSON.parse(this.moduleFaust.getDSP().getJSON()).ui;
         var widgets = listWidgets(ui);
-        var switches = new Map<string, FaustInterfaceControler>();
+        var modulable = new Map<string, FaustInterfaceControler>();
         for (var c of this.moduleControles) {
-            if (c.itemParam.type != "button" && c.itemParam.type != "checkbox") continue;
-            try { switches.set(depthKey({ target: widgetTarget(widgets, c.itemParam.address) } as any), c); } catch { /* ambiguous */ }
+            if ((c.itemParam.meta ?? []).some((m) => DEPTH_METADATA in m)) continue;
+            try { modulable.set(depthKey({ target: widgetTarget(widgets, c.itemParam.address) } as any), c); } catch { /* ambiguous */ }
         }
-        var driven = new Map<string, FaustInterfaceControler>();
+        var driven = new Map<string, (value: number) => void>();
         for (var w of widgets) {
-            var key = w.meta[DRIVEN_METADATA];
-            if (key !== undefined && switches.has(key)) driven.set(w.address, switches.get(key)!);
+            const view = modulable.get(w.meta[DRIVEN_METADATA] ?? "")?.faustInterfaceView;
+            if (!view) continue;
+            if (view.button || view.checkbox) {
+                // lit while the signal holds it at 1
+                driven.set(w.address, (value) => view.setLit(value >= 0.5));
+                continue;
+            }
+            const light = view.modulationLight(), extent = w.meta[EXTENT_METADATA];
+            if (light) driven.set(w.address, (value) => light.report(extent == "low" || extent == "high" ? extent : "value", value));
         }
         this.displays = new ModuleDisplays(container, this.moduleFaust.getDSP() as any, Utilitary.audioContext, {
             place: (address) => bars.get(address),
-            // a button or a checkbox driven by a modulation: lit while the signal holds it at 1
-            output: (address, value) => driven.get(address)?.faustInterfaceView.setLit(value >= 0.5),
+            output: (address, value) => driven.get(address)?.(value),
             // the values of the interface (those of the DSP of an AudioWorklet node lag behind)
             param: (address) => {
                 var controler = this.moduleControles.find((c) => c.itemParam.address == address);
@@ -545,6 +552,13 @@ export class ModuleClass {
         document.fonts?.ready.then(() => this.layoutInterface());
         // ◎ for the modules whose settings the Orbit can show
         if (this.moduleView.fOrbitToggle) this.moduleView.fOrbitToggle.style.display = this.canShowOrbit() ? "" : "none";
+    }
+
+    // While the depth of a modulation is set: the range its signal can reach, on its widget (null: not any more).
+    showReach(address: string, spec: ModulationSpec, depth: number | null): void {
+        var controler = this.moduleControles.find((c) => c.itemParam.address == address);
+        var light = controler?.faustInterfaceView?.light;
+        light?.reach(depth === null ? null : reachOf(spec, controler!.range, Number(controler!.value), depth));
     }
 
     private interfaceLayout: InterfaceLayout | null = null;
@@ -597,6 +611,7 @@ export class ModuleClass {
 
     // Delete all FaustInterfaceControler
     private deleteFaustInterface(): void {
+        this.moduleControles.forEach((c) => c.faustInterfaceView?.light?.dispose());
         this.displays?.dispose();
         this.displays = null;
         this.deleteAccelerometerRef();

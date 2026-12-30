@@ -38,6 +38,7 @@ import { CONTROLS, Magnifier, TOP } from "./Magnifier";
 import { AutoScroll } from "./AutoScroll";
 import { Cords, Point } from "./Cords";
 import type { RackView } from "./RackView";
+import { hueOf } from "../model/ModulationLight";
 import { Signal, signalOf } from "../model/Signals";
 import type { Racks } from "../model/Racks";
 import { mayHaveChannels } from "../model/Channels";
@@ -601,7 +602,22 @@ export class PatchView {
             container.appendChild(port);
             this.showDepth(port, id, modulation.id);
         });
+        this.colourModulations(id);
         this.placeModulationPorts(id);
+    }
+
+    // The light of a modulated widget and the depth of its port have the hue of the cable (css/Modular.css).
+    private colourModulations(id: ModuleId): void {
+        const state = this.fPatch.getModule(id);
+        if (!state || state.modulations.length == 0) return;
+        const cables = this.fPatch.connectionsTo(id);
+        state.modulations.forEach((modulation, i) => {
+            const hue = hueOf(cables.filter((c) => c.to.port == state.numInputs + i).map((c) => this.signalOf(c.from)));
+            for (const element of [this.modulationPort(id, modulation.id), this.widgetElement(id, modulation.widget)]) {
+                if (!element) continue;
+                if (hue) element.dataset.light = hue; else delete element.dataset.light;
+            }
+        });
     }
 
     // Each port astride the left edge of its widget, or of the title bar when the widget is hidden: module
@@ -697,6 +713,7 @@ export class PatchView {
             [this.fCables.get(connection.id), this.layer("svgFront").querySelector<SVGPathElement>(`[data-cable="${CSS.escape(connection.id)}"]`)]
                 .forEach((path) => { if (path) path.dataset.signal = signal; });
         }
+        this.fPatch.getModules().forEach((module) => this.colourModulations(module.id));
     }
 
     signalOf(output: PortRef): Signal {
@@ -811,7 +828,14 @@ export class PatchView {
         port.setPointerCapture(e.pointerId);
         port.classList.add("adjusting");
         const mode = this.fPatch.getModule(module.moduleId)?.modulations.find((m) => m.id == modulation)?.spec.mode ?? "modulate";
+        this.showReach(module.moduleId, modulation, true);
         this.fDepthDrags.set(e.pointerId, { module: module.moduleId, modulation, port, range: depthRange(mode), lastY: e.clientY, depth });
+    }
+
+    // The range the signal of a modulation can reach, on its widget, while its depth is set.
+    private showReach(id: ModuleId, modulationId: string, on: boolean): void {
+        const modulation = this.fPatch.getModule(id)?.modulations.find((m) => m.id == modulationId);
+        if (modulation) this.fLookup(id)?.showReach(modulation.widget, modulation.spec, on ? this.fModulation?.getDepth(id, modulationId) ?? null : null);
     }
 
     private onPointerMove(e: PointerEvent): void {
@@ -825,6 +849,7 @@ export class PatchView {
             depthDrag.lastY = e.clientY;
             this.fModulation?.setDepth(depthDrag.module, depthDrag.modulation, Math.round(depthDrag.depth * 1000) / 1000);
             this.showDepth(depthDrag.port, depthDrag.module, depthDrag.modulation);
+            this.showReach(depthDrag.module, depthDrag.modulation, true);
             return;
         }
         const moduleDrag = this.fModuleDrags.get(e.pointerId);
@@ -861,6 +886,7 @@ export class PatchView {
         if (depthDrag) {
             this.fDepthDrags.delete(e.pointerId);
             depthDrag.port.classList.remove("adjusting");
+            this.showReach(depthDrag.module, depthDrag.modulation, false);
             return;
         }
         const moduleDrag = this.fModuleDrags.get(e.pointerId);

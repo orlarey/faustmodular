@@ -52,6 +52,13 @@ export function valueAt(range: SliderRange, position: number): number {
     return clamp(range, range.min + Math.round((exact - range.min) / range.step) * range.step);
 }
 
+// The place of a value on the course of the slider, from 0 to 1, between its positions too.
+export function fractionOf(range: SliderRange, value: number): number {
+    const v = clamp(range, value);
+    if (!(range.max > range.min)) return 0;
+    return range.log ? Math.log(v / range.min) / Math.log(range.max / range.min) : (v - range.min) / (range.max - range.min);
+}
+
 export function positionOf(range: SliderRange, value: number): number {
     const steps = sliderSteps(range);
     if (!Number.isFinite(value)) return 0;
