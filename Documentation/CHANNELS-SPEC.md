@@ -3,7 +3,7 @@ title: Les canaux d'un module
 subtitle: Un effet à une entrée et une sortie, mis en plusieurs canaux avec + et −
 author: Yann Orlarey
 organization: EMERAUDE (GRAME/INRIA/INSA)
-date: 29 décembre 2026
+date: 30 décembre 2026
 document-style: article-a4
 language: fr
 ---
@@ -14,7 +14,7 @@ language: fr
 - **Les modules concernés** — une entrée, une sortie, et rien d'autre.
 - **Les boutons** — où ils sont, ce qu'ils font aux câbles.
 - **Le programme** — ce que Faust compile.
-- **Les afficheurs** — une mesure, un afficheur, une barre par canal.
+- **Les afficheurs** — une mesure, un afficheur, un bargraphe par canal.
 - **Les autres commandes** — copie, rack, code, export, assistant.
 - **Le stockage** — un nombre à côté du code.
 - **Ce que cela coûte** — le temps d'un clic, la mémoire, le calcul.
@@ -32,7 +32,7 @@ Les canaux sont indépendants : le canal 2 de la sortie ne dépend que du canal 
 
 ![Maquette d'un écho à un puis deux canaux, et d'un module de mesure à deux puis quatre canaux](images/channels.png)
 
-*Maquette, faite dans l'application. À gauche, l'écho d'origine et le bouton + sous le pointeur. Au centre, l'écho à deux canaux, entre une source stéréo et un module de mesure. À droite, le même module de mesure à quatre canaux.*
+*Maquette, faite dans l'application. À gauche, l'écho d'origine, avec le + sous le pointeur. Au centre, l'écho à deux canaux, entre une source stéréo et un module de mesure. À droite, le même module de mesure à quatre canaux.*
 
 # Le modèle
 
@@ -62,18 +62,26 @@ Dans la bibliothèque, 76 modules sur 238 ont une entrée et une sortie. Scope, 
 
 # Les boutons
 
-Un petit groupe **− n +** est au centre de la zone des prises, à la hauteur de la dernière rangée.
+Un **+** et un **−** sont imprimés sur le module, au centre de la zone des prises, à la hauteur de la première rangée. Ce sont deux traits fins, sans fond ni contour, **de la couleur des graduations** des boutons et des curseurs. Aucun nombre ne les accompagne : les prises sont déjà numérotées.
+
+```tsv
+élément	aspect
+le signe	9 pixels, trait de 1,2 pixel, espace de 14 pixels entre les deux
+au repos	la nuance des petites graduations (encre du module, opacité 0,45)
+sous le pointeur	la nuance des grandes graduations (opacité 0,78)
+pendant la compilation	pâli (opacité 0,2), sans effet
+zone sensible	24 pixels de côté autour de chaque signe
+```
 
 ```tsv
 situation	ce que l'on voit
-un seul canal	le groupe apparaît au survol du module ; − est inactif
-deux canaux ou plus	le groupe est toujours visible
-huit canaux	+ est inactif
+un seul canal	+ seul
+de deux à sept canaux	− et +
+huit canaux	− seul
 module non concerné	rien
-module en cours de compilation	les deux boutons sont inactifs
 ```
 
-Le menu du module a les mêmes commandes, *Ajouter un canal* et *Retirer un canal*. Elles servent aussi sur un écran tactile, où le survol n'existe pas.
+Le + garde sa place quand le − apparaît et quand une rangée s'ajoute : on ajoute plusieurs canaux sans bouger le pointeur. Il ne descend que dans un module qui a des afficheurs, quand ceux-ci grandissent. Le menu du module a les mêmes commandes, *Ajouter un canal* et *Retirer un canal*.
 
 **B1 — Ajouter.** Une entrée et une sortie apparaissent sous les précédentes, sans câble. Les autres câbles ne bougent pas.
 
@@ -101,52 +109,35 @@ Faust reconnaît que les réglages des deux copies sont les mêmes, et n'en fait
 
 # Les afficheurs
 
-Une barre de mesure (`hbargraph`, `vbargraph`) n'est pas un réglage : chaque canal a sa propre valeur. Faust garde donc une barre par canal, mais **toutes au même nom et à la même adresse**. Dans le programme WebAssembly, la description de l'interface ne donne alors qu'une seule case de mémoire pour toutes ces barres. La valeur des autres canaux est perdue.
+Un bargraphe (`hbargraph`, `vbargraph`) n'est pas un réglage : chaque canal a sa propre valeur.
 
-La solution a deux parties : retrouver la valeur de chaque canal, puis la montrer à sa place.
+## Les valeurs
 
-## Retrouver les valeurs
+Le compilateur range les bargraphes de même nom dans un groupe de ce nom, où ils s'appellent `1`, `2`, `3`, dans l'ordre des entrées dont ils dépendent. Le bargraphe `Peak/2` est donc celui du canal 2. L'application n'ajoute rien au programme.
 
-Faust sait placer un circuit derrière un afficheur désigné par son nom, comme pour les modulations. L'application s'en sert pour ajouter, dans chaque canal, une **barre cachée qui porte le numéro du canal** :
+**M1 — Les bargraphes communs.** Un bargraphe qui ne dépend pas du son, comme la valeur d'un gain, est le même dans tous les canaux. Faust n'en garde qu'un, et l'application le montre une seule fois.
 
-```faust
-process = par(c, 2,
-    ["Peak" : hbargraph("[hidden:1]channel %c bar 0", -70, 0),
-     "RMS"  : hbargraph("[hidden:1]channel %c bar 1", -70, 0)
-     -> environment{
-<le code du module>
-}.process]);
-```
+**M2 — Les bargraphes sans nom.** Faust leur donne à chacun un nom différent. Leur ordre en mémoire donne le canal : d'abord tous ceux du premier, puis ceux du deuxième. Si leur nombre n'est pas n fois celui du module d'un seul canal, ils sont montrés tels qu'ils viennent.
 
-Le signal traverse la barre cachée sans être modifié. Le code du module n'est pas touché, et la règle vaut aussi pour les barres venues d'une bibliothèque.
+## L'affichage
 
-**M1 — Le nom.** `channel c bar k` est la barre de rang k du module d'un seul canal, dans le canal c. Les deux numéros partent de 0.
+**M3 — Une mesure, un afficheur.** L'interface est celle du module d'un seul canal : mêmes afficheurs, au même endroit, dans le même ordre. Chacun contient **un bargraphe par canal**, numéroté comme les prises, au-dessus d'une seule échelle.
 
-**M2 — Les barres sans nom.** Faust les numérote lui-même, et leurs adresses sont distinctes. Leur ordre en mémoire donne le canal : d'abord toutes celles du premier, puis celles du deuxième. Si leur nombre n'est pas n fois celui du module d'un seul canal, elles sont montrées telles qu'elles viennent.
+**M4 — La taille.** Les bargraphes horizontaux sont empilés, les verticaux sont côte à côte. Leur épaisseur est de 14 pixels jusqu'à deux canaux, 9 jusqu'à quatre et 6 au-delà. Le module de mesure de la figure a ainsi 382 pixels de haut à quatre canaux, au lieu de 764 avec un afficheur complet par canal.
 
-**M3 — Les barres communes.** Une barre qui ne dépend pas du son, comme la valeur d'un gain, est la même dans tous les canaux. Faust n'en garde qu'une, et l'application montre une seule barre.
-
-## Montrer les valeurs
-
-**M4 — Une mesure, un afficheur.** L'interface est celle du module d'un seul canal : mêmes afficheurs, au même endroit, dans le même ordre. Chacun contient **une barre par canal**, numérotée comme les prises, au-dessus d'une seule échelle.
-
-**M5 — La taille.** Les barres horizontales sont empilées, les verticales sont côte à côte. Leur épaisseur est de 14 pixels jusqu'à deux canaux, 9 jusqu'à quatre et 6 au-delà.
-
-**M6 — La valeur écrite.** Le nombre écrit au-dessus est celui du canal le plus haut. Au survol d'une barre, c'est celui de son canal.
-
-**M7 — Les doublons d'un code.** Un code écrit à la main peut contenir deux barres de même adresse. L'application n'en montre qu'une, et construit l'interface normalement.
+**M5 — La valeur écrite.** Le nombre écrit au-dessus est celui du canal le plus haut. Au survol d'un bargraphe, c'est celui de son canal.
 
 ## Vérification
 
-Chaque canal reçoit un son différent. La valeur de chaque barre est comparée à celle du module d'un seul canal qui reçoit le même son. Les essais portent sur les 6 modules concernés qui ont des barres, et sur des programmes écrits pour les cas difficiles, avec 2, 3 et 8 canaux.
+Chaque canal reçoit un son différent. La valeur de chaque bargraphe est comparée à celle du module d'un seul canal qui reçoit le même son. Les essais portent sur les 6 modules concernés qui ont des bargraphes et sur 9 programmes écrits pour les cas difficiles, avec 2, 3 et 8 canaux, sans modulation puis avec un réglage modulé, quand il y en a un.
 
 ```tsv
-méthode	programmes	barres justes
-dans l'ordre des barres de même adresse	11	48 sur 370
-barres cachées, et ordre en mémoire pour les barres sans nom	les mêmes et 3 autres	455 sur 455
+bargraphes	règle	justes
+nommés	le groupe du compilateur	325 sur 325
+sans nom	l'ordre en mémoire	416 sur 416
 ```
 
-Avec les 76 modules de la bibliothèque, les réglages sont dans tous les cas ceux du module d'un seul canal.
+Pour les 75 modules de la bibliothèque, les réglages sont dans tous les cas ceux du module d'un seul canal.
 
 # Les autres commandes
 
@@ -156,7 +147,7 @@ copier, dupliquer	la copie a le même nombre de canaux
 minimiser, Orbit	sans changement ; les canaux restent
 rack	le rack s'adapte à la nouvelle hauteur ; un preset ne contient pas le nombre de canaux
 modifier le code	le nombre de canaux est gardé si le nouveau programme convient encore
-exporter en Faust	le programme exporté contient les canaux, sans les barres cachées
+exporter en Faust	le programme exporté contient les canaux
 assistant	l'opération set_channels ; get_module donne le nombre de canaux
 ```
 
@@ -164,7 +155,7 @@ Si le nouveau code n'a plus une entrée et une sortie, le module revient à un c
 
 Le nombre de canaux appartient à l'**exemplaire**, comme les modulations. Deux échos de la même scène partagent leur code, et peuvent avoir l'un un canal, l'autre deux.
 
-Dans un programme exporté, une application Faust montre les barres des canaux l'une après l'autre, sous le même nom.
+Une application Faust faite avec le programme exporté montre les bargraphes des canaux dans un groupe au nom de la mesure.
 
 # Le stockage
 
@@ -205,31 +196,29 @@ Un nombre de canaux déjà essayé n'est pas recompilé : l'application garde le
 Ces choix sont proposés, et restent à valider.
 
 1. Le mot est **canal**, et non *voix*, qui fait penser à une note.
-2. Le maximum est de **8 canaux**. Au-delà, les prises et les barres deviennent trop petites.
+2. Le maximum est de **8 canaux**. Au-delà, les prises et les bargraphes deviennent trop petits.
 3. Un nouveau canal arrive **sans câble**.
-4. Le groupe − n + n'apparaît **qu'au survol** pour un module à un canal.
-5. La valeur écrite au-dessus des barres est **la plus haute** des canaux.
-6. Le programme exporté garde les barres en double, sans les barres cachées.
+4. Les signes + et − sont **toujours visibles** : dans la nuance des graduations, ils font partie du dessin du module, et servent aussi sur un écran tactile.
+5. Un afficheur contient **les bargraphes de tous les canaux**, au-dessus d'une seule échelle (M3).
+6. La valeur écrite au-dessus est **la plus haute** des canaux (M5).
 
 # Critères d'acceptation
 
 - [ ] À un canal, le programme compilé est le même qu'avant, à l'octet près.
 - [ ] Pour les 75 modules, chaque sortie d'un module à 2, 3 et 8 canaux est celle du module d'un seul canal, avec le même son en entrée.
 - [ ] Pour ces modules, les adresses des réglages sont celles du module d'un seul canal.
-- [ ] Chaque barre montre la valeur de son canal, avec un son différent dans chacun.
+- [ ] Chaque bargraphe montre la valeur de son canal, avec un son différent dans chacun.
 - [ ] Un réglage modulé a une seule prise, et la modulation agit dans tous les canaux.
 - [ ] Ajouter puis annuler rend la scène de départ ; retirer puis annuler rend aussi les câbles.
 - [ ] Retirer un canal garde les câbles des autres canaux et des modulations.
-- [ ] Les boutons sont absents des modules non concernés.
+- [ ] Les signes + et − sont absents des modules non concernés, et chacun à sa limite (un canal, huit canaux).
 - [ ] Une scène à plusieurs canaux est enregistrée, rouverte et exportée, avec le même son.
 - [ ] Une scène sans canal ajouté est enregistrée comme avant.
-- [ ] Un code qui contient deux barres de même adresse s'ouvre, avec son interface entière.
 - [ ] L'assistant change le nombre de canaux, en une étape de l'historique.
 
 # Plan de réalisation
 
-1. **Les barres de même adresse** (M7) : l'interface se construit dans tous les cas.
-2. **Le modèle** : le nombre de canaux, le programme, le stockage, l'historique, et leurs tests sans interface.
-3. **Les boutons**, les prises et le menu du module.
-4. **Les afficheurs** à plusieurs barres.
-5. **Le reste** : l'export, la modification du code, l'assistant, la documentation.
+1. **Le modèle** : le nombre de canaux, le programme, le stockage, l'historique, et leurs tests sans interface.
+2. **Les signes + et −**, les prises et le menu du module.
+3. **Les afficheurs** à plusieurs bargraphes.
+4. **Le reste** : l'export, la modification du code, l'assistant, la documentation.
