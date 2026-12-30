@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.77.4 (unreleased)
+
+- **The codes the assistant writes stay in the scene**: they are no longer added to *My modules*, even when the scene is opened again. A
+  module of the assistant edited in faustcode enters *My modules*, as any other.
+
 ## 3.77.3 (2026-12-30)
 
 - **`measure` begins when its connections are there**: now and then, on a loaded machine, the first block of a measure (128 samples)

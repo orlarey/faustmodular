@@ -61,6 +61,7 @@ export interface EditPlan {
     racks: Record<string, string>;              // the name asked for -> the rack
     changed: ModuleId[];                        // the modules whose code changed
     touched: ModuleId[];                        // the modules the operations name
+    codes: string[];                            // the codes written by the call: they stay in the scene
     warnings: string[];
     unplaced: Array<{ modules: ModuleId[] } | { rack: string }>;       // to be put in a free place
 }
@@ -155,6 +156,7 @@ class Planner {
     private readonly added = new Set<ModuleId>();
     private readonly changed = new Set<ModuleId>();
     private readonly touched = new Set<ModuleId>();
+    private readonly codes = new Set<string>();
     private readonly free = new Set<ModuleId>();            // modules without a place yet
     private readonly freeRacks = new Set<string>();
     private readonly warnings: string[] = [];
@@ -246,6 +248,7 @@ class Planner {
             if (typeof o.name == "string") name = o.name;
         } else {
             code = text(o, "code");
+            this.codes.add(code);
             name = typeof o.name == "string" ? o.name : "Module";
         }
         name = name.replace(/\.dsp$/i, "").trim();
@@ -378,6 +381,7 @@ class Planner {
         const whole = !resource || resource.wrapped ? wrapModuleCode(edited.name, code) : code;
         const info = this.info(edited.name, whole);
         if (resource) resource.code = code;
+        this.codes.add(storedCode(edited.name, whole).code);
         for (const m of [...this.modules.values()].filter((m) => m.name == edited.name)) {
             m.code = whole;
             m.numInputs = info.inputs;
@@ -487,7 +491,7 @@ class Planner {
         };
         const free = [...this.free].filter((id) => !this.racks.rackOf(id));
         return {
-            target, ids: this.ids, racks: this.rackNames, changed: [...this.changed], touched: [...this.touched], warnings: this.warnings,
+            target, ids: this.ids, racks: this.rackNames, changed: [...this.changed], touched: [...this.touched], codes: [...this.codes], warnings: this.warnings,
             unplaced: [...[...this.freeRacks].map((rack) => ({ rack })), ...(free.length > 0 ? [{ modules: free }] : [])],
         };
     }

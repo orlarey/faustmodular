@@ -168,7 +168,8 @@ Conséquences :
 - un module prédéfini qui a évolué devient, dans les anciens documents, un module utilisateur qui conserve l'ancien code : **la scène sonne comme avant** ;
 - la création est faite une fois par empreinte : plusieurs instances, ou plusieurs documents, qui utilisent le même ancien code partagent le même module utilisateur ;
 - l'ouverture ne modifie pas le document : seule la bibliothèque de l'utilisateur s'enrichit. Le champ `origin` est une provenance (pour l'affichage et pour proposer une mise à jour), jamais un statut ;
-- un code utilisateur identique à un module prédéfini *est* ce module : même contenu, même chose.
+- un code utilisateur identique à un module prédéfini *est* ce module : même contenu, même chose ;
+- un code écrit par l'assistant (`REMOTE-SPEC.md`) reste dans la scène et ne crée pas de module utilisateur : `index.json` garde l'empreinte de ces codes. Ouverte dans un autre navigateur, la scène suit la règle générale.
 
 **Historique de la bibliothèque.** Le script de construction tient à jour un fichier `library-history.json`, en ajout seul, qui associe à chaque empreinte passée d'un module prédéfini son chemin et les versions de faustmodular qui l'ont livrée. Grâce à lui, un module utilisateur créé par la règle peut être présenté comme « SOscillator, version livrée jusqu'à faustmodular 2.11 », et **Mettre à jour** peut proposer la version actuelle (une modification ordinaire, annulable). Sans cet historique, la règle fonctionne, avec moins d'informations.
 
@@ -269,7 +270,7 @@ Le stockage repose sur l'**Origin Private File System** (OPFS), comme markpage e
 
 ```tree "Disposition dans OPFS"
 faustmodular/
-  index.json            documents et modules utilisateur : identifiants, noms, dates, états
+  index.json            documents et modules utilisateur : identifiants, noms, dates, états ; codes propres aux scènes
   documents/
     <uuid>/
       committed.json     copie validée

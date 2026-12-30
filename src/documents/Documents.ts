@@ -570,11 +570,11 @@ export class Documents {
     }
 
     // Each resource of a library module or of a user module: a user module is created for the codes
-    // that are neither (named after the resource). The instances whose resource can be updated are shown.
+    // that are neither (named after the resource), but for those that stay in their scenes. The instances whose resource can be updated are shown.
     private async resolve(document: DocumentV5): Promise<void> {
         let created = false;
         for (const resource of document.resources) {
-            if (this.statusOf(resource.code) !== undefined) continue;
+            if (this.statusOf(resource.code) !== undefined || this.store.isSceneCode(resource.code)) continue;
             await this.store.createModule(resource.name, resource.code, this.fLibraryHistory.get(resource.code));
             created = true;
         }
@@ -614,6 +614,11 @@ export class Documents {
             }
             this.emitLibrary();
         });
+    }
+
+    // Codes about to come in the scene that make no user module (the assistant's, remote/Commands.ts).
+    async keepInScene(codes: string[]): Promise<void> {
+        await this.store.keepInScenes(await Promise.all(codes.map((code) => sha1(code))));
     }
 
     // Updates an instance to the latest version of its module (an edit: undone by Ctrl-Z).

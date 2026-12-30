@@ -95,6 +95,7 @@ export interface SceneDocuments {
     importPatch(json: string): Promise<boolean>;    // a patch file opened: a new document
     flush(): Promise<void>;                         // pending saves written
     codeEdited(previous: string, code: string, name: string): void;   // stored codes (DocumentFormat.storedCode)
+    keepInScene(codes: string[]): Promise<void>;    // stored codes that make no user module
     updateInstance(id: string): Promise<string | null>;
     moduleCode(id: string): Promise<{ name: string; code: string } | null>;
     resourceRenamed(from: string, to: string): void;                    // told to faustcode

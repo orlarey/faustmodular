@@ -151,7 +151,7 @@ power	rack, on	met un rack en marche, ou l'arrête
 
 **Le mode d'une modulation.** Sans `mode`, c'est celui que faustmodular choisit quand on lâche un câble sur ce réglage.
 
-**Le code.** `code` agit comme une modification faite dans faustcode : tous les exemplaires du même module changent, et la réponse les énumère. *My modules* n'est pas modifié : le code reste dans la scène.
+**Le code.** `code` agit comme une modification faite dans faustcode : tous les exemplaires du même module changent, et la réponse les énumère. Un code écrit par l'assistant, avec `code` ou avec `add`, reste dans la scène : *My modules* n'est pas modifié, même quand la scène est rouverte. Si l'utilisateur modifie ensuite ce module dans faustcode, son nouveau code y entre, comme d'habitude.
 
 ## Écouter
 

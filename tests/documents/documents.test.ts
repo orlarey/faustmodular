@@ -297,6 +297,27 @@ describe("user modules", () => {
         expect(names(documents)).toEqual(["Osc:2"]);
     });
 
+    it("a code that stays in its scene makes no user module, even opened again; edited in faustcode, it makes one", async () => {
+        const { scene, documents, files } = await start();
+        await documents.importPatch(JSON.stringify(patchFile("Song")));
+        await documents.keepInScene(["process = os.osc(770);"]);
+        scene.change((patch) => { patch.modules.find((m) => m.id == "1")!.code = wrapModuleCode("Osc", "process = os.osc(770);"); });
+        await documents.flush();
+        expect(names(documents)).toEqual([]);
+        await documents.save();
+        // the next session: the index remembers it, the code is kept
+        const next = await start(files);
+        expect(next.scene.codeOf("1")).toBe("process = os.osc(770);");
+        expect(names(next.documents)).toEqual([]);
+        await next.scene.updateModuleCode("1", "process = os.osc(771);");
+        await next.documents.flush();
+        expect(names(next.documents)).toEqual(["Osc:1"]);
+        // no longer used by a document: forgotten with its code
+        await next.documents.save();
+        await next.documents.store.collect();
+        expect(next.documents.store.isSceneCode(await sha1("process = os.osc(770);"))).toBe(false);
+    });
+
     it("an older version of a library module becomes a user module that can be updated to the library module", async () => {
         const { scene, documents } = await start();
         await documents.importPatch(JSON.stringify(withCode("Song", OLD_OSC)));

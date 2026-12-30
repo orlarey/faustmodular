@@ -249,6 +249,7 @@ export class Commands {
         let said: string[] = [], done: { before: string; after: string } | null = null;
         while (!done) {
             await prepare();
+            await scene.documents?.keepInScene(plan.codes);
             Message.redirect = (m) => said.push(m);
             try {
                 done = await scene.transform(compute, () => this.place(plan));

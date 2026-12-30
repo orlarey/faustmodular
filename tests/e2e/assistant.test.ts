@@ -170,8 +170,13 @@ describe("edit_scene", () => {
         expect(scene.modules.filter((m: any) => m.name == "VCA").map((m: any) => m.inputs.length).concat(scene.cables.length)).toEqual([0, 0, 1]);
         expect(await node.evaluate((n: any) => n === (globalThis as any).faustmodular.scene.getModuleById("3").moduleFaust.getDSP())).toBe(true);
         expect([await messages(page), errors]).toEqual([0, []]);
-        // My modules is left alone
-        expect(await page.evaluate(() => (globalThis as any).faustmodular.documents.store.listModules().length)).toBe(0);
+        // My modules is left alone: once the scene is saved, with a module added by its code, and opened again
+        await run(page, "edit_scene", { label: "own", operations: [{ op: "add", name: "Own", code: "process = 0.125;" }] });
+        const mine = () => page.evaluate(async () => { const d = (globalThis as any).faustmodular.documents; await d.flush(); return d.store.listModules().map((m: any) => m.name); });
+        expect(await mine()).toEqual([]);
+        await page.reload();
+        await page.waitForFunction(() => (globalThis as any).faustmodular?.documents?.current && (globalThis as any).faustmodular.scene.getModules().some((m: any) => m.moduleFaust.getName() == "Own"), null, { timeout: 60_000 });
+        expect(await mine()).toEqual([]);
         await page.close();
     });
 

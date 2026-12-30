@@ -1,7 +1,7 @@
 /*				DOCUMENTSTORE.TS
     The documents and the store of codes (Documentation/DOCUMENT-SPEC.md, "Le stockage"):
 
-        index.json                      documents: id, name, dates, trash; migration state
+        index.json                      documents: id, name, dates, trash; migration state; codes of the scenes only
         documents/<id>/committed.json   committed copy (what Save wrote)
         documents/<id>/working.json     working copy (absent when the document is clean)
         documents/<id>/resources/<file> working code of each resource, edited by faustcode too
@@ -51,6 +51,7 @@ interface Index {
     documents: DocumentEntry[];
     last?: string;              // the document opened last
     migration?: MigrationState;
+    sceneCodes?: string[];      // hashes of the codes that stay in their scenes: no user module is made for them
 }
 
 const INDEX = "index.json";
@@ -91,7 +92,7 @@ export class DocumentStore {
         if (text) {
             try {
                 const index = JSON.parse(text);
-                if (Array.isArray(index?.documents)) store.fIndex = { version: 1, documents: index.documents, last: index.last, migration: index.migration };
+                if (Array.isArray(index?.documents)) store.fIndex = { version: 1, documents: index.documents, last: index.last, migration: index.migration, sceneCodes: index.sceneCodes };
             } catch (e) {
                 console.error("documents: index.json unreadable, rebuilt from the documents", e);
                 await store.rebuildIndex();
@@ -412,7 +413,27 @@ export class DocumentStore {
                     removed++;
                 }
             }
+            const kept = this.fIndex.sceneCodes?.filter((hash) => live.has(hash));
+            if (kept && kept.length < this.fIndex.sceneCodes!.length) {
+                this.fIndex.sceneCodes = kept;
+                await this.writeIndex();
+            }
             return removed;
+        });
+    }
+
+    // The codes that stay in their scenes (the assistant's): the index remembers them, as nothing in a document tells them
+    // from the others.
+    isSceneCode(hash: string): boolean {
+        return this.fIndex.sceneCodes?.includes(hash) ?? false;
+    }
+
+    keepInScenes(hashes: string[]): Promise<void> {
+        return this.serialized(async () => {
+            const added = hashes.filter((hash) => !this.isSceneCode(hash));
+            if (added.length == 0) return;
+            this.fIndex.sceneCodes = [...this.fIndex.sceneCodes ?? [], ...new Set(added)];
+            await this.writeIndex();
         });
     }
 
