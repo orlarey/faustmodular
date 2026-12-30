@@ -218,45 +218,18 @@ Le croisement met m devant w : `attach` garde m, et le widget reste dans l'inter
 
 ## Le rapport à l'interface
 
-### Les curseurs : la valeur et ses extrêmes
-
-Tous les modes, sauf le pilotage, ont le même rapport, de trois bargraphes. Pour `Level` :
+Tous les modes ont le même rapport : un bargraphe, à côté du signal. Pour `Level` :
 
 ```faust
-<: attach(_, ( _ <:
-     hbargraph("[driven:Level][hidden:1]driven Level", 0.0, 1.0),
-     ( low : hbargraph(
-         "[driven:Level][extent:low][hidden:1]driven low Level",
-         0.0, 1.0) ),
-     ( high : hbargraph(
-         "[driven:Level][extent:high][hidden:1]driven high Level",
-         0.0, 1.0) )
-   :> _ ))
-   with {
-     back = ba.tau2pole(0.05);
-     low(x) = ( \(p).( (p - x) * back
-                    : \(d).(select2(d < 0, 0, d))
-                    : +(x) ) ) ~ _;
-     high(x) = ( \(p).( (p - x) * back
-                    : \(d).(select2(d > 0, 0, d))
-                    : +(x) ) ) ~ _;
-   }
+<: attach(_, hbargraph(
+     "[driven:Level][hidden:1]driven Level", 0.0, 1.0))
 ```
 
-```tsv
-bargraphe	métadonnées	ce qu'il rapporte
-driven Level	[driven:Level][hidden:1]	la valeur donnée au widget
-driven low Level	[driven:Level][extent:low][hidden:1]	son minimum récent
-driven high Level	[driven:Level][extent:high][hidden:1]	son maximum récent
-```
-
-- **Les métadonnées** : `driven` désigne le widget, `extent` l'extrême rapporté, et `hidden:1` cache le bargraphe. L'interface les lit pour dessiner la lumière du réglage ([MODULATION-FEEDBACK-SPEC.md](../MODULATION-FEEDBACK-SPEC.md)).
-- **Les extrêmes** : p est le maximum précédent et x la valeur. Si x dépasse p, le maximum prend la valeur x. Sinon il revient vers x, l'écart diminuant avec une constante de temps de 50 ms. Le minimum fait de même, dans l'autre sens. L'interface ne reçoit qu'une soixantaine de valeurs par seconde : sans eux, elle ne connaîtrait pas l'étendue d'un signal rapide.
-- **Une valeur qui n'est pas un nombre** ne reste pas dans la récursion : la comparaison est alors fausse, et `select2` donne 0.
-- **Les bornes des bargraphes** sont celles du widget. En FM linéaire, ce sont −M et M, avec M = max(|min|, |max|).
+- **Les métadonnées** : `driven` désigne le widget, et `hidden:1` cache le bargraphe. L'interface les lit pour dessiner la lumière du réglage ([MODULATION-FEEDBACK-SPEC.md](../MODULATION-FEEDBACK-SPEC.md)).
+- **Le minimum et le maximum** ne sont pas dans le programme : l'interface les trouve elle-même, en suivant la valeur.
+- **Le calcul** : le bargraphe est écrit une fois par bloc, avec la dernière valeur. Rien ne s'ajoute à chaque échantillon.
+- **Les bornes du bargraphe** sont celles du widget. En FM linéaire, ce sont −M et M, avec M = max(|min|, |max|).
 - **Le nom** diffère de celui du widget : le compilateur refuse deux éléments de l'interface à la même adresse.
-
-### Les boutons et les cases : la valeur seule
 
 Le circuit complet du pilotage, pour `Gate` :
 
@@ -268,7 +241,7 @@ Le circuit complet du pilotage, pour `Gate` :
 
 Un bouton piloté s'allume tant que cette valeur atteint 0,5 ; la LED d'une case à cocher fait de même.
 
-Comme toute valeur de bargraphe, celles-ci n'arrivent que si le module est calculé, c'est-à-dire si sa sortie sert (vers les haut-parleurs, un afficheur…).
+Comme celle de tout bargraphe, cette valeur n'arrive que si le module est calculé, c'est-à-dire si sa sortie sert (vers les haut-parleurs, un afficheur…).
 
 ## Un exemple complet
 
@@ -283,24 +256,8 @@ process = route(2,2,(2,1),(1,2))
                 1.0, -1, 1, 0.001) : si.smoo )
       : \(w, m, d).(w * (1 - d + d * m))
       : max(0.0) : min(1.0) )
-    <: attach(_, ( _ <:
-         hbargraph("[driven:Gain][hidden:1]driven Gain", 0.0, 1.0),
-         ( low : hbargraph(
-             "[driven:Gain][extent:low][hidden:1]driven low Gain",
-             0.0, 1.0) ),
-         ( high : hbargraph(
-             "[driven:Gain][extent:high][hidden:1]driven high Gain",
-             0.0, 1.0) )
-       :> _ ))
-    with {
-      back = ba.tau2pole(0.05);
-      low(x) = ( \(p).( (p - x) * back
-                     : \(d).(select2(d < 0, 0, d))
-                     : +(x) ) ) ~ _;
-      high(x) = ( \(p).( (p - x) * back
-                     : \(d).(select2(d > 0, 0, d))
-                     : +(x) ) ) ~ _;
-    } )
+    <: attach(_, hbargraph(
+         "[driven:Gain][hidden:1]driven Gain", 0.0, 1.0)) )
     -> environment{
 process = _ * hslider("Gain[mod:mul]", 1, 0, 1, 0.01);
 }.process];

@@ -7,12 +7,10 @@
     values only while it is computed: without any for STALE_MS, the audio or its rack is stopped, and the light is off.
 */
 
-import { Light, lightOf, Reading } from "../model/ModulationLight";
+import { Light, ModulationExtent } from "../model/ModulationLight";
 import type { SliderRange } from "../model/SliderScale";
 
 const STALE_MS = 250, PERIOD_MS = 1000 / 30;
-// about 60 readings per second
-const KEPT = 4;
 const NS = "http://www.w3.org/2000/svg";
 // the knob: the course goes from −150° to 150°, in a ring around its body (css/modular/knob-lit.svg)
 const RING = 24.3;
@@ -55,8 +53,9 @@ const seen = typeof IntersectionObserver == "undefined" ? null : new Intersectio
 
 export class ModulationLight {
     last = -Infinity;                       // time of the last reading
-    private fReadings: Reading[] = [];
-    private fNext: Reading = { value: NaN, low: NaN, high: NaN };
+    private fExtent: ModulationExtent;
+    private fPlace = NaN;                   // the setting, and the sources of the signal, when the extent was started
+    private fSources: string | null = null;
     private fReach: { from: number; to: number } | null = null;
     private fVisible = true;
     private fDrawn = "";
@@ -68,6 +67,7 @@ export class ModulationLight {
     // `fSurface`: the drawing of the slider (.fader), or the svg of the knob; `fSet`: the place of the setting
     constructor(private fGroup: HTMLElement, private fSurface: Element, private fRange: SliderRange, private fSet: () => number) {
         fGroup.classList.add("has-light");
+        this.fExtent = new ModulationExtent(fRange);
         if (fSurface instanceof SVGElement) {
             const a = 150 * Math.PI / 180, x = RING * Math.sin(a), y = -RING * Math.cos(a);
             const course = `M${30 - x} ${30 + y}A${RING} ${RING} 0 1 1 ${30 + x} ${30 + y}`;
@@ -94,18 +94,23 @@ export class ModulationLight {
         if (visible) requestDraw(this);
     }
 
-    // A value of the circuit; its extremes, reported by the same block, come just before or after it. A circuit that reports
-    // none ("drive" on a slider) has only its value.
-    report(part: "value" | "low" | "high", value: number): void {
-        this.fNext[part] = value;
-        if (part == "value") {
-            const { low, high } = this.fNext;
-            this.fReadings.push({ value, low: Number.isNaN(low) ? value : low, high: Number.isNaN(high) ? value : high });
-            if (this.fReadings.length > KEPT) this.fReadings.shift();
-        }
+    // A value of the circuit, and the smallest and the largest since the last one.
+    report(value: number, span?: { min: number; max: number }): void {
         this.last = performance.now();
+        this.fExtent.report(value, span, this.last);
         watch(this);
         requestDraw(this);
+    }
+
+    // The depth has been set.
+    touch(): void {
+        this.fExtent.touch(performance.now());
+    }
+
+    // The cables of the modulation, as a text: another one when a cable is added or removed.
+    sources(cables: string): void {
+        if (this.fSources !== null && cables != this.fSources) this.touch();
+        this.fSources = cables;
     }
 
     // The range the signal can reach, while the depth is set.
@@ -114,20 +119,22 @@ export class ModulationLight {
         requestDraw(this);
     }
 
-    // The setting has moved.
+    // The setting is shown again, moved or not.
     refresh(): void {
+        const place = this.fSet();
+        if (place != this.fPlace) this.touch();
+        this.fPlace = place;
         requestDraw(this);
     }
 
     off(): void {
-        this.fReadings = [];
-        this.fNext = { value: NaN, low: NaN, high: NaN };
+        this.fExtent.clear();
         requestDraw(this);
     }
 
     draw(): void {
         if (!this.fVisible) return;
-        const light = lightOf(this.fRange, this.fSet(), this.fReadings), reach = this.fReach;
+        const light = this.fExtent.light(this.fSet()), reach = this.fReach;
         // a thousandth of the course: less than a pixel
         const p = (x: number) => x.toFixed(3);
         const drawn = (light ? [light.from, light.to, light.low, light.high, light.at, light.point].map(p).join(" ") : "") + "/" + (reach ? p(reach.from) + " " + p(reach.to) : "");

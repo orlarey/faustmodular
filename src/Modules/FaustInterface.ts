@@ -338,6 +338,9 @@ export class FaustInterfaceView {
     private fRange: SliderRange | null = null;
     // what a modulation does of the value of a slider or a knob
     light: ModulationLight | null = null;
+    // told when the slider has another position, by hand or not
+    onMoved: (() => void) | null = null;
+    private fMovedTo = "";
     // a value typed in place of the value shown (a double click on it), set by the module
     onValueTyped: ((value: number) => void) | null = null;
 
@@ -627,6 +630,10 @@ export class FaustInterfaceView {
             this.fFader.style.setProperty("--at", (Number(this.slider.value) / Math.max(1, Number(this.slider.max))).toFixed(4));
         }
         this.light?.refresh();
+        if (this.slider && this.slider.value != this.fMovedTo) {
+            this.fMovedTo = this.slider.value;
+            this.onMoved?.();
+        }
         if (this.fEntry && this.slider) {
             var range = this.fRange ?? sliderRange(this.fItemParam!);
             this.fEntry.input.value = valueAt(range, Number(this.slider.value)).toFixed(this.fEntry.precision);

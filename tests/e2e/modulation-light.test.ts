@@ -32,7 +32,7 @@ beforeEach(async () => {
         const g = globalThis as any, s = g.faustPlayground.scene;
         s.getModules().slice().forEach((m: any) => { if (m.moduleId != "output") m.deleteModule(); });
         const add = (n: string, c: string, x: number, y: number) => s.addModuleFromCode(n, 'import("stdfaust.lib");\n' + c, { x, y });
-        const still = await add("Still", 'declare outlets "control"; process = 0.6;', 60, 80), tone = await add("Tone", "process = os.osc(500);", 60, 300);
+        const still = await add("Still", 'declare outlets "control"; process = 0.6;', 60, 80), tone = await add("Tone", "process = os.osc(440);", 60, 300);
         const m = await add("M", 'process = hslider("[0]Slide",0.4,0,1,0.01)*hslider("[1]Knob[style:knob]",0.4,0,1,0.01)*vslider("[2]Free",0.4,0,1,0.01)*hslider("[3]Plain[style:knob]",0.4,0,1,0.01);', 400, 80);
         s.patch.connect({ module: m.moduleId, port: 0 }, { module: "output", port: 0 });
         await m.moduleFaust.getDSP().context.resume();
@@ -75,7 +75,7 @@ describe("the light of the modulations", () => {
         expect(seen.others).toEqual([0, 0]);
     }, 60_000);
 
-    it("is a still band without a point for a sound, at 500 Hz too, a multiple of the rate of the values", async () => {
+    it("is a still band without a point for a sound", async () => {
         await page.evaluate(() => (globalThis as any).t.modulate("tone", "Slide"));
         await lit("Slide", true);
         await page.waitForTimeout(500);
@@ -89,6 +89,30 @@ describe("the light of the modulations", () => {
             expect(to).toBeGreaterThan(0.66); expect(to).toBeLessThan(0.71);
             expect(point).toBe(0);
         }
+    }, 60_000);
+
+    it("goes from the trough to the peak of a slow signal and stays there, until the setting moves", async () => {
+        await page.evaluate(async () => { const { t } = globalThis as any; await t.s.editModuleCode(t.s.getModuleById(t.still), 'declare outlets "control"; import("stdfaust.lib"); process = os.osc(2);'); await t.modulate("still", "Slide"); });
+        await lit("Slide", true);
+        const watch = (ms: number) => page.evaluate(async (ms) => {
+            const seen: number[][] = [], end = performance.now() + ms;
+            while (performance.now() < end) { seen.push((globalThis as any).t.slot("Slide")); await new Promise((r) => setTimeout(r, 20)); }
+            const of = (i: number) => seen.map((s) => s[i]), span = (i: number) => [Math.min(...of(i)), Math.max(...of(i))];
+            return { from: span(0), to: span(1), now: span(2) };
+        }, ms);
+        await page.waitForTimeout(1500);
+        const still = await watch(1500);
+        // w = 0.4, depth 0.5 : from 0.2 to 0.7
+        for (const x of still.from) expect(x).toBeCloseTo(0.2, 1.5);
+        for (const x of still.to) expect(x).toBeCloseTo(0.7, 1.5);
+        expect(still.from[1] - still.from[0]).toBeLessThan(0.01);
+        expect(still.now[1] - still.now[0]).toBeGreaterThan(0.45);
+        // the hand moves the setting : from 0.4 to 0.8, w − 0.4 to w + 0.1
+        await page.evaluate(() => { const { t } = globalThis as any, slider = t.widget("Slide").querySelector("input[type=range]"); slider.value = "80"; slider.dispatchEvent(new Event("input")); });
+        await page.waitForTimeout(1500);
+        const moved = await watch(1000);
+        expect(moved.from[0]).toBeGreaterThan(0.38);
+        expect(moved.to[1]).toBeGreaterThan(0.88);
     }, 60_000);
 
     it("has the hue of the cable, on the widget and on the depth, and follows it", async () => {

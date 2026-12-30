@@ -35,9 +35,12 @@ interface UIItem {
     meta?: Array<Record<string, string>>;
 }
 
+// The smallest and the largest value of a bargraph since the last one reported.
+export interface ValueRange { min: number; max: number }
+
 interface OutputNode extends AudioNode {
     getJSON(): string;
-    setOutputParamHandler?(handler: ((path: string, value: number) => void) | null): void;
+    setOutputParamHandler?(handler: ((path: string, value: number, range?: ValueRange) => void) | null): void;
 }
 
 interface Bar {
@@ -98,7 +101,7 @@ export function barFraction(value: number, min: number, max: number): number {
 export interface DisplayHost {
     place?(address: string): HTMLElement | undefined;
     // the value of a hidden bargraph (the value a modulation drives a widget to)
-    output?(address: string, value: number): void;
+    output?(address: string, value: number, range?: ValueRange): void;
     param?(address: string): number | undefined;
     setParam?(address: string, value: number): void;
     // what is shown (the view, the size of the canvas), at each frame: the interface is laid out again when it changes
@@ -245,9 +248,9 @@ export class ModuleDisplays {
         else if (this.fBars.length > 0) this.tapOutput(context, TAP_FFT);
         const hidden = allBargraphs(json.ui ?? []).length > this.fBars.length;
         if (this.fBars.length > 0 || (hidden && fHost.output)) {
-            fNode.setOutputParamHandler?.((path, value) => {
+            fNode.setOutputParamHandler?.((path, value, range) => {
                 this.fValues.set(path, value);
-                fHost.output?.(path, value);
+                fHost.output?.(path, value, range);
             });
         }
         if (this.fBars.length > 0 || this.fKind) this.fFrame = requestAnimationFrame(() => this.draw());

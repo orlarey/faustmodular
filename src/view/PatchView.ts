@@ -612,7 +612,9 @@ export class PatchView {
         if (!state || state.modulations.length == 0) return;
         const cables = this.fPatch.connectionsTo(id);
         state.modulations.forEach((modulation, i) => {
-            const hue = hueOf(cables.filter((c) => c.to.port == state.numInputs + i).map((c) => this.signalOf(c.from)));
+            const sources = cables.filter((c) => c.to.port == state.numInputs + i).map((c) => c.from);
+            this.fLookup(id)?.showSources(modulation.widget, sources.map((from) => `${from.module}:${from.port}`).sort().join(" "));
+            const hue = hueOf(sources.map((from) => this.signalOf(from)));
             for (const element of [this.modulationPort(id, modulation.id), this.widgetElement(id, modulation.widget)]) {
                 if (!element) continue;
                 if (hue) element.dataset.light = hue; else delete element.dataset.light;

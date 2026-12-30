@@ -1,6 +1,6 @@
-// The value a modulation gives a setting, reported by hidden bargraphs beside the signal (src/model/Modulation.ts).
+// The value a modulation gives a setting, reported by a hidden bargraph beside the signal (src/model/Modulation.ts).
 import { describe, expect, it } from "vitest";
-import { circuit, modulatedCode, ModulationMode, ModulationSpec } from "../../src/model/Modulation";
+import { modulatedCode, ModulationMode, ModulationSpec } from "../../src/model/Modulation";
 import { bare, RATE, render, same } from "../helpers/feedback";
 
 const MODES: ModulationMode[] = ["modulate", "add", "linear", "multiply", "scale", "drive"];
@@ -18,38 +18,18 @@ describe("the value reported by a modulation", () => {
                 const all = await render(effective, input, 6144), out = all.sound[0], where = `${s.mode} ${s.min} ${s.max}`;
                 expect(same(all.sound, (await render(bare(effective, [s]), input, 6144)).sound), where).toBe(true);
                 expect(all.value({ driven: "X" }), where).toBe(out[out.length - 1]);
-                if (s.mode == "drive") continue;
-                expect(all.value({ driven: "X", extent: "low" })!, where).toBeLessThanOrEqual(out[out.length - 1]);
-                expect(all.value({ driven: "X", extent: "high" })!, where).toBeGreaterThanOrEqual(out[out.length - 1]);
             }
         }
     });
 
-    it("has the extremes of a fast signal, at a multiple of the rate of the interface too", async () => {
-        const s = spec("modulate"), effective = modulatedCode(code(0.4), 0, [s]);
-        // reported at the end of blocks of 128 samples, 375 per second: 375 Hz always gives the same value there
-        for (const f of [100, 375, 3000]) {
-            const r = await render(effective, sine(f), 38400);
-            expect(r.value({ driven: "X", extent: "low" })!, `${f} Hz`).toBeGreaterThanOrEqual(0.2 - 1e-6);
-            expect(r.value({ driven: "X", extent: "low" })!, `${f} Hz`).toBeLessThan(0.2 + 0.1);
-            expect(r.value({ driven: "X", extent: "high" })!, `${f} Hz`).toBeGreaterThan(0.7 - 0.1);
-        }
-    });
-
-    it("comes back in about 150 ms, and after a signal that was not a number", async () => {
-        const s = spec("modulate"), effective = modulatedCode(code(0.4), 0, [s]);
-        const pulse = (samples: number) => render(effective, (_, i) => i < 9600 ? 1 : 0, 9600 + samples);
-        // the value goes from 0.7 to 0.4 at once
-        expect((await pulse(128)).value({ driven: "X", extent: "high" })!).toBeGreaterThan(0.65);
-        expect((await pulse(7200)).value({ driven: "X", extent: "high" })!).toBeLessThan(0.4 + 0.05 * 0.3 + 1e-3);
-        const wrong = await render(effective, (_, i) => i < 1000 ? NaN : 1, 12000);
-        for (const extent of ["low", "high"]) expect(wrong.value({ driven: "X", extent })!).toBeCloseTo(0.7, 1);
+    it("comes back after a signal that was not a number", async () => {
+        const wrong = await render(modulatedCode(code(0.4), 0, [spec("modulate")]), (_, i) => i < 1000 ? NaN : 1, 12000);
+        expect(wrong.value({ driven: "X" })!).toBeCloseTo(0.7, 4);
     });
 
     it("does not collide with the settings of the module", async () => {
-        const two = 'import("stdfaust.lib");\nprocess = hslider("X",0,0,1,0.1) + hslider("low X",0,0,1,0.1) + hslider("driven",0,0,1,0.1);';
-        const r = await render(modulatedCode(two, 0, ["X", "low X"].map((target) => ({ ...spec("modulate"), target }))), () => 1, 128);
-        expect(r.widgets.filter((w) => "driven" in w.meta).length).toBe(6);
-        expect(circuit(spec("drive"))).not.toContain("extent");
+        const two = 'import("stdfaust.lib");\nprocess = hslider("X",0,0,1,0.1) + hslider("Y",0,0,1,0.1) + hslider("driven",0,0,1,0.1);';
+        const r = await render(modulatedCode(two, 0, ["X", "Y"].map((target) => ({ ...spec("modulate"), target }))), () => 1, 128);
+        expect(r.widgets.filter((w) => "driven" in w.meta).length).toBe(2);
     });
 });

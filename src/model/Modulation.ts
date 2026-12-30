@@ -37,9 +37,8 @@
 
     Every circuit reports the value it gives the widget by a hidden bargraph ([driven:<target>]), beside the signal and
     not in its path: the sound is the same. The interface shows it: a button lit while it is held at 1, a light on the
-    course of a slider or a knob (Documentation/MODULATION-FEEDBACK-SPEC.md). For these, two more bargraphs
-    ([extent:low], [extent:high]) report the extremes of the value, that come back to it with a time constant of 50 ms:
-    the interface receives about 60 values per second, too few to know those of a sound.
+    course of a slider or a knob (Documentation/MODULATION-FEEDBACK-SPEC.md). One bargraph is enough: the interface finds
+    how far the value goes (model/ModulationLight.ts), so that the circuit computes nothing more at each sample.
 */
 
 export type ModulationMode = "modulate" | "add" | "linear" | "multiply" | "scale" | "drive";
@@ -68,11 +67,9 @@ export class ModulationError extends Error { }
 
 // Metadata key marking the depth sliders added by the modulations (to be shown apart in the interface).
 export const DEPTH_METADATA = "modulation";
-// Metadata key of the hidden bargraphs a modulation adds: the value the signal gives the widget, shown by the widget
-// (a button lit while the signal holds it at 1, the light of a slider)...
+// Metadata key of the hidden bargraph a modulation adds: the value the signal gives the widget, shown by the widget
+// (a button lit while the signal holds it at 1, the light of a slider).
 export const DRIVEN_METADATA = "driven";
-// ... and, with this second key ("low", "high"), its recent extremes.
-export const EXTENT_METADATA = "extent";
 // Depth of a new ± modulation (and of a double click on its port): half the way to the bounds.
 export const DEFAULT_DEPTH = 0.5;
 // Amount of a new + modulation: the pitch is followed exactly.
@@ -253,25 +250,20 @@ export function depthWidget(widgets: WidgetDescription[], spec: ModulationSpec):
     return widgets.find((w) => w.meta[DEPTH_METADATA] == depthKey(spec));
 }
 
-// The hidden bargraph reporting a value of the modulation to the interface. It does not have the name of the widget: the
+// The hidden bargraph reporting the value of the modulation to the interface. It does not have the name of the widget: the
 // compiler refuses two of them at the same address.
-function reported(spec: ModulationSpec, extent?: "low" | "high"): string {
+function reported(spec: ModulationSpec): string {
     const key = depthKey(spec);
     // a linear modulation goes through zero
     const [min, max] = spec.mode == "linear" ? [-bound(spec), bound(spec)] : [spec.min, spec.max];
-    return `hbargraph("[${DRIVEN_METADATA}:${key}]${extent ? `[${EXTENT_METADATA}:${extent}]` : ""}[hidden:1]driven ${extent ? extent + " " : ""}${key}", ${float(min)}, ${float(max)})`;
+    return `hbargraph("[${DRIVEN_METADATA}:${key}][hidden:1]driven ${key}", ${float(min)}, ${float(max)})`;
 }
 
 const bound = (spec: ModulationSpec) => Math.max(Math.abs(spec.min), Math.abs(spec.max));
 
 // Faust circuit replacing the widget w by f(w, m), its value reported to the interface.
 export function circuit(spec: ModulationSpec): string {
-    if (spec.mode == "drive") return `(${bareCircuit(spec)} <: attach(_, ${reported(spec)}))`;
-    // an extreme p goes back to the value x by a fraction of the way, or is x beyond it; (p − x) > 0 is false for a NaN,
-    // which does not stay in the recursion
-    const follower = (test: string) => `(\\(p).((p - x) * back : \\(d).(select2(d ${test} 0, 0, d)) : +(x))) ~ _`;
-    return `(${bareCircuit(spec)} <: attach(_, (_ <: ${reported(spec)}, (low : ${reported(spec, "low")}), (high : ${reported(spec, "high")}) :> _))\n`
-        + `        with { back = ba.tau2pole(0.05); low(x) = ${follower("<")}; high(x) = ${follower(">")}; })`;
+    return `(${bareCircuit(spec)} <: attach(_, ${reported(spec)}))`;
 }
 
 export function bareCircuit(spec: ModulationSpec): string {

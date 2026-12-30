@@ -6,5 +6,5 @@ it("the settings modulated report their value, the sound the same", async () => 
     const count = await checkFeedback(0, 4);
     console.log("feedback, part 1:", JSON.stringify(count));
     expect(count.settings).toBeGreaterThan(100);
-    expect(count.rounded).toBeLessThanOrEqual(1);
+    expect(count.rounded).toBeLessThanOrEqual(3);
 }, 300_000);

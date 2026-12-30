@@ -13,9 +13,9 @@ export const RATE = 48000;
 
 export interface Rendered { sound: Float32Array[]; widgets: WidgetDescription[]; value(meta: Record<string, string>): number | undefined }
 
-export async function render(code: string, input: (channel: number, sample: number) => number, length: number): Promise<Rendered> {
+export async function render(code: string, input: (channel: number, sample: number) => number, length: number, options = TEST_OPTIONS): Promise<Rendered> {
     const generator = new fw.FaustMonoDspGenerator();
-    if (!await generator.compile(await getCompiler(), "FaustDSP", code, TEST_OPTIONS)) throw new Error("compilation failed");
+    if (!await generator.compile(await getCompiler(), "FaustDSP", code, options)) throw new Error("compilation failed");
     const json = JSON.parse((generator as any).factory.json), processor: any = await generator.createOfflineProcessor(RATE, 128);
     const inputs = Array.from({ length: json.inputs }, (_, c) => Float32Array.from({ length }, (_, i) => input(c, i)));
     const sound = processor.render(inputs, length).map((s: Float32Array) => s.slice());
@@ -25,7 +25,7 @@ export async function render(code: string, input: (channel: number, sample: numb
     return {
         sound, widgets: listWidgets(json.ui),
         value: (meta) => {
-            const bar = bars.find((b) => b.meta.driven == meta.driven && b.meta.extent == meta.extent);
+            const bar = bars.find((b) => b.meta.driven == meta.driven);
             return bar && dsp.fInstance.api.getParamValue(dsp.fDSP, bar.index);
         },
     };
@@ -60,14 +60,16 @@ export async function checkFeedback(part: number, parts: number): Promise<{ prog
             const effective = channels ? effectiveCode(code, channels, channels, specs) : modulatedCode(code, json.inputs, specs);
             const input = (c: number, i: number) => 0.4 * Math.sin(0.01 * (c + 1) * i);
             const [with_, without] = [await render(effective, input, 1024), await render(bare(effective, specs), input, 1024)];
-            // the compiler may add in another order: the last bit of a sample
+            // the compiler may add in another order: a rounding, that is not there in double precision
             if (!same(with_.sound, without.sound)) {
-                const gap = Math.max(...with_.sound.map((s, c) => s.reduce((m, x, i) => Math.max(m, Math.abs(x - without.sound[c][i])), 0)));
-                if (gap < 1e-8) count.rounded++; else different.push(`${file}, ${channels}: ${gap}`);
+                const double = `${TEST_OPTIONS} -double`;
+                const [a, b] = [await render(effective, input, 1024, double), await render(bare(effective, specs), input, 1024, double)];
+                const gap = Math.max(...a.sound.map((s, c) => s.reduce((m, x, i) => Math.max(m, Math.abs(x - b.sound[c][i])), 0)));
+                const peak = Math.max(...b.sound.map((s) => s.reduce((m, x) => Math.max(m, Math.abs(x)), 0)));
+                if (gap <= 1e-7 * peak) count.rounded++; else different.push(`${file}, ${channels}: ${gap}, for a peak of ${peak}`);
             }
             for (const spec of specs) {
-                const reported = with_.widgets.filter((w) => w.meta.driven == depthKey(spec)).map((w) => w.meta.extent ?? "value");
-                expect(reported.sort(), `${file}, ${channels}: ${spec.target}`).toEqual(spec.mode == "drive" ? ["value"] : ["high", "low", "value"]);
+                expect(with_.widgets.filter((w) => w.meta.driven == depthKey(spec)).length, `${file}, ${channels}: ${spec.target}`).toBe(1);
                 count.settings++;
             }
             count.programs++;

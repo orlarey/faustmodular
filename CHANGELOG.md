@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **The light of a modulated setting stays in place** (`Documentation/MODULATION-FEEDBACK-SPEC.md`): it goes from the last trough of the
+  value to its last peak, for a slow signal as for a fast one, so that the smallest and the largest value can be read. The point is at the
+  current value. It starts again when the setting, the depth or a cable is changed, and closes after 12 s without a movement.
+- **One hidden bargraph per modulation**, instead of three: the interface finds the extremes (`src/model/ModulationLight.ts`). What the light
+  of 20 settings adds to the computation goes from 2.1 to 0.4 ms per second of sound.
+- faustwasm 0.25.1-exp.5: the bargraphs are computed once per block, and reported with the range of their values.
+
 ## 3.79.1 (2026-12-30)
 
 - **The cables are stiffer** (`src/view/Cords.ts`): when a module moves, its cables follow it at once, late by some pixels only, and no
