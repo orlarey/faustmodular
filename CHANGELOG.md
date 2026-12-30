@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.78.0 (unreleased)
+## 3.78.0 (2026-12-30)
 
 - **A module may have several channels** (`Documentation/CHANNELS-SPEC.md`): a small **+** between the ports of a module with one input and
   one output (an echo, a filter, a VCA...) gives it a second channel, with the same settings, then up to eight; **−** removes the last
