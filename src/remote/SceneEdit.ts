@@ -13,7 +13,8 @@
 
 import { storedCode } from "../documents/DocumentFormat";
 import { reservedInputs, speakerOutputs } from "../model/AudioModules";
-import { allowedModes, depthWidget, hasDepth, isDepthAddress, isModulable, listWidgets, modulatedCode, ModulationMode, ModulationSpec, modulationSpec, supportedModes, WidgetDescription } from "../model/Modulation";
+import { canHaveChannels, channelNames, effectiveCode, MAX_MODULE_CHANNELS } from "../model/Channels";
+import { allowedModes, depthWidget, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationMode, ModulationSpec, modulationSpec, supportedModes, WidgetDescription } from "../model/Modulation";
 import { wrapModuleCode } from "../model/ModuleCode";
 import { MAX_CHANNELS, ModuleId } from "../model/Patch";
 import { Racks, RackState } from "../model/Racks";
@@ -74,7 +75,7 @@ interface Cable {
 // The operations and their arguments, as public/mcp/tools.json describes them.
 const OPERATIONS = {
     add: ["as", "library", "code", "copy", "name", "at"], remove: ["modules", "racks"], connect: ["from", "to"], disconnect: ["from", "to"],
-    modulate: ["from", "to", "control", "mode", "depth"], unmodulate: ["to", "control", "from"], set: ["module", "values"], code: ["module", "code"],
+    modulate: ["from", "to", "control", "mode", "depth"], unmodulate: ["to", "control", "from"], set_channels: ["module", "channels"], set: ["module", "values"], code: ["module", "code"],
     move: ["module", "at"], rack: ["modules", "rack", "name", "at"], unrack: ["modules"], power: ["rack", "on"],
 };
 type Operation = keyof typeof OPERATIONS;
@@ -188,6 +189,15 @@ class Planner {
         return this.info(m.name, m.code);
     }
 
+    // The ports of a module are those of all its channels; what is known of its code is one of them.
+    private outputs(m: SnapshotModule): number {
+        return m.channels ?? this.infoOf(m).outputs;
+    }
+
+    private names(m: SnapshotModule, names: string[]): string[] {
+        return channelNames(names, m.channels ?? 1);
+    }
+
     private id(name: string): ModuleId {
         const id = name.startsWith("$") ? this.ids[name] : name;
         if (id !== undefined && this.modules.has(id)) return id;
@@ -214,7 +224,7 @@ class Planner {
         const module = this.module(ref.slice(0, dot)), info = this.infoOf(module), name = ref.slice(dot + 1);
         return {
             module: module.id,
-            port: side == "from" ? findPort(name, info.outputs, info.outlets, "output") : findPort(name, info.inputs, info.inlets, "input"),
+            port: side == "from" ? findPort(name, this.outputs(module), this.names(module, info.outlets), "output") : findPort(name, module.numInputs, this.names(module, info.inlets), "input"),
         };
     }
 
@@ -263,7 +273,7 @@ class Planner {
         if (this.modules.size >= this.options.limit) throw new RemoteError("limit", `a scene has ${this.options.limit} modules at most`, { modules: this.modules.size, limit: this.options.limit });
         const id = String(this.next++);
         this.modules.set(id, {
-            id, name: given, code: whole, ...(at ?? this.options.center), numInputs: info.inputs, modulations: [],
+            id, name: given, code: whole, ...(at ?? this.options.center), numInputs: source?.channels ?? info.inputs, ...(source?.channels ? { channels: source.channels } : {}), modulations: [],
             // the settings of the module copied; not the depths of its modulations, which are not copied
             params: Object.fromEntries(Object.entries(source?.params ?? {}).filter(([a]) => !isDepthAddress(a)).map(([a, v]) => [renameAddress(a, source!.name, given), v])),
         });
@@ -325,8 +335,8 @@ class Planner {
 
     // The cables that leave a module, as they are written.
     private cablesOf(id: ModuleId): string[] {
-        const outlets = this.infoOf(this.modules.get(id)!).outlets;
-        return this.cables.filter((c) => c.from.module == id).map((c) => `${id}.${outlets[c.from.port] ?? c.from.port} > ${c.to.module}${"widget" in c.to ? ` "${c.to.widget}"` : "." + c.to.port}`);
+        const m = this.modules.get(id)!, outlets = this.names(m, this.infoOf(m).outlets);
+        return this.cables.filter((c) => c.from.module == id).map((c) => `${id}.${outlets[c.from.port] || c.from.port} > ${c.to.module}${"widget" in c.to ? ` "${c.to.widget}"` : "." + c.to.port}`);
     }
 
     private modulate(o: any): void {
@@ -362,6 +372,21 @@ class Planner {
         if (removed == 0) throw new RemoteError("not_connected", `"${widget.label}" is not modulated${from ? " by " + o.from : ""}`, { modulated: module.modulations.map((m) => m.widget) });
     }
 
+    // One input and one output more for each channel, without cable; those of the channels removed go with their cables.
+    private set_channels(o: any): void {
+        const module = this.module(text(o, "module")), info = this.infoOf(module), n = o.channels;
+        if (!Number.isInteger(n) || n < 1 || n > MAX_MODULE_CHANNELS) throw invalid(`"channels" is needed: a whole number from 1 to ${MAX_MODULE_CHANNELS}`);
+        if (!canHaveChannels(module.code, info.inputs, info.outputs)) throw new RemoteError("failed", `the module ${module.id} cannot have several channels: only a module with one input and one output can`);
+        this.giveChannels(module, n, n, n);
+    }
+
+    // The channels and the ports of a module; gives the number of cables removed.
+    private giveChannels(m: SnapshotModule, channels: number, inputs: number, outputs: number): number {
+        if (channels > 1) m.channels = channels; else delete m.channels;
+        m.numInputs = inputs;
+        return this.unplug((c) => (c.from.module == m.id && c.from.port >= outputs) || (c.to.module == m.id && "port" in c.to && c.to.port >= inputs));
+    }
+
     private set(o: any): void {
         const module = this.module(text(o, "module")), widgets = this.infoOf(module).widgets;
         if (typeof o.values != "object" || o.values === null || Array.isArray(o.values) || Object.keys(o.values).length == 0) throw invalid('"values" is needed: { "setting": number }');
@@ -384,9 +409,10 @@ class Planner {
         this.codes.add(storedCode(edited.name, whole).code);
         for (const m of [...this.modules.values()].filter((m) => m.name == edited.name)) {
             m.code = whole;
-            m.numInputs = info.inputs;
             this.changed.add(m.id);
-            const lost = this.unplug((c) => (c.from.module == m.id && c.from.port >= info.outputs) || (c.to.module == m.id && "port" in c.to && c.to.port >= info.inputs));
+            const kept = m.channels && canHaveChannels(whole, info.inputs, info.outputs) ? m.channels : 1;
+            if (m.channels && kept == 1) this.warnings.push(`module ${m.id}: back to one channel, the new code has not one input and one output`);
+            const lost = kept > 1 ? this.giveChannels(m, kept, kept, kept) : this.giveChannels(m, 1, info.inputs, info.outputs);
             if (lost > 0) this.warnings.push(`module ${m.id}: ${lost} cable(s) removed, their port is no longer there`);
             for (const modulation of m.modulations.slice()) {
                 const widget = info.widgets.find((w) => w.address == modulation.widget);
@@ -462,11 +488,11 @@ class Planner {
         // the code of a modulated module is another program: compiled, and checked, before the scene changes
         for (const m of this.modules.values()) {
             const depths = this.depths.filter((d) => d.module == m.id && m.modulations.some((x) => x.widget == d.widget));
-            if (m.modulations.length == 0 || !this.touched.has(m.id) && !this.changed.has(m.id)) continue;
-            const reserved = reservedInputs(m.code), effective = modulatedCode(m.code, m.numInputs, m.modulations.map((x) => x.spec), reserved);
+            if ((m.modulations.length == 0 && !m.channels) || !this.touched.has(m.id) && !this.changed.has(m.id)) continue;
+            const reserved = reservedInputs(m.code), effective = effectiveCode(m.code, m.channels ?? 1, m.numInputs, m.modulations.map((x) => x.spec));
             const info = this.info(m.name, effective), inputs = m.numInputs + m.modulations.length + reserved;
             // the reserved inputs are declared in the code of the module, which the effective one contains
-            if (info.inputs + reservedInputs(effective) != inputs) throw new RemoteError("failed", `the module ${m.id} cannot be modulated: ${info.inputs + reservedInputs(effective)} inputs instead of ${inputs}`);
+            if (info.inputs + reservedInputs(effective) != inputs) throw new RemoteError("failed", `the module ${m.id} cannot be ${m.modulations.length > 0 ? "modulated" : "given channels"}: ${info.inputs + reservedInputs(effective)} inputs instead of ${inputs}`);
             for (const d of depths) {
                 const widget = depthWidget(info.widgets, m.modulations.find((x) => x.widget == d.widget)!.spec);
                 if (!widget) continue;

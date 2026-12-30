@@ -170,7 +170,8 @@ named after the module and the groups without label. In an `hgroup`, the names, 
 values are on three lines, in the groups inside it too, and grouping controls does not move them sideways; a row is
 never wrapped. A `vgroup` is filled from the top, its controls on one vertical axis. A `tgroup` gives tabs. `hslider` is
 horizontal and `vslider` vertical (it takes the height of what is beside it), number entries (`nentry`) are
-displays with two arrows, bargraphs are meters with LEDs, in dB with `[unit:dB]`; `[tooltip:...]` gives the tooltip of
+displays with two arrows, bargraphs are meters with LEDs, in dB with `[unit:dB]`; those that declare `[format:compact]` are on a line each (name, bargraph,
+value), over one scale, or side by side when they are vertical in an `hgroup`; `[tooltip:...]` gives the tooltip of
 a widget or a section, and `[hidden:1]` hides a widget (it keeps its value). `[style:knob]` gives a knob: a vertical drag turns it (Shift: finer), a double
 click sets it back to its initial value. A double click on the value of a slider or a knob types it: Enter (or a click
 elsewhere) sets it, kept in the range of the widget and on the grid of its step, exactly (on a logarithmic scale
@@ -180,6 +181,13 @@ The groups are read by `src/model/UILayout.ts`. The places are computed by `src/
 without any access to the page, from the sizes measured by `src/view/InterfaceLayout.ts`; `tests/model/placement.test.ts`
 compares it with the places read in a Qt application, for programs drawn at random. The rules are those of « Le
 placement des contrôles ». The look is in `css/Modular.css`, the meters in `src/view/Meter.ts`.
+
+## Channels of a module
+
+A module with one input and one output (an echo, a filter, a VCA) may have up to eight channels: **+**, between its ports, adds an
+input and an output, with the same settings; **−** removes the last ones, with their cables. The menu of the module has the same
+commands. The code stays that of one channel; what is compiled is `par(c, n, code)`, where Faust shares the settings. A bargraph of
+the code gives one bargraph per channel. The rules are in `Documentation/CHANNELS-SPEC.md`, the code in `src/model/Channels.ts`.
 
 ## Orbit interface
 

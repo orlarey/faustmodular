@@ -45,6 +45,25 @@ describe("Faust export", () => {
         expect(r.out).toEqual([[4, 4], [0, 0], [3, 3]]);
     });
 
+    it("exports the channels of a module, with a modulation of all of them", async () => {
+        const patch = makePatch({ inputs: 0, outputs: 2 });
+        add(patch, "A", "1, 2, 0.5", 0, 3);
+        const spec = { target: "g", mode: "add" as const, min: 0, max: 10, exponential: false };
+        patch.addModule({ id: "fx", name: "fx", code: 'process = *(hslider("g", 3, 0, 10, 0.1));', numInputs: 2, numOutputs: 2, channels: 2 });
+        for (const k of [0, 1]) {
+            patch.connect(port("A", k), port("fx", k));
+            patch.connect(port("fx", k), port("output", k));
+        }
+        const plain = await run(patch, [], 2);
+        expect(plain.out).toEqual([[3, 3], [6, 6]]);
+        expect(widgetAddresses(await compileJson("export", plain.code)).filter((a) => a.endsWith("/g"))).toHaveLength(1);
+        patch.addModulation("fx", "/fx/g", spec);
+        patch.connect(port("A", 2), port("fx", 2));
+        const { out } = await run(patch, [], 2);
+        expect(out[0][0]).not.toBe(3);
+        expect(out[1][0]).toBeCloseTo(2 * out[0][0], 4);
+    });
+
     it("leaves out the modules of a stopped rack, and those that lead only to them: what they feed gets 0", async () => {
         const patch = makePatch({ inputs: 0, outputs: 2 });
         add(patch, "far", "1", 0, 1);

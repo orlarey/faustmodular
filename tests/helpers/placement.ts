@@ -1,6 +1,8 @@
 // The programs drawn at random by placement/taille.cpp (faust-migration), with the sizes read in a Qt application
 // of Faust and the places of its widgets, compared with src/model/Placement.ts.
 import { readFileSync } from "node:fs";
+import type { UIItem } from "../../src/model/UILayout";
+import { BarMeasure, placeRun, runMeasure, runs } from "../../src/model/CompactBars";
 import { ControlMeasure, MODULE_CONSTANTS, placement, PlacementConstants, PlacementElement, Rect } from "../../src/model/Placement";
 
 type Box = [number, number, number, number];
@@ -26,6 +28,10 @@ interface QtNode {
     nameAt?: Box;
     valueAt?: Box;
     axisAt?: number;                // of a button or a check box, painted by one widget
+    // a run of compact bargraphs, and in a group the compact bargraphs of the program: h, v, or . for another element
+    vertical?: boolean;
+    bars?: (BarMeasure & { at?: Box; nameAt?: Box; valueAt?: Box })[];
+    program?: string;
 }
 
 export interface QtPrograms {
@@ -42,10 +48,10 @@ export const qtConstants = (programs: QtPrograms): PlacementConstants => ({ ...M
 // Differences allowed: Qt rounds a place to the pixel, then the one of what is inside.
 const SIDEWAYS = 2, UPRIGHT = 1.01;
 
-export interface Comparison { modules: number; elements: number; places: number; differences: string[] }
+export interface Comparison { modules: number; elements: number; places: number; runs: number; differences: string[] }
 
 export function compareWithQt(programs: QtPrograms, k: PlacementConstants = qtConstants(programs)): Comparison {
-    const result: Comparison = { modules: 0, elements: 0, places: 0, differences: [] };
+    const result: Comparison = { modules: 0, elements: 0, places: 0, runs: 0, differences: [] };
     programs.modules.forEach((module, index) => {
         const nodes = new Map<string, QtNode>();
         const element = (n: QtNode, id: string): PlacementElement => {
@@ -53,17 +59,25 @@ export function compareWithQt(programs: QtPrograms, k: PlacementConstants = qtCo
             const elements = () => n.elements!.map((c, i) => element(c, `${id}.${i}`));
             if (n.type == "tabs") return { kind: "tabs", id, bar: { width: n.bar![0], height: n.bar![1] }, pages: elements() };
             if (n.type) return { kind: n.type, id, title: n.title!, elements: elements() };
+            if (n.bars) return { kind: "control", id, measure: runMeasure(n.bars, n.vertical!) };
             const { name, axis, centred, value, valuePlace, extensible, aside } = n;
             return { kind: "control", id, measure: { name, axis, centred, value, valuePlace, extensible, aside, body: { width: n.body[0], height: n.body[1] } } };
         };
         const placed = placement(element(module.tree, "m"), k, { width: module.room[0], height: module.room[1] });
         result.modules++;
         const check = (id: string, what: string, ours: number, qt: number, tolerance: number) => {
-            if (!(Math.abs(ours - qt) <= tolerance)) result.differences.push(`module ${index}, ${id}, ${what}: ${ours}, ${qt} in Qt`);
+            if (!(Math.abs(ours - qt) <= tolerance + 1e-6)) result.differences.push(`module ${index}, ${id}, ${what}: ${ours}, ${qt} in Qt`);
         };
         check("m", "width of the settings", placed.size.width, module.content[0], 0);
         check("m", "height of the settings", placed.size.height, module.content[1], 0);
         for (const [id, n] of nodes) {
+            // the bargraphs that are together are those of the program that follow each other
+            if (n.program !== undefined && n.type != "tabs") {
+                const bar = (c: string) => c == "." ? null : { type: `${c}bargraph` } as UIItem;
+                const together = runs([...n.program], n.type!, bar).map((r) => r.length);
+                const qt = n.elements!.map((c) => c.bars?.length ?? 1);
+                if (String(together) != String(qt)) result.differences.push(`module ${index}, ${id}, runs: ${together}, ${qt} in Qt`);
+            }
             if (id == "m") continue;
             result.elements++;
             const size = placed.preferred.get(id);
@@ -82,6 +96,25 @@ export function compareWithQt(programs: QtPrograms, k: PlacementConstants = qtCo
                 continue;
             }
             const c = placed.controls.get(id)!;
+            if (n.bars) {
+                result.runs++;
+                placeRun(n.bars, n.vertical!, c.body).forEach((place, i) => {
+                    const bar = n.bars![i];
+                    // a vertical bargraph of Qt has the place of the numbers on both sides
+                    const [x, y, width, height] = bar.at!;
+                    same(`bargraph ${i}`, place.bar, n.vertical ? [x + width / 2 - 7, y, 14, height] : [x, y, width, height]);
+                    const text = (what: string, r: Rect | null, qt: Box) => {
+                        if (!r) return;
+                        const end = n.vertical ? 0.5 : 0;
+                        check(id, `side of ${what} ${i}`, r.x + end * r.width, qt[0] + end * qt[2], SIDEWAYS);
+                        check(id, `top of ${what} ${i}`, r.y, qt[1], UPRIGHT);
+                        result.places++;
+                    };
+                    text("name", place.name, bar.nameAt!);
+                    text("value", place.value, bar.valueAt!);
+                });
+                continue;
+            }
             // Qt gives the box of a text more than the width of the text: its middle, or the end it is written from
             const text = (what: string, r: Rect | null, qt: Box | undefined, end: number) => {
                 check(id, `presence of ${what}`, Number(r !== null), Number(qt !== undefined), 0);

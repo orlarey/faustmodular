@@ -203,6 +203,36 @@ describe("a free place", () => {
     });
 });
 
+describe("the channels", () => {
+    const fx = { op: "add", as: "$fx", name: "Fx", code: 'declare inlets "in"; process = *(hslider("g", 0.5, 0, 1, 0.1));', at: { x: 0, y: 0 } };
+    const src = { op: "add", as: "$src", name: "Src", code: "process = 1, 2, 3;", at: { x: 0, y: 300 } };
+
+    it("are given with their ports, whose cables may be in the same call; a modulation comes after them", async () => {
+        const { target } = await edit(empty(), [fx, src, { op: "modulate", from: "$src.2", to: "$fx", control: "g" }, { op: "set_channels", module: "$fx", channels: 2 },
+            { op: "connect", from: "$src.1", to: "$fx.in 2" }, { op: "connect", from: "$fx.1", to: "output.1" }, { op: "add", copy: "$fx", at: { x: 0, y: 600 } }]);
+        expect(target.modules.find((m) => m.id == "1")).toMatchObject({ channels: 2, numInputs: 2 });
+        expect(target.modules.find((m) => m.id == "3")).toMatchObject({ channels: 2, numInputs: 2 });
+        expect(target.connections).toEqual(["1:1>output:1", "2:1>1:1", "2:2>1:2"]);
+        const one = await edit(target, [{ op: "set_channels", module: "1", channels: 1 }]);
+        expect(one.target.connections).toEqual(["2:2>1:1"]);
+        expect("channels" in one.target.modules.find((m) => m.id == "1")!).toBe(false);
+    });
+
+    it("stay when the code changes, unless it can no longer have them", async () => {
+        const { target } = await edit(empty(), [fx, src, { op: "set_channels", module: "$fx", channels: 3 }, { op: "connect", from: "$src.2", to: "$fx.2" }]);
+        const kept = await edit(target, [{ op: "code", module: "1", code: "process = abs;" }]);
+        expect([kept.target.modules.find((m) => m.id == "1")!.channels, kept.target.connections, kept.warnings]).toEqual([3, ["2:2>1:2"], []]);
+        const lost = await edit(target, [{ op: "code", module: "1", code: "process = _, _;" }]);
+        expect([lost.target.modules.find((m) => m.id == "1")!.numInputs, lost.target.connections, lost.warnings.length]).toEqual([2, [], 2]);
+    });
+
+    it("are refused beyond 8, or to a module that cannot have them", async () => {
+        for (const channels of [0, 9, 1.5, "2"]) expect((await refusal(empty(), [fx, { op: "set_channels", module: "$fx", channels }])).code).toBe("invalid");
+        expect((await refusal(empty(), [src, { op: "set_channels", module: "$src", channels: 2 }])).code).toBe("failed");
+        expect((await refusal(empty(), [fx, { op: "connect", from: "$fx.1", to: "output.0" }])).code).toBe("unknown_port");
+    });
+});
+
 describe("the contract", () => {
     it("describes the arguments of the operations", async () => {
         const { inputSchema } = JSON.parse(readFileSync(path.resolve(__dirname, "../../public/mcp/tools.json"), "utf8")).tools.find((t: any) => t.name == "edit_scene");

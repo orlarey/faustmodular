@@ -1,7 +1,14 @@
 # Changelog
 
-## 3.77.4 (unreleased)
+## 3.78.0 (unreleased)
 
+- **A module may have several channels** (`Documentation/CHANNELS-SPEC.md`): a small **+** between the ports of a module with one input and
+  one output (an echo, a filter, a VCA...) gives it a second channel, with the same settings, then up to eight; **−** removes the last
+  one. Also in the menu of the module, and for the assistant (`set_channels`). A file with such a module has the version 7, a document
+  the version 8: the older applications refuse them. The others do not change.
+- **`[format:compact]`**: the bargraphs that declare it are on a line each, name, bargraph and value, over one scale (side by side in an
+  `hgroup` when they are vertical). The meters of the library declare it: Level, StereoLevel, Value, RMS Level, Spectral Centroid, Zero
+  Crossings.
 - **The codes the assistant writes stay in the scene**: they are no longer added to *My modules*, even when the scene is opened again. A
   module of the assistant edited in faustcode enters *My modules*, as any other.
 

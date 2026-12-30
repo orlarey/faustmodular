@@ -137,7 +137,7 @@ describe("the storage of the racks", () => {
         expect(parsePatchV2(file([{ ...RACKS[0], on: true }])).racks).toEqual([RACKS[0]]);
         expect(() => parsePatchV2(file([{ ...RACKS[0], on: "no" }]))).toThrow(/racks\[0\]\.on/);
         expect(() => parsePatchV2({ ...file([]), racks: [{ id: "r1", name: "r1", x: "0", y: 0, modules: [] }] })).toThrow(/racks\[0\]\.x/);
-        expect(() => parsePatchV2({ ...file([]), version: 7 })).toThrow(/version/);
+        expect(() => parsePatchV2({ ...file([]), version: 8 })).toThrow(/version/);
     });
     it("a document: version 7, the table of the racks only if there are some, and back", async () => {
         const environment = { libfaust: "", libraries: null };

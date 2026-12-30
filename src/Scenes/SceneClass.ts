@@ -20,10 +20,11 @@ import { SharedTimeline } from "../sync/SharedTimeline";
 import { syncInputs } from "../sync/SyncInputs";
 import { faustWasmEnv } from "../Main";
 import { Confirm, Message } from "../Messages";
-import { allowedModes, defaultDepthAt, depthWidget, designatesGroup, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulatedCode, modulationSpec, WidgetDescription } from "../model/Modulation";
+import { canHaveChannels, effectiveCode, MAX_MODULE_CHANNELS, mayHaveChannels } from "../model/Channels";
+import { allowedModes, defaultDepthAt, depthWidget, designatesGroup, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulationSpec, WidgetDescription } from "../model/Modulation";
 import { AccMapping, Connection, MAX_CHANNELS, ModuleId, ModuleViewSettings, Patch, PortRef, PrecompiledFactory, totalInputs } from "../model/Patch";
 import { ORBIT_SIZE } from "../Modules/OrbitPanel";
-import { encodeFactoryCode, isPatchFileV2, isRackFile, ModuleFileV2, PATCH_FORMAT, PATCH_VERSION_AUDIO, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, serializePatch } from "../model/PatchFormat";
+import { encodeFactoryCode, isPatchFileV2, isRackFile, ModuleFileV2, PATCH_FORMAT, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, patchVersion, serializePatch } from "../model/PatchFormat";
 import { connectV1Links, isPatchFileV1, matchParamPath, readV1 } from "../model/PatchFormatV1";
 import { ModuleClass } from "../Modules/ModuleClass";
 import { setControlerValue } from "../Modules/FaustInterface";
@@ -49,6 +50,7 @@ const channelsOf = (c: { itemParam: any }): string | undefined => (c.itemParam?.
 // A state of the scene for undo and redo (History): what the user can change.
 export interface SnapshotModule {
     id: ModuleId; name: string; code: string; x: number; y: number; numInputs: number;
+    channels?: number;                      // absent for one
     params: Record<string, number>;
     modulations: Array<{ widget: string; spec: ModulationSpec }>;
     view?: ModuleViewSettings;              // the Orbit and its size (the layout of its points is not undone)
@@ -119,6 +121,7 @@ interface ModuleDescription {
     acc: AccMapping[];
     factory?: PrecompiledFactory;           // compiled from the effective code
     numInputs?: number;                     // audio inputs, needed with modulations
+    channels?: number;                      // model/Channels.ts
     modulations?: Array<{ widget: string; spec: ModulationSpec }>;
     view?: ModuleViewSettings;              // the Orbit interface
     stopped?: string;                       // the stopped rack it is going to be put in
@@ -429,7 +432,7 @@ export class Scene {
             }
             var orbit = module?.orbitSettings();
             snapshot.modules.push({
-                id: state.id, name: state.name, code: state.code, ...this.storedPlace(state), numInputs: state.numInputs, params,
+                id: state.id, name: state.name, code: state.code, ...this.storedPlace(state), numInputs: state.numInputs, ...(state.channels > 1 ? { channels: state.channels } : {}), params,
                 modulations: state.modulations.map((m) => ({ widget: m.widget, spec: m.spec })),
                 ...(orbit ? { view: { orbit: { width: orbit.width, height: orbit.height } } } : {}),
             });
@@ -456,7 +459,7 @@ export class Scene {
         for (var t of target.modules) {
             var existing = this.getModuleById(t.id);
             if (!existing) {
-                await this.createModule({ id: t.id, name: t.name, code: t.code, x: t.x, y: t.y, params: t.params, acc: [], numInputs: t.numInputs, modulations: t.modulations, view: t.view, stopped: stopped.get(t.id) }, true);
+                await this.createModule({ id: t.id, name: t.name, code: t.code, x: t.x, y: t.y, params: t.params, acc: [], numInputs: t.numInputs, channels: t.channels, modulations: t.modulations, view: t.view, stopped: stopped.get(t.id) }, true);
                 continue;
             }
             var state = this.patch.getModule(t.id)!;
@@ -465,11 +468,12 @@ export class Scene {
                 state.modulations.slice().forEach((m) => this.patch.removeModulation(t.id, m.id));
                 t.modulations.forEach((m) => this.patch.addModulation(t.id, m.widget, m.spec));
             }
+            var channels = t.channels ?? 1;
             if (state.code != t.code) {
-                var factory = await this.compileModuleCode(existing, t.name, t.code);
-                if (factory) await existing.replaceDSP(factory, { name: t.name, code: t.code });
-            } else if (!sameModulations) {
-                await this.recompileModulations(existing);
+                var compiled = await this.compileModuleCode(existing, t.name, t.code, undefined, channels);
+                if (compiled) await existing.replaceDSP(compiled.factory, { name: t.name, code: t.code, channels: compiled.channels });
+            } else if (!sameModulations || state.channels != channels) {
+                await this.recompileModule(existing, channels);
             }
             this.restoreParams(existing, t.params);
             this.restoreView(existing, t.view);
@@ -617,7 +621,7 @@ export class Scene {
     // Registers a module whose DSP is created: adds it to the patch, the audio graph and the view.
     // `modulations`: those of the effective code the DSP was compiled from (recalled modules). `stopped`: the stopped rack
     // it is going to be put in (settlePower).
-    addModule(module: ModuleClass, modulations: Array<{ widget: string; spec: ModulationSpec }> = [], id?: ModuleId, stopped?: string): void {
+    addModule(module: ModuleClass, modulations: Array<{ widget: string; spec: ModulationSpec }> = [], id?: ModuleId, stopped?: string, channels: number = 1): void {
         var dsp = module.moduleFaust.getDSP();
         var state = this.patch.addModule({
             id,
@@ -627,6 +631,7 @@ export class Scene {
             y: module.moduleView.y,
             numInputs: dsp.getNumInputs() - modulations.length - reservedInputs(module.moduleFaust.getSource()),
             numOutputs: dsp.getNumOutputs() - speakerOutputs(module.moduleFaust.getSource()),
+            channels,
             modulations,
         });
         module.moduleId = state.id;
@@ -694,12 +699,12 @@ export class Scene {
     // because their ports no longer exist.
     // `replaced` receives nothing: it is called when the previous DSP of the module, crossfaded with the
     // new one (AudioGraph), can be destroyed.
-    updateModuleDSP(module: ModuleClass, replaced?: () => void): Connection[] {
+    updateModuleDSP(module: ModuleClass, replaced?: () => void, channels?: number): Connection[] {
         var dsp = module.moduleFaust.getDSP();
         // the DSP is compiled from the effective code: its first inputs are the audio inputs
         var modulations = this.patch.getModule(module.moduleId)!.modulations.length;
         var source = module.moduleFaust.getSource();
-        var removed = this.patch.setArity(module.moduleId, dsp.getNumInputs() - modulations - reservedInputs(source), dsp.getNumOutputs() - speakerOutputs(source));
+        var removed = this.patch.setArity(module.moduleId, dsp.getNumInputs() - modulations - reservedInputs(source), dsp.getNumOutputs() - speakerOutputs(source), channels);
         this.patch.updateModule(module.moduleId, { name: module.moduleFaust.getName(), code: module.moduleFaust.getSource() });
         this.audioGraph.setNode(module.moduleId, dsp, replaced);
         if (syncInputs(source).length > 0) this.sync?.probe(dsp);
@@ -855,7 +860,7 @@ export class Scene {
     describePatch(): PatchFileV2 {
         var modules: ModuleFileV2[] = [];
         for (var state of this.patch.getModules()) {
-            var base = { id: state.id, kind: "faust" as const, inputs: state.numInputs, outputs: state.numOutputs };
+            var base = { id: state.id, kind: "faust" as const, inputs: state.numInputs, outputs: state.numOutputs, ...(state.channels > 1 ? { channels: state.channels } : {}) };
             var module = this.getModuleById(state.id);
             if (!module) continue;
             var params = this.moduleParams(module);
@@ -872,7 +877,7 @@ export class Scene {
         var racks = this.racks.list();
         return {
             format: PATCH_FORMAT,
-            version: PATCH_VERSION_AUDIO,
+            version: patchVersion(modules),
             sceneName: this.sceneName,
             modules,
             connections: this.patch.getConnections().map((c) => ({ from: { ...c.from }, to: { ...c.to } })),
@@ -1022,7 +1027,8 @@ export class Scene {
             await this.restoreSnapshot(JSON.stringify(target));
             var modules = target.modules.map((m) => m.id).sort().join(), connections = target.connections.slice().sort().join();
             reached = this.patch.getModules().map((m) => m.id).sort().join() == modules
-                && target.modules.every((m) => this.patch.getModule(m.id)!.code == m.code && this.patch.getModule(m.id)!.modulations.length == m.modulations.length)
+                && target.modules.every((m) => this.patch.getModule(m.id)!.code == m.code && this.patch.getModule(m.id)!.modulations.length == m.modulations.length
+                    && this.patch.getModule(m.id)!.channels == (m.channels ?? 1))
                 && this.patch.getConnections().map((c) => `${c.from.module}:${c.from.port}>${c.to.module}:${c.to.port}`).sort().join() == connections;
             if (reached) finish(); else await this.restoreSnapshot(before);
         });
@@ -1290,7 +1296,7 @@ export class Scene {
         // the places they have, in a rack too: they may be copied without it
         modules.forEach((m) => { var state = this.patch.getModule(m.id)!; m.x = state.x; m.y = state.y; });
         var whole = this.racks.list().filter((r) => racks.includes(r.id) || (r.modules.length > 1 && r.modules.every((m) => chosen.has(m))));
-        return { ...file, version: PATCH_VERSION_AUDIO, sceneName: "", modules, connections, racks: whole };
+        return { ...file, version: patchVersion(modules), sceneName: "", modules, connections, racks: whole };
     }
 
     // Creates the modules of a fragment, moved by (dx, dy), its racks, and its connections: between its modules,
@@ -1300,7 +1306,7 @@ export class Scene {
     private async insertFragment(fragment: PatchFileV2, dx: number, dy: number, stopped?: Map<ModuleId, string>): Promise<Map<ModuleId, ModuleId>> {
         var inside = new Set(fragment.modules.map((m) => m.id));
         var modules = fragment.modules.filter((m) => m.kind == "faust").map((m) => this.adoptModule({ ...m, x: m.x + dx, y: m.y + dy }));
-        var parsed = parsePatchV2({ ...fragment, version: PATCH_VERSION_AUDIO, modules, connections: [], resources: undefined, racks: undefined });
+        var parsed = parsePatchV2({ ...fragment, version: patchVersion(modules), modules, connections: [], resources: undefined, racks: undefined });
         var warnings: string[] = [];
         var racks = parseRacks(fragment.racks, "racks");
         var created = await this.recallModules(parsed.patch.getModules(), warnings, false, stopped ?? stoppedIn(racks));
@@ -1442,6 +1448,7 @@ export class Scene {
             var plugged = this.patch.getConnections().some((c) => selection.indexOf(c.from.module) >= 0 || selection.indexOf(c.to.module) >= 0);
             var orbitable = selection.map((m) => this.getModuleById(m)).filter((m): m is ModuleClass => !!m && m.canShowOrbit());
             var single = selection.length == 1 ? this.getModuleById(selection[0]) : undefined;
+            var several = single && this.mayHaveChannels(single.moduleId) ? this.patch.getModule(single.moduleId) : undefined;
             var report = (error: string | null) => { if (error) new Message(error); };
             var orbitShown = orbitable.length > 0 && orbitable.every((m) => m.orbit);
             var minimized = selection.map((m) => this.getModuleById(m))
@@ -1466,6 +1473,8 @@ export class Scene {
                 { label: t().moduleOffSpeakers, enabled: selection.some((m) => this.speakerConnections(m).length > 0), action: () => { this.step(() => this.offSpeakers(selection)) } },
                 { label: t().rackMake, enabled: faust, action: () => { this.step(() => this.makeRack(selection)) } },
                 { label: minimized ? t().menuExpand : t().menuMinimize, enabled: faust, action: () => this.toggleMinimized(selection) },
+                { label: t().channelAdd, enabled: !!several && several.channels < MAX_MODULE_CHANNELS, action: () => { this.stepChannels(selection[0], 1) } },
+                { label: t().channelRemove, enabled: !!several && several.channels > 1, action: () => { this.stepChannels(selection[0], -1) } },
                 { label: orbitShown ? t().menuClassicInterface : t().menuOrbitInterface, enabled: orbitable.length > 0, action: () => this.toggleOrbit(selection) },
                 "separator",
                 // its code to a store in read and write (Documentation/STORE-SPEC.md, "Publier"): Main.ts
@@ -2023,26 +2032,64 @@ export class Scene {
         return done;
     }
 
-    // Recompiles a module from its base code and its current modulations, after the pending
-    // recompilations of the same module. The scene keeps playing meanwhile.
     recompileModulations(module: ModuleClass): Promise<boolean> {
+        return this.recompileModule(module);
+    }
+
+    // The channels of a module (Documentation/CHANNELS-SPEC.md): whether it may have several, and how many it is given. A channel
+    // added has no cable; the last one is removed with its cables. Resolves with why it could not be done, null if it was.
+    mayHaveChannels(id: ModuleId): boolean {
+        var state = this.patch.getModule(id);
+        return !!state && mayHaveChannels(state);
+    }
+
+    async setChannels(id: ModuleId, channels: number): Promise<string | null> {
+        var state = this.patch.getModule(id), module = this.getModuleById(id);
+        if (!state || !module) return "the module was removed";
+        if (!mayHaveChannels(state)) return "this module has not one input and one output";
+        if (!Number.isInteger(channels) || channels < 1 || channels > MAX_MODULE_CHANNELS) return `a module has 1 to ${MAX_MODULE_CHANNELS} channels`;
+        if (channels == state.channels) return null;
+        return (await this.recompileModule(module, channels)) ? null : Utilitary.messageResource.errorCreateDSP;
+    }
+
+    // One more channel, or one less, by its marks or its menu: one step of the history for each click; those made while the
+    // module is compiled are ignored.
+    private fChannelChanges = new Set<ModuleId>();
+
+    async stepChannels(id: ModuleId, by: 1 | -1): Promise<void> {
+        var state = this.patch.getModule(id), container = this.getModuleById(id)?.moduleView.getModuleContainer();
+        if (!state || !container || this.fChannelChanges.has(id) || container.classList.contains("compiling")) return;
+        var wanted = state.channels + by;
+        if (wanted < 1 || wanted > MAX_MODULE_CHANNELS || !mayHaveChannels(state)) return;
+        this.fChannelChanges.add(id);
+        try {
+            await this.step(() => this.setChannels(id, wanted));
+        } finally {
+            this.fChannelChanges.delete(id);
+        }
+    }
+
+    // Recompiles a module from its base code, its channels (`channels`: a new number of them) and its current modulations, after
+    // the pending recompilations of the same module. The scene keeps playing meanwhile.
+    private recompileModule(module: ModuleClass, channels?: number): Promise<boolean> {
         var id = module.moduleId;
         var task = async (): Promise<boolean> => {
             var state = this.patch.getModule(id);
             if (!state) return false;
-            var reserved = reservedInputs(module.moduleFaust.getSource());
-            var code = modulatedCode(module.moduleFaust.getSource(), state.numInputs, state.modulations.map((m) => m.spec), reserved);
+            var source = module.moduleFaust.getSource(), reserved = reservedInputs(source);
+            var given = channels ?? state.channels, ports = given == state.channels ? state.numInputs : given;
+            var code = effectiveCode(source, given, ports, state.modulations.map((m) => m.spec));
             var container = module.moduleView.getModuleContainer();
             container.classList.add("compiling");
             var factory = await this.compile(state.name, code, state.x, state.y);
             container.classList.remove("compiling");
             if (!factory || !this.patch.getModule(id)) return false;
             var inputs = JSON.parse(factory.json).inputs;
-            if (inputs != totalInputs(state) + reserved) {
-                new Message(Utilitary.messageResource.modulationFailed.replace("{reason}", `${inputs} inputs instead of ${totalInputs(state)}`));
+            if (inputs != ports + state.modulations.length + reserved) {
+                new Message(Utilitary.messageResource.modulationFailed.replace("{reason}", `${inputs} inputs instead of ${ports + state.modulations.length + reserved}`));
                 return false;
             }
-            return module.replaceDSP(factory);
+            return module.replaceDSP(factory, { name: state.name, code: source, channels: given });
         };
         var next = (this.fRecompilations.get(id) ?? Promise.resolve(true)).then(task, task);
         this.fRecompilations.set(id, next);
@@ -2061,13 +2108,17 @@ export class Scene {
     }
 
     // Compiles the new code of an edited module with its modulations: the modulations of widgets that
-    // no longer exist are removed (and reported), the others follow the new code.
+    // no longer exist are removed (and reported), the others follow the new code. The module keeps its channels (or gets
+    // `wanted` ones) if the new code can have several.
     // Errors are passed to onError if given (shown as messages otherwise).
-    async compileModuleCode(module: ModuleClass, name: string, code: string, onError?: (error: string) => void): Promise<FaustDspFactory | null> {
+    async compileModuleCode(module: ModuleClass, name: string, code: string, onError?: (error: string) => void, wanted?: number): Promise<{ factory: FaustDspFactory; channels: number } | null> {
         var state = module.moduleId !== undefined ? this.patch.getModule(module.moduleId) : undefined;
         var base = await this.compile(name, code, module.moduleView.x, module.moduleView.y, onError);
-        if (!base || !state || state.modulations.length == 0) return base;
+        if (!base) return null;
+        var channels = wanted ?? state?.channels ?? 1;
+        if (!state || (state.modulations.length == 0 && channels == 1)) return { factory: base, channels: 1 };
         var json = JSON.parse(base.json);
+        if (!canHaveChannels(code, json.inputs - reservedInputs(code), json.outputs - speakerOutputs(code))) channels = 1;
         var widgets = listWidgets(json.ui);
         var dropped: string[] = [];
         for (var modulation of state.modulations.slice()) {
@@ -2083,15 +2134,15 @@ export class Scene {
         if (dropped.length > 0) {
             new Message(Utilitary.messageResource.modulationsRemoved.replace("{widgets}", dropped.join(", ")));
         }
-        if (state.modulations.length == 0) return base;
-        var reserved = reservedInputs(code);
-        var factory = await this.compile(name, modulatedCode(code, json.inputs - reserved, state.modulations.map((m) => m.spec), reserved), module.moduleView.x, module.moduleView.y, onError);
-        if (factory && JSON.parse(factory.json).inputs != json.inputs + state.modulations.length) {
+        if (state.modulations.length == 0 && channels == 1) return { factory: base, channels };
+        var inputs = channels > 1 ? channels : json.inputs - reservedInputs(code);
+        var factory = await this.compile(name, effectiveCode(code, channels, inputs, state.modulations.map((m) => m.spec)), module.moduleView.x, module.moduleView.y, onError);
+        if (factory && JSON.parse(factory.json).inputs != inputs + reservedInputs(code) + state.modulations.length) {
             var error = Utilitary.messageResource.modulationFailed.replace("{reason}", "unexpected number of inputs");
             if (onError) onError(error); else new Message(error);
             return null;
         }
-        return factory;
+        return factory && { factory, channels };
     }
 
     // Replaces the code of the resource of a module by edited user code (faustcode, a file dropped on the
@@ -2134,14 +2185,14 @@ export class Scene {
             var error: string | null = null;
             var container = module.moduleView.getModuleContainer();
             container.classList.add("compiling");
-            var factory = await this.compileModuleCode(module, name, code, (e) => { error = e });
+            var compiled = await this.compileModuleCode(module, name, code, (e) => { error = e });
             container.classList.remove("compiling");
-            if (!factory) {
+            if (!compiled) {
                 error = error ?? Utilitary.messageResource.errorCreateDSP;
                 return unwrapModuleCode(code) ? userError(error) : error;
             }
             if (!this.getModules().includes(module)) return "the module was removed";
-            if (!(await module.replaceDSP(factory, { name, code }))) return module.lastError ?? Utilitary.messageResource.errorCreateDSP;
+            if (!(await module.replaceDSP(compiled.factory, { name, code, channels: compiled.channels }))) return module.lastError ?? Utilitary.messageResource.errorCreateDSP;
             return null;
         };
         var result = (this.fRecompilations.get(id) ?? Promise.resolve(true)).then(task, task);
@@ -2241,9 +2292,7 @@ export class Scene {
         }
         var modulations = description.modulations ?? [];
         if (!factory) {
-            var code = modulations.length > 0
-                ? modulatedCode(description.code, description.numInputs ?? 0, modulations.map((m) => m.spec), reservedInputs(description.code))
-                : description.code;
+            var code = effectiveCode(description.code, description.channels ?? 1, description.numInputs ?? 0, modulations.map((m) => m.spec));
             factory = await this.compile(description.name, code, description.x, description.y);
         }
         if (!factory) {
@@ -2271,7 +2320,7 @@ export class Scene {
         module.recallInterfaceParams();
         module.setFaustInterfaceControles();
         module.createFaustInterface();
-        this.addModule(module, modulations.map((m) => ({ widget: m.widget, spec: m.spec })), keepId ? description.id : undefined, description.stopped);
+        this.addModule(module, modulations.map((m) => ({ widget: m.widget, spec: m.spec })), keepId ? description.id : undefined, description.stopped, description.channels);
         this.recallAccValues(description.acc, module);
         var orbit = description.view?.orbit;
         if (orbit && module.setOrbit(orbit)) {

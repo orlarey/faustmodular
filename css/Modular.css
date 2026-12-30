@@ -263,6 +263,23 @@
 	user-select: none;
 }
 
+/*	The marks − and + of the channels: the shades of the small graduations, then of the large ones under the pointer. */
+.channel-mark {
+	position: absolute;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--mod-ink);
+	opacity: 0.45;
+	cursor: pointer;
+}
+.channel-mark:hover { opacity: 0.78; }
+.moduleFaust.compiling .channel-mark { opacity: 0.2; cursor: default; }
+.channel-mark svg { display: block; width: 100%; height: 100%; }
+.channel-mark path { fill: none; stroke: currentColor; stroke-width: 1.2; }
+
 /*	---------------------------------------------------------------------------
  *	:: The places: the elements are nested as the groups of the code, but none has a place of its own. The parts of
  *	the controls, the titles, the bars of the tabs and the tinted areas are absolute, in the container.

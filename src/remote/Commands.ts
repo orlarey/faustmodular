@@ -136,8 +136,9 @@ export class Commands {
                 const view = scene.getModuleById(m.id)?.moduleView, box = boxes.get(m.id), rack = scene.racks.rackOf(m.id);
                 return {
                     id: m.id, name: m.name, x: Math.round(m.x), y: Math.round(m.y), width: box?.offsetWidth ?? 0, height: box?.offsetHeight ?? 0,
-                    inputs: Array.from({ length: m.numInputs }, (_, i) => view?.inlets[i] ?? String(i)),
-                    outputs: Array.from({ length: m.numOutputs }, (_, i) => ({ name: view?.outlets[i] ?? String(i), signal: scene.patchView.signalOf({ module: m.id, port: i }) })),
+                    inputs: Array.from({ length: m.numInputs }, (_, i) => view?.inlets[i] || String(i)),
+                    outputs: Array.from({ length: m.numOutputs }, (_, i) => ({ name: view?.outlets[i] || String(i), signal: scene.patchView.signalOf({ module: m.id, port: i }) })),
+                    ...(m.channels > 1 ? { channels: m.channels } : {}),
                     ...(rack ? { rack: rack.id } : {}), ...(stopped.has(m.id) ? { stopped: true } : {}), ...(scene.getModuleById(m.id)?.audioFailed ? { silent: true } : {}),
                 };
             }),
@@ -160,7 +161,7 @@ export class Commands {
         const code = module.moduleFaust.getSource();
         return {
             id, name: state.name, inputs: module.moduleView.inlets.slice(0, state.numInputs), outputs: module.moduleView.outlets.slice(0, state.numOutputs),
-            counts: { inputs: state.numInputs, outputs: state.numOutputs }, documentation: documentation(ui.meta),
+            counts: { inputs: state.numInputs, outputs: state.numOutputs }, ...(scene.mayHaveChannels(id) ? { channels: state.channels } : {}), documentation: documentation(ui.meta),
             controls: controls(ui.ui).filter((c) => !c.hidden).map(({ hidden, ...c }) => {
                 const modulation = state.modulations.find((m) => m.widget == c.address);
                 const value = shown.get(c.address);

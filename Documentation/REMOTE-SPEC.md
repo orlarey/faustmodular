@@ -119,7 +119,7 @@ La nature d'une prise est celle qui donne leur couleur aux câbles : son, hauteu
 
 La sélection permet à l'utilisateur de dire « ce module » sans donner son nom.
 
-**get_module** rend pour chaque réglage son adresse, son nom, son type, ses bornes, son pas, son unité, sa valeur et sa modulation.
+**get_module** rend pour chaque réglage son adresse, son nom, son type, ses bornes, son pas, son unité, sa valeur et sa modulation. Si le module peut avoir plusieurs canaux, il donne leur nombre.
 
 **search_library** cherche comme le menu *Modules*, dans la bibliothèque fournie, *My modules*, les modules de la scène et les stores suivis. Chaque résultat donne un chemin, que l'on passe à `get_library_module` ou à `edit_scene`.
 
@@ -136,6 +136,7 @@ disconnect	from, to	retire ce câble
 modulate	from, to, control, mode, depth	relie une sortie à un réglage
 unmodulate	to, control, from	retire un câble de modulation, ou toute la modulation
 set	module, values	règle des valeurs
+set_channels	module, channels	donne à un effet à une entrée et une sortie de 1 à 8 canaux (CHANNELS-SPEC)
 code	module, code	remplace le code d'un module
 move	module, at	déplace un module libre
 rack	modules, rack ou name, at	range des modules dans un rack, nouveau ou existant

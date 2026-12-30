@@ -166,8 +166,8 @@ describe("a rack stopped", () => {
             // a new cable, a new code
             w.plug(a, 0, "output", 1);
             const m = s.getModuleById(a);
-            const f = await s.compileModuleCode(m, "A", "process = 0.3;");
-            await m.replaceDSP(f, { name: "A", code: "process = 0.3;" });
+            const { factory } = await s.compileModuleCode(m, "A", "process = 0.3;");
+            await m.replaceDSP(factory, { name: "A", code: "process = 0.3;" });
             out.changed = await w.level();
             s.racks.remove([a]);
             out.taken = await w.level();

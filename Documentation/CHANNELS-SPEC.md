@@ -14,14 +14,13 @@ language: fr
 - **Les modules concernés** — une entrée, une sortie, et rien d'autre.
 - **Les boutons** — où ils sont, ce qu'ils font aux câbles.
 - **Le programme** — ce que Faust compile.
-- **Les afficheurs** — une mesure, un afficheur, un bargraphe par canal.
+- **Les afficheurs** — une ligne par canal, une seule échelle.
 - **Les autres commandes** — copie, rack, code, export, assistant.
 - **Le stockage** — un nombre à côté du code.
 - **Ce que cela coûte** — le temps d'un clic, la mémoire, le calcul.
 - **Hors périmètre** — ce que cette version laisse de côté.
-- **Décisions** — les choix proposés, à valider.
+- **Décisions** — les choix retenus.
 - **Critères d'acceptation** — ce que les tests vérifient.
-- **Plan de réalisation** — les étapes, dans l'ordre.
 :::
 
 # Objet
@@ -30,9 +29,9 @@ Un écho a une entrée et une sortie. Pour traiter un son stéréo, il en faut d
 
 Les canaux sont indépendants : le canal 2 de la sortie ne dépend que du canal 2 de l'entrée. Les réglages sont communs : un bouton agit sur tous les canaux.
 
-![Maquette d'un écho à un puis deux canaux, et d'un module de mesure à deux puis quatre canaux](images/channels.png)
+![Un écho à un puis deux canaux, et un module de mesure à deux puis quatre canaux](images/channels.png)
 
-*Maquette, faite dans l'application. À gauche, l'écho d'origine, avec le + sous le pointeur. Au centre, l'écho à deux canaux, entre une source stéréo et un module de mesure. À droite, le même module de mesure à quatre canaux.*
+*À gauche, l'écho d'origine, avec le + sous le pointeur. Au centre, l'écho à deux canaux, entre une source stéréo et un module de mesure. À droite, le même module de mesure à quatre canaux.*
 
 # Le modèle
 
@@ -81,7 +80,7 @@ huit canaux	− seul
 module non concerné	rien
 ```
 
-Le + garde sa place quand le − apparaît et quand une rangée s'ajoute : on ajoute plusieurs canaux sans bouger le pointeur. Il ne descend que dans un module qui a des afficheurs, quand ceux-ci grandissent. Le menu du module a les mêmes commandes, *Ajouter un canal* et *Retirer un canal*.
+Le + garde sa place quand le − apparaît et quand une rangée s'ajoute : on ajoute plusieurs canaux sans bouger le pointeur. Il ne se déplace que dans un module qui a des bargraphes, quand ceux-ci changent la taille du module. Le menu du module a les mêmes commandes, *Ajouter un canal* et *Retirer un canal*.
 
 **B1 — Ajouter.** Une entrée et une sortie apparaissent sous les précédentes, sans câble. Les autres câbles ne bougent pas.
 
@@ -117,15 +116,15 @@ Le compilateur range les bargraphes de même nom dans un groupe de ce nom, où i
 
 **M1 — Les bargraphes communs.** Un bargraphe qui ne dépend pas du son, comme la valeur d'un gain, est le même dans tous les canaux. Faust n'en garde qu'un, et l'application le montre une seule fois.
 
-**M2 — Les bargraphes sans nom.** Faust leur donne à chacun un nom différent. Leur ordre en mémoire donne le canal : d'abord tous ceux du premier, puis ceux du deuxième. Si leur nombre n'est pas n fois celui du module d'un seul canal, ils sont montrés tels qu'ils viennent.
+**M2 — Les bargraphes sans nom.** Faust leur donne à chacun un nom différent. Leur ordre en mémoire donne le canal : d'abord tous ceux du premier, puis ceux du deuxième. L'application les montre tels qu'ils viennent.
 
 ## L'affichage
 
-**M3 — Une mesure, un afficheur.** L'interface est celle du module d'un seul canal : mêmes afficheurs, au même endroit, dans le même ordre. Chacun contient **un bargraphe par canal**, numéroté comme les prises, au-dessus d'une seule échelle.
+L'interface montre le groupe du compilateur : le nom de la mesure, puis un bargraphe par canal, `1`, `2`, `3`.
 
-**M4 — La taille.** Les bargraphes horizontaux sont empilés, les verticaux sont côte à côte. Leur épaisseur est de 14 pixels jusqu'à deux canaux, 9 jusqu'à quatre et 6 au-delà. Le module de mesure de la figure a ainsi 382 pixels de haut à quatre canaux, au lieu de 764 avec un afficheur complet par canal.
+**M3 — Une ligne par canal.** Un bargraphe qui porte `[format:compact]` tient sur une ligne : son nom, le bargraphe, sa valeur. Une seule échelle est dessinée, sous le dernier. Cette règle est la même dans les interfaces Qt ; elle est décrite dans *LE-FORMAT-COMPACT* (dépôt faust-migration).
 
-**M5 — La valeur écrite.** Le nombre écrit au-dessus est celui du canal le plus haut. Au survol d'un bargraphe, c'est celui de son canal.
+Six modules de la bibliothèque la déclarent : Level, StereoLevel, Value, RMS Level, Spectral Centroid et Zero Crossings. Sans elle, chaque canal a un bargraphe complet, avec son échelle.
 
 ## Vérification
 
@@ -165,7 +164,7 @@ Le document garde le nombre de canaux du module, s'il est supérieur à 1 :
 { "id": "3", "kind": "faust", "name": "Echo", "inputs": 2, "outputs": 2, "channels": 2 }
 ```
 
-Une scène dont un module a plusieurs canaux porte la version 7 du format : une version plus ancienne de l'application la refuse, au lieu d'ouvrir un module sans ses prises. Les autres scènes gardent la version 6. Les scènes existantes s'ouvrent sans changement.
+Un fichier dont un module a plusieurs canaux porte la version 7 du format, et un document la version 8. Une version plus ancienne de l'application les refuse, au lieu d'ouvrir un module sans ses prises. Les autres gardent les versions 6 et 7. Les scènes existantes s'ouvrent sans changement.
 
 # Ce que cela coûte
 
@@ -193,32 +192,30 @@ Un nombre de canaux déjà essayé n'est pas recompilé : l'application garde le
 
 # Décisions
 
-Ces choix sont proposés, et restent à valider.
-
 1. Le mot est **canal**, et non *voix*, qui fait penser à une note.
 2. Le maximum est de **8 canaux**. Au-delà, les prises et les bargraphes deviennent trop petits.
 3. Un nouveau canal arrive **sans câble**.
 4. Les signes + et − sont **toujours visibles** : dans la nuance des graduations, ils font partie du dessin du module, et servent aussi sur un écran tactile.
-5. Un afficheur contient **les bargraphes de tous les canaux**, au-dessus d'une seule échelle (M3).
-6. La valeur écrite au-dessus est **la plus haute** des canaux (M5).
+5. Le regroupement des bargraphes est **déclaré** par leurs métadonnées, avec `[format:compact]`, et non déduit par l'application (M3).
 
 # Critères d'acceptation
 
-- [ ] À un canal, le programme compilé est le même qu'avant, à l'octet près.
-- [ ] Pour les 75 modules, chaque sortie d'un module à 2, 3 et 8 canaux est celle du module d'un seul canal, avec le même son en entrée.
-- [ ] Pour ces modules, les adresses des réglages sont celles du module d'un seul canal.
-- [ ] Chaque bargraphe montre la valeur de son canal, avec un son différent dans chacun.
-- [ ] Un réglage modulé a une seule prise, et la modulation agit dans tous les canaux.
-- [ ] Ajouter puis annuler rend la scène de départ ; retirer puis annuler rend aussi les câbles.
-- [ ] Retirer un canal garde les câbles des autres canaux et des modulations.
-- [ ] Les signes + et − sont absents des modules non concernés, et chacun à sa limite (un canal, huit canaux).
-- [ ] Une scène à plusieurs canaux est enregistrée, rouverte et exportée, avec le même son.
-- [ ] Une scène sans canal ajouté est enregistrée comme avant.
-- [ ] L'assistant change le nombre de canaux, en une étape de l'historique.
+- [x] À un canal, le programme compilé est le même qu'avant, à l'octet près.
+- [x] Pour les 75 modules, chaque sortie d'un module à 2, 3 et 8 canaux est celle du module d'un seul canal, avec le même son en entrée.
+- [x] Pour ces modules, les adresses des réglages sont celles du module d'un seul canal.
+- [x] Chaque bargraphe montre la valeur de son canal, avec un son différent dans chacun.
+- [x] Un réglage modulé a une seule prise, et la modulation agit dans tous les canaux.
+- [x] Ajouter puis annuler rend la scène de départ ; retirer puis annuler rend aussi les câbles.
+- [x] Retirer un canal garde les câbles des autres canaux et des modulations.
+- [x] Les signes + et − sont absents des modules non concernés, et chacun à sa limite (un canal, huit canaux).
+- [x] Une scène à plusieurs canaux est enregistrée, rouverte et exportée, avec le même son.
+- [x] Une scène sans canal ajouté est enregistrée comme avant.
+- [x] L'assistant change le nombre de canaux, en une étape de l'historique.
 
-# Plan de réalisation
-
-1. **Le modèle** : le nombre de canaux, le programme, le stockage, l'historique, et leurs tests sans interface.
-2. **Les signes + et −**, les prises et le menu du module.
-3. **Les afficheurs** à plusieurs bargraphes.
-4. **Le reste** : l'export, la modification du code, l'assistant, la documentation.
+```tsv
+essais	ce qu'ils vérifient
+tests/model/channels.test.ts	le programme, le modèle, les fichiers et les documents
+tests/library/channels-1 à 4	les 75 modules, à 2, 3 et 8 canaux : sorties, réglages et bargraphes
+tests/export et tests/faust	l'export et les opérations de l'assistant
+tests/e2e/channels.test.ts	les signes, les câbles, l'historique, le son, l'enregistrement
+```

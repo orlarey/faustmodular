@@ -12,6 +12,7 @@
     Version 1 files are read by PatchFormatV1.ts.
 */
 
+import { channelsError } from "./Channels";
 import { ModulationMode, ModulationSpec } from "./Modulation";
 import { AccMapping, ModuleViewSettings, Patch, PatchError, PortRef, PrecompiledFactory } from "./Patch";
 import type { RackPreset, RackState } from "./Racks";
@@ -28,7 +29,12 @@ export const PATCH_VERSION_RACKS = 5;
 // Version of the files whose audio inputs and outputs are Faust modules as the others (model/AudioModules.ts, which converts
 // the older files), with racks or not: the one that is written.
 export const PATCH_VERSION_AUDIO = 6;
-const PATCH_VERSIONS: unknown[] = [PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RESOURCES, PATCH_VERSION_RACKS, PATCH_VERSION_AUDIO];
+// Version of the files where a module has several channels (Documentation/CHANNELS-SPEC.md); the others keep the version before.
+export const PATCH_VERSION_CHANNELS = 7;
+const PATCH_VERSIONS: unknown[] = [PATCH_VERSION, PATCH_VERSION_MODULATIONS, PATCH_VERSION_RESOURCES, PATCH_VERSION_RACKS, PATCH_VERSION_AUDIO, PATCH_VERSION_CHANNELS];
+
+// The version to write for these modules.
+export const patchVersion = (modules: Array<{ channels?: number }>) => modules.some((m) => (m.channels ?? 1) > 1) ? PATCH_VERSION_CHANNELS : PATCH_VERSION_AUDIO;
 
 // A resource of the scene: a name (the group of its instances), the user's code, its provenance. The
 // modules of the file are its instances: their name is the name of their resource.
@@ -57,6 +63,7 @@ export interface ModuleFileV2 {
     y: number;
     inputs: number;
     outputs: number;
+    channels?: number;                  // version 7, absent for one; inputs and outputs count them all
     params: Record<string, number>;
     acc: AccMapping[];
     modulations?: ModulationFile[];     // version 3; ports inputs .. inputs + n - 1
@@ -71,7 +78,7 @@ export interface ConnectionFileV2 {
 
 export interface PatchFileV2 {
     format: typeof PATCH_FORMAT;
-    version: 2 | 3 | 4 | 5 | 6;
+    version: 2 | 3 | 4 | 5 | 6 | 7;
     sceneName: string;
     modules: ModuleFileV2[];
     connections: ConnectionFileV2[];
@@ -97,7 +104,7 @@ export function encodeFactoryCode(code: Uint8Array | ArrayBuffer): string {
 export function serializePatch(patch: Patch, sceneName: string, precompiled: boolean = false, resources?: ResourceFile[], racks: RackState[] = []): PatchFileV2 {
     return {
         format: PATCH_FORMAT,
-        version: PATCH_VERSION_AUDIO,
+        version: patchVersion(patch.getModules()),
         ...(resources ? { resources: resources.map((r) => ({ ...r })) } : {}),
         sceneName,
         modules: patch.getModules().map((m) => {
@@ -110,6 +117,7 @@ export function serializePatch(patch: Patch, sceneName: string, precompiled: boo
                 y: m.y,
                 inputs: m.numInputs,
                 outputs: m.numOutputs,
+                ...(m.channels > 1 ? { channels: m.channels } : {}),
                 params: { ...m.params },
                 acc: m.acc.map((a) => ({ ...a })),
             };
@@ -167,6 +175,7 @@ export function parsePatchV2(data: unknown): { patch: Patch; sceneName: string; 
             y: expectNumber(m.y, `${where}.y`),
             numInputs: expectNumber(m.inputs, `${where}.inputs`),
             numOutputs: expectNumber(m.outputs, `${where}.outputs`),
+            channels: m.channels === undefined ? undefined : parseChannels(m, `${where}.channels`),
             params: parseParams(m.params, `${where}.params`),
             acc: expectArray(m.acc, `${where}.acc`).map((a, j) => parseAcc(a, `${where}.acc[${j}]`)),
             modulations: m.modulations === undefined ? [] : expectArray(m.modulations, `${where}.modulations`).map((x, j) => parseModulation(x, `${where}.modulations[${j}]`)),
@@ -238,6 +247,13 @@ function parseResource(value: unknown, where: string): ResourceFile {
         wrapped: r.wrapped,
         provenance: parseProvenance(r.provenance, `${where}.provenance`),
     };
+}
+
+// The number of channels of a module: as many inputs and outputs.
+function parseChannels(m: Json, where: string): number {
+    const error = channelsError(m.channels, m.inputs, m.outputs);
+    if (error) throw new PatchFormatError(`${where}: ${error}`);
+    return m.channels as number;
 }
 
 // How a module is shown: { orbit: { width, height, state? } }.

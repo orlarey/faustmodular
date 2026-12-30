@@ -247,7 +247,7 @@ export class ModuleClass {
     // change (same code). The current DSP and interface stay until the new DSP exists; parameter
     // values are kept. The connections whose ports still exist are kept (Scene.updateModuleDSP),
     // the others are removed and reported.
-    async replaceDSP(factory: FaustDspFactory, source?: { name: string; code: string }): Promise<boolean> {
+    async replaceDSP(factory: FaustDspFactory, source?: { name: string; code: string; channels?: number }): Promise<boolean> {
         var toDelete: IfDSP = this.moduleFaust.fDSP;
         var previousFactory = this.moduleFaust.factory;
         this.saveInterfaceParams();
@@ -257,6 +257,7 @@ export class ModuleClass {
             this.moduleFaust.factory = previousFactory;
             return false;
         }
+        var edited = !source || source.code != this.moduleFaust.fSource;
         if (source) {
             this.moduleFaust.fName = source.name;
             this.moduleFaust.fSource = source.code;
@@ -268,8 +269,11 @@ export class ModuleClass {
         this.refreshOrbit();
 
         // the previous DSP is destroyed after the crossfade with the new one (AudioGraph)
-        var removed = Utilitary.currentScene.updateModuleDSP(this, () => this.deleteDSP(toDelete));
-        if (removed.length > 0) {
+        var channels = Utilitary.currentScene.patch.getModule(this.moduleId)?.channels ?? 1;
+        var removed = Utilitary.currentScene.updateModuleDSP(this, () => this.deleteDSP(toDelete), source?.channels);
+        if (edited && source?.channels == 1 && channels > 1) {
+            new Message(Utilitary.messageResource.channelsLost.replace("{name}", this.moduleFaust.getName()).replace("{count}", String(removed.length)));
+        } else if (edited && removed.length > 0) {
             var dsp = this.moduleFaust.getDSP();
             new Message(Utilitary.messageResource.connectionsRemovedByArity
                 .replace("{name}", this.moduleFaust.getName())

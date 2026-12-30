@@ -12,6 +12,7 @@
     ===================*/
 
 import { HTMLInterfaceContainer, Utilitary } from "../Utilitary";
+import { channelName, channelNames, MAX_MODULE_CHANNELS } from "../model/Channels";
 import type { Signal } from "../model/Signals";
 
 interface HTMLinterfaceElement extends HTMLElement {
@@ -30,6 +31,8 @@ export class ModuleView {
     fInputPorts: HTMLElement[] = [];
     fOutputPorts: HTMLElement[] = [];
     fPortLabels: HTMLElement[] = [];
+    private fChannelMarks: HTMLElement[] = [];
+    private fChannels = 1;
     contentModule: HTMLElement;
     miniButton: HTMLDivElement;
     maxButton: HTMLDivElement;
@@ -136,19 +139,23 @@ export class ModuleView {
     // left side above the zone is kept for the modulation ports (PatchView). Each port carries
     // data-module, data-dir ("in" | "out") and data-port (0-based) for hit testing.
 
-    setPorts(moduleId: string, numInputs: number, numOutputs: number): void {
+    // `channels`: those of the module (model/Channels.ts); `several`: whether it may have others, by its marks + and −.
+    setPorts(moduleId: string, numInputs: number, numOutputs: number, channels: number = 1, several: boolean = false): void {
         this.clearPorts();
+        this.fChannels = channels;
         var column = Math.max(ModuleView.columnHeight(numInputs), ModuleView.columnHeight(numOutputs));
         var zone = column > 0 ? column + ModuleView.PORT_INSET + ModuleView.PORT_BOTTOM : 0;
         this.fInputPorts = this.createPorts(moduleId, "in", numInputs, zone);
         this.fOutputPorts = this.createPorts(moduleId, "out", numOutputs, zone);
         this.showPortLabels();
+        if (several) this.createChannelMarks(moduleId, zone);
         this.fModuleContainer.style.paddingBottom = zone > 0 ? zone + "px" : "";
         this.fModuleContainer.style.minWidth = "";
     }
 
     clearPorts(): void {
-        this.fInputPorts.concat(this.fOutputPorts, this.fPortLabels).forEach((element) => element.remove());
+        this.fInputPorts.concat(this.fOutputPorts, this.fPortLabels, this.fChannelMarks).forEach((element) => element.remove());
+        this.fChannelMarks = [];
         this.fPortLabels = [];
         this.fInputPorts = [];
         this.fOutputPorts = [];
@@ -180,15 +187,15 @@ export class ModuleView {
     signals: Array<Signal | null> = [];
 
     portName(dir: "in" | "out", port: number): string {
-        return this.fPortNames[dir][port] ?? "";
+        return channelName(this.fPortNames[dir], this.fChannels, port) ?? "";
     }
 
     get outlets(): string[] {
-        return this.fPortNames.out;
+        return channelNames(this.fPortNames.out, this.fChannels);
     }
 
     get inlets(): string[] {
-        return this.fPortNames.in;
+        return channelNames(this.fPortNames.in, this.fChannels);
     }
 
     setPortNames(inlets: string[], outlets: string[]): void {
@@ -199,7 +206,7 @@ export class ModuleView {
     }
 
     private portTitle(dir: "in" | "out", i: number): string {
-        var name = this.fPortNames[dir][i];
+        var name = this.portName(dir, i);
         var kind = dir == "in" ? Utilitary.messageResource?.portInput ?? "input" : Utilitary.messageResource?.portOutput ?? "output";
         return kind + " " + (i + 1) + (name ? " : " + name : "");
     }
@@ -215,7 +222,7 @@ export class ModuleView {
             var ports = dir == "in" ? this.fInputPorts : this.fOutputPorts;
             var size = ModuleView.portLayout(ports.length).size;
             ports.forEach((port, i) => {
-                var name = this.fPortNames[dir][i];
+                var name = this.portName(dir, i);
                 var named = !!name && name != String(i + 1);
                 if (!named && ports.length < 2) return;
                 // without a name, the number of the port, printed beside its jack
@@ -228,6 +235,32 @@ export class ModuleView {
                 this.fModuleContainer.appendChild(label);
                 this.fPortLabels.push(label);
             });
+        });
+    }
+
+    // The marks − and + of the channels, drawn as the graduations of a knob: between the columns of ports, on the row of the
+    // first ones. The + keeps its place whatever the number of channels.
+    static MARK_AREA = 24;                          // px around each mark that answer to the pointer
+    static MARK_STEP = 23;                          // from one mark to the other: 9 px of drawing, 14 px between them
+
+    private createChannelMarks(moduleId: string, zone: number): void {
+        var t = Utilitary.messageResource, area = ModuleView.MARK_AREA;
+        var bottom = zone - ModuleView.PORT_INSET - ModuleView.portLayout(1).pitch / 2 - area / 2;
+        ([[-1, "M7.5 12h9", t?.channelRemove, this.fChannels > 1], [1, "M7.5 12h9M12 7.5v9", t?.channelAdd, this.fChannels < MAX_MODULE_CHANNELS]] as const).forEach(([by, path, title, shown]) => {
+            if (!shown) return;
+            var mark = document.createElement("button");
+            mark.type = "button";
+            mark.tabIndex = -1;
+            mark.className = "channel-mark";
+            mark.dataset.by = String(by);
+            mark.title = title ?? "";
+            mark.setAttribute("aria-label", mark.title);
+            mark.innerHTML = `<svg viewBox="0 0 ${area} ${area}" aria-hidden="true"><path d="${path}"/></svg>`;
+            mark.style.bottom = bottom + "px";
+            mark.style.left = `calc(50% + ${by * ModuleView.MARK_STEP / 2 - area / 2}px)`;
+            mark.onclick = () => { Utilitary.currentScene.stepChannels(moduleId, by); };
+            this.fModuleContainer.appendChild(mark);
+            this.fChannelMarks.push(mark);
         });
     }
 

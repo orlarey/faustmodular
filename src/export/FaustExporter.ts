@@ -29,7 +29,7 @@
 
 import { microphoneInputs, reservedInputs, speakerOutputs } from "../model/AudioModules";
 import { syncInputs } from "../sync/SyncInputs";
-import { modulatedCode } from "../model/Modulation";
+import { effectiveCode } from "../model/Channels";
 import { busPairs, ConnectionId, ModuleId, ModuleState, Patch, totalInputs } from "../model/Patch";
 import { APP_TITLE } from "../Version";
 
@@ -108,11 +108,11 @@ export function exportFaust(patch: Patch, options: ExportOptions): ExportResult 
     modules.forEach((m, k) => {
         const id = `fp_module${k + 1}`;
         identifier.set(m.id, id);
-        // effective code: the widget modulations are part of the module
+        // effective code: the channels and the widget modulations are part of the module
         // its reserved inputs (model/AudioModules.ts): the shared timeline is fed by 0, the exported program has none; the
         // microphone by the inputs of the program
         const reserved = reservedInputs(m.code), timeline = syncInputs(m.code).length;
-        let body = `environment{\n${modulatedCode(m.code, m.numInputs, m.modulations.map((x) => x.spec), reserved)}\n}.process`;
+        let body = `environment{\n${effectiveCode(m.code, m.channels, m.numInputs, m.modulations.map((x) => x.spec))}\n}.process`;
         const wires = totalInputs(m), microphone = reserved - timeline;
         if (timeline > 0) body = `(${wires > 0 ? `si.bus(${wires}), ` : ""}par(i, ${timeline}, 0)${microphone > 0 ? `, si.bus(${microphone})` : ""}) : ${body}`;
         if ((names.get(m.name) ?? 0) > 1) {
@@ -120,7 +120,7 @@ export function exportFaust(patch: Patch, options: ExportOptions): ExportResult 
             seen.set(m.name, n);
             body = `vgroup(${quote(`${m.name} ${n}`)}, ${body})`;
         }
-        definitions.push(`// module ${m.id}: ${m.name} (${m.numInputs} in, ${m.modulations.length} modulation(s), ${m.numOutputs} out)\n${id} = ${body};`);
+        definitions.push(`// module ${m.id}: ${m.name} (${m.channels > 1 ? `${m.channels} channels, ` : ""}${m.numInputs} in, ${m.modulations.length} modulation(s), ${m.numOutputs} out)\n${id} = ${body};`);
     });
 
     // Stages.

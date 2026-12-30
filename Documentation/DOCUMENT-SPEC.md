@@ -207,7 +207,7 @@ Un document contient ce que l'utilisateur crée et peut annuler :
 
 - son nom ;
 - son environnement Faust : version de libfaust et empreinte de l'environnement de bibliothèques, et la version du générateur (\ref{sec:preservation}) ;
-- les instances : identifiant, nom (celui du groupe Faust), provenance, empreinte du code, position, valeurs des paramètres, réglages d'accéléromètre, modulations (widget, mode, bornes) ;
+- les instances : identifiant, nom (celui du groupe Faust), provenance, empreinte du code, position, valeurs des paramètres, réglages d'accéléromètre, modulations (widget, mode, bornes), nombre de canaux s'il est supérieur à 1 (version 8) ;
 - les positions des modules d'entrée et de sortie physiques ;
 - les connexions.
 

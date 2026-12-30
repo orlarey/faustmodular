@@ -63,6 +63,9 @@ export class Resources {
     errorCreateModuleRecall: string;
     errorConnectionRecall: string;
     connectionsRemovedByArity: string;
+    channelsLost: string;
+    channelAdd: string;
+    channelRemove: string;
     modulationFailed: string;
     modulationsRemoved: string;
     modulationModulate: string;

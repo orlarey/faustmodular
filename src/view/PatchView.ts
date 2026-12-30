@@ -40,6 +40,7 @@ import { Cords, Point } from "./Cords";
 import type { RackView } from "./RackView";
 import { Signal, signalOf } from "../model/Signals";
 import type { Racks } from "../model/Racks";
+import { mayHaveChannels } from "../model/Channels";
 import type { ModulationMode } from "../model/Modulation";
 import { defaultDepth, depthRange, hasDepth } from "../model/Modulation";
 import { align, Guide, Rect } from "./Alignment";
@@ -477,7 +478,7 @@ export class PatchView {
     private renderPorts(module: ModuleClass): void {
         const state = this.fPatch.getModule(module.moduleId);
         if (state) {
-            module.moduleView.setPorts(module.moduleId, state.numInputs, state.numOutputs);
+            module.moduleView.setPorts(module.moduleId, state.numInputs, state.numOutputs, state.channels, mayHaveChannels(state));
         }
     }
 

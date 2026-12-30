@@ -66,6 +66,7 @@ export interface ModuleState {
     y: number;
     numInputs: number;              // audio inputs (the modulation inputs come after them)
     numOutputs: number;
+    channels: number;               // 1, or n copies of a program with one input and one output (model/Channels.ts)
     params: Record<string, number>;
     acc: AccMapping[];
     modulations: Modulation[];
@@ -92,6 +93,7 @@ export interface ModuleInit {
     y?: number;
     numInputs: number;
     numOutputs: number;
+    channels?: number;
     params?: Record<string, number>;
     acc?: AccMapping[];
     modulations?: Array<{ widget: string; spec: ModulationSpec }>;
@@ -194,6 +196,7 @@ export class Patch {
             y: init.y ?? 0,
             numInputs: init.numInputs,
             numOutputs: init.numOutputs,
+            channels: init.channels ?? 1,
             params: { ...(init.params ?? {}) },
             acc: [...(init.acc ?? [])],
             modulations: (init.modulations ?? []).map((m) => ({ id: "mod" + this.fNextModulationId++, widget: m.widget, spec: m.spec })),
@@ -232,8 +235,8 @@ export class Patch {
 
     // Changes the number of audio ports (e.g. after recompilation); drops the connections whose
     // ports no longer exist and returns them. The modulation ports, after the audio inputs, move
-    // with them (their connections are made again on their new ports).
-    setArity(id: ModuleId, numInputs: number, numOutputs: number): Connection[] {
+    // with them (their connections are made again on their new ports). `channels`: its new number of channels.
+    setArity(id: ModuleId, numInputs: number, numOutputs: number, channels?: number): Connection[] {
         const module = this.requireModule(id);
         checkArities(numInputs + module.modulations.length, numOutputs);
         const old = module.numInputs;
@@ -245,6 +248,7 @@ export class Patch {
         moved.forEach((c) => this.disconnect(c.id));
         module.numInputs = numInputs;
         module.numOutputs = numOutputs;
+        module.channels = channels ?? module.channels;
         this.emit({ type: "arityChanged", module });
         moved.forEach((c) => this.connect(c.from, { module: id, port: c.to.port - old + numInputs }));
         return removed;
