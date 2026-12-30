@@ -53,7 +53,7 @@ ${PITCH_OF}`,
             "Dropped on the Pitch of a filter, the cutoff follows the brightness of another sound",
             "Response: the time constant; Nonlinear: a cubic integration, steadier for responses under 5 ms",
         ],
-        body: `process = an.spectralCentroid(nonlinear, tau) <: attach(pitchOf, hbargraph("[8]Freq[unit:Hz][scale:log]", 20, 20000));
+        body: `process = an.spectralCentroid(nonlinear, tau) <: attach(pitchOf, hbargraph("[8]Freq[unit:Hz][scale:log][format:compact]", 20, 20000));
 
 ${RESPONSE(0, 50)}
 nonlinear = checkbox("[1]Nonlinear");
@@ -66,7 +66,7 @@ ${PITCH_OF}`,
             "A measure of the noisiness of a sound, to drop on a setting",
             "Response: the time constant",
         ],
-        body: `process = an.zcr(tau) <: attach(_, hbargraph("[8]Rate", 0, 1));
+        body: `process = an.zcr(tau) <: attach(_, hbargraph("[8]Rate[format:compact]", 0, 1));
 
 ${RESPONSE(0, 50)}`,
     },
@@ -77,7 +77,7 @@ ${RESPONSE(0, 50)}`,
             "A level in dB follows the loudness as heard, where the Envelope Follower follows the amplitude",
             "Response: the time constant; Floor: the level that gives 0",
         ],
-        body: `process = an.rms_envelope_tau(tau) : ba.linear2db <: attach(_ - bottom : /(-bottom) : max(0) : min(1), hbargraph("[8]Level[unit:dB]", -96, 0));
+        body: `process = an.rms_envelope_tau(tau) : ba.linear2db <: attach(_ - bottom : /(-bottom) : max(0) : min(1), hbargraph("[8]Level[unit:dB][format:compact]", -96, 0));
 
 ${RESPONSE(0, 50)}
 bottom = hslider("[1]Floor[unit:dB]", -60, -96, -12, 0.1);`,
