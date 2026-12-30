@@ -61,23 +61,25 @@ capuchon du curseur	son trait blanc	le trait blanc, et un trait de lumière à l
 
 Le trait du capuchon rend visible une modulation faible, que le capuchon cacherait. Pour une modulation rapide, il marque les bouts de la bande qui sont sous le capuchon.
 
-**Pendant le réglage de la profondeur**, sur la prise de modulation, l'étendue que le signal peut atteindre est montrée en transparence dans la fente ou dans l'anneau. Elle disparaît quand la prise est relâchée.
+**Pendant le réglage de la dose**, sur la prise de modulation, l'étendue que le signal peut atteindre est montrée en transparence dans la fente ou dans l'anneau. Elle disparaît quand la prise est relâchée.
 
 # La couleur
 
-La lumière a la teinte du câble : on voit quel signal agit sur quel réglage, même quand les câbles se croisent. Les teintes sont plus vives que celles des câbles, pour se détacher du fond sombre.
+**Tout ce qui parle d'une modulation a la teinte de son câble** : la lumière du réglage, et la dose sur la prise de modulation, c'est-à-dire son arc de profondeur et son symbole. On voit quel signal agit sur quel réglage, et de combien, même quand les câbles se croisent. Les teintes sont plus vives que celles des câbles, pour se détacher du fond sombre.
 
 ![Les six teintes](images/modulation-feedback-hues.png)
 
 ```tsv
-signal	câble	lumière
+signal	câble	lumière et dose
 audio	#f2c500	#ffd21f
 contrôle	#2f7fd8	#4b9bf5
 porte	#d9402f	#ff5a48
 horloge	#3aa520	#58d03c
 hauteur	#7b8589	#cfdbe2
-plusieurs types sur la même prise	chacun le sien	#ffb028, l'ambre de la profondeur
+plusieurs types sur la même prise	chacun le sien	#ffb028, un ambre réservé à ce cas
 ```
+
+L'étendue possible, montrée pendant le réglage de la dose, a la même teinte. Le reste de l'arc de profondeur, au-delà de la dose, est la même teinte assombrie.
 
 La teinte suit le câble dès qu'il change de type ou qu'un autre s'ajoute, sans recompilation. L'information est dans la position ; la couleur ne fait que la préciser. Une personne qui distingue mal les couleurs ne perd donc que le nom de la source.
 
@@ -115,7 +117,7 @@ Rien n'est ajouté aux fichiers : la lumière ne dépend que des modulations et 
 
 # Décisions
 
-Retenues : la teinte du câble, le trait sur le capuchon, l'anneau fin avec les graduations autour.
+Retenues : la teinte du câble pour la lumière et pour la dose, le trait sur le capuchon, l'anneau fin avec les graduations autour.
 
 À valider :
 
@@ -130,7 +132,7 @@ Retenues : la teinte du câble, le trait sur le capuchon, l'anneau fin avec les 
 - [ ] Pour chaque mode de modulation, la valeur rapportée est celle que le module utilise, et le son est identique, échantillon par échantillon, à celui du circuit sans bargraphe.
 - [ ] Tous les réglages modulables de la bibliothèque se compilent avec leur bargraphe, avec un et deux canaux.
 - [ ] Un signal constant, un LFO lent et un oscillateur donnent le segment et le point des règles L1 à L4.
-- [ ] La lumière a la teinte du câble, et la suit quand un câble est ajouté, retiré ou changé.
+- [ ] La lumière et la dose ont la teinte du câble, et la suivent quand un câble est ajouté, retiré ou changé.
 - [ ] Un réglage sans modulation a la même image qu'avant, au pixel près ; la modulation ne déplace aucun réglage.
 - [ ] La lumière s'éteint quand la scène ou le rack s'arrête, et avec la dernière modulation.
 - [ ] Le temps de calcul et le temps d'affichage sont mesurés sur une scène de vingt réglages modulés, avant et après.
