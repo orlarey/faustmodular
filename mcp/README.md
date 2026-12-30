@@ -15,9 +15,11 @@ make -C faustmodular/mcp build
 mkdir -p ~/bin && mv faustmodular/mcp/faustmodular-mcp ~/bin/
 ```
 
-On macOS, a downloaded program is blocked until you allow it:
+The name of a downloaded program has that of its system: put it in `~/bin` as `faustmodular-mcp`. On macOS, it is also blocked until you
+allow it:
 
 ```sh
+mkdir -p ~/bin && mv ~/Downloads/faustmodular-mcp-darwin-arm64 ~/bin/faustmodular-mcp
 chmod +x ~/bin/faustmodular-mcp
 xattr -d com.apple.quarantine ~/bin/faustmodular-mcp
 ```

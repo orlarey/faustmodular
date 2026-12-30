@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.77.2 (2026-12-30)
+
+- **A meter for each channel**: several bargraphs of the same name in the same group, on different signals (`par(i, 2, meter)`), are in a
+  group of that name, where they are `1`, `2`... in the order of the inputs. They had the same address before, and the module showed the
+  value of the last one, or could not be shown. It is the work of the compiler, in all the applications of Faust.
+- The experimental faustwasm (`@orlarey/faustwasm` 0.25.1-exp.4, compiler `c46fecf75`).
+- Tests: `tests/e2e/bargraph-groups.test.ts`.
+
 ## 3.77.1 (2026-12-29)
 
 - **A rack stopped and started again in the middle of its fade no longer clicks**: for an instant, now and then, the sound jumped to
