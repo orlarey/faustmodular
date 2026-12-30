@@ -12,11 +12,18 @@
 
 import { meters } from "./Meter";
 import { ModuleView } from "../Modules/ModuleView";
+import { BarMeasure, placeRun, runMeasure, runs, scalesOf } from "../model/CompactBars";
 import { ControlMeasure, MODULE_CONSTANTS, placement, PlacementElement, Rect } from "../model/Placement";
+import { UIItem } from "../model/UILayout";
+
+// longest: the widest text of its value; compact: a bargraph with [format:compact]
+type ControlItem = { kind: "control"; element: HTMLElement; vertical: boolean; longest: string; compact?: UIItem };
+// The compact bargraphs that follow each other: one control for the placement (model/CompactBars.ts)
+interface Run { kind: "run"; items: ControlItem[]; bars: BarMeasure[] }
 
 // What is laid out: the elements of the page, in the groups of the code.
 export type LayoutItem =
-    | { kind: "control"; element: HTMLElement; vertical: boolean; longest: string }   // longest: the widest text of its value
+    | ControlItem
     | { kind: "row" | "column"; section: HTMLElement; heading: HTMLElement | null; items: LayoutItem[] }
     | { kind: "tabs"; section: HTMLElement; bar: HTMLElement; pages: LayoutItem[] };
 
@@ -83,8 +90,8 @@ export class InterfaceLayout {
         });
         container.classList.add("measuring");
         const least = this.title.offsetWidth;
-        const ids = new Map<string, LayoutItem>();
-        const root: PlacementElement = { kind: "column", id: "", title: 0, elements: this.elements(this.items, "", ids) };
+        const ids = new Map<string, LayoutItem | Run>();
+        const root: PlacementElement = { kind: "column", id: "", title: 0, elements: this.elements(this.items, "column", "", ids) };
         container.classList.remove("measuring");
         values.forEach((text, value) => { value.textContent = text; });
         if (least == 0) return;                 // not shown (the Orbit interface): placed when it is
@@ -98,6 +105,8 @@ export class InterfaceLayout {
             if (item.kind == "control") {
                 const place = places.controls.get(id)!;
                 this.placeControl(item, place, item.element);
+            } else if (item.kind == "run") {
+                this.placeRun(item, places.controls.get(id)!);
             } else if (item.kind == "tabs") {
                 const place = places.tabs.get(id)!;
                 this.putIn(item.bar, place.bar);
@@ -124,21 +133,62 @@ export class InterfaceLayout {
         }
     }
 
-    private elements(items: LayoutItem[], path: string, ids: Map<string, LayoutItem>): PlacementElement[] {
-        return items.flatMap((item, i): PlacementElement[] => {
-            const id = `${path}/${i}`;
+    private elements(items: LayoutItem[], group: "row" | "column" | "tabs", path: string, ids: Map<string, LayoutItem | Run>): PlacementElement[] {
+        const shown = items.filter((item) => item.kind != "control" || !item.element.matches(HIDDEN));
+        const compact = (item: LayoutItem) => item.kind == "control" ? item.compact ?? null : null;
+        const together = group == "tabs" ? shown.map((item) => [item]) : runs(shown, group, compact);
+        return together.map((same, i): PlacementElement => {
+            const id = `${path}/${i}`, item = same[0];
+            if (compact(item)) {
+                // the name of a page is on its tab
+                const run = this.run(same as ControlItem[], group != "tabs");
+                ids.set(id, run);
+                return { kind: "control", id, measure: runMeasure(run.bars, run.items[0].vertical) };
+            }
             if (item.kind == "control") {
-                if (item.element.matches(HIDDEN)) return [];
                 ids.set(id, item);
-                return [{ kind: "control", id, measure: this.measure(item) }];
+                return { kind: "control", id, measure: this.measure(item) };
             }
             ids.set(id, item);
             if (item.kind == "tabs") {
                 const bar = { width: item.bar.offsetWidth, height: item.bar.offsetHeight };
-                return [{ kind: "tabs", id, bar, pages: this.elements(item.pages, id, ids) }];
+                return { kind: "tabs", id, bar, pages: this.elements(item.pages, "tabs", id, ids) };
             }
             const title = item.heading ? item.heading.offsetWidth : 0;
-            return [{ kind: item.kind, id, title, elements: this.elements(item.items, id, ids) }];
+            return { kind: item.kind, id, title, elements: this.elements(item.items, item.kind, id, ids) };
+        });
+    }
+
+    private run(items: ControlItem[], named: boolean): Run {
+        const scales = scalesOf(items.map((item) => item.compact!));
+        const bars = items.map((item, i) => {
+            const { name, value } = partsOf(item.element, item.vertical);
+            return {
+                name: name && named ? name.offsetWidth + 1 : 0, value: value!.offsetWidth + 1, scale: scales[i],
+                numbers: item.vertical ? meters.get(item.element)!.numbers() : 0,
+            };
+        });
+        return { kind: "run", items, bars };
+    }
+
+    private placeRun(run: Run, place: { body: Rect }): void {
+        const vertical = run.items[0].vertical;
+        placeRun(run.bars, vertical, place.body).forEach((bar, i) => {
+            const { element } = run.items[i];
+            const { name, value, body } = partsOf(element, vertical);
+            const parts = [bar.bar, bar.value, ...(bar.name ? [bar.name] : [])];
+            const x = Math.min(...parts.map((r) => r.x)), y = Math.min(...parts.map((r) => r.y));
+            this.putIn(element, {
+                x, y, width: Math.max(...parts.map((r) => r.x + r.width)) - x, height: Math.max(...parts.map((r) => r.y + r.height)) - y,
+            });
+            const inside = (e: HTMLElement, r: Rect) => this.put(e, { ...r, x: r.x - x, y: r.y - y });
+            if (name) name.style.visibility = bar.name ? "" : "hidden";
+            if (name && bar.name) inside(name, bar.name);
+            inside(value!, bar.value);
+            inside(body, bar.bar);
+            const meter = meters.get(element)!;
+            meter.scaled = run.bars[i].scale;
+            meter.layout(bar.bar.width, bar.bar.height);
         });
     }
 

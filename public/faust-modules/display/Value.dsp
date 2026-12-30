@@ -9,4 +9,4 @@ declare author "GRAME";
 
 */
 
-process = vgroup("Value", _ <: attach(_, hbargraph("Value", -1, 1)));
+process = vgroup("Value", _ <: attach(_, hbargraph("Value[format:compact]", -1, 1)));

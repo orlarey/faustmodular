@@ -14,7 +14,7 @@ import("stdfaust.lib");
 
 */
 
-process = an.spectralCentroid(nonlinear, tau) <: attach(pitchOf, hbargraph("[8]Freq[unit:Hz][scale:log]", 20, 20000));
+process = an.spectralCentroid(nonlinear, tau) <: attach(pitchOf, hbargraph("[8]Freq[unit:Hz][scale:log][format:compact]", 20, 20000));
 
 tau = hslider("[0]Response[unit:ms][scale:log]", 50, 1, 1000, 0.1) / 1000;
 nonlinear = checkbox("[1]Nonlinear");

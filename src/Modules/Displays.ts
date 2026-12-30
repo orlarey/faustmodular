@@ -21,6 +21,7 @@
     removed.
 */
 
+import { isCompact, shortValue } from "../model/CompactBars";
 import { Meter, meters } from "../view/Meter";
 import { Colors, drawScopeGrid, drawSpectrum, drawWave, peakText, triggerIndex, yOfSample } from "./ScopeDraw";
 
@@ -44,6 +45,7 @@ interface Bar {
     meter: Meter;
     value: HTMLElement;
     unit: string;
+    short: boolean;                             // the value of a compact vertical one
 }
 
 export type DisplayKind = "scope" | "spectrum";
@@ -274,7 +276,7 @@ export class ModuleDisplays {
         group.append(info, meter.element);
         (this.fHost.place?.(item.address) ?? this.fContainer).appendChild(group);
         this.fElements.push(group);
-        this.fBars.push({ item, meter, value, unit });
+        this.fBars.push({ item, meter, value, unit, short: item.type == "vbargraph" && isCompact(item) });
     }
 
     // The value of a widget of the display: from the interface (set at once), else from the node.
@@ -400,7 +402,7 @@ export class ModuleDisplays {
             }
             if (v === undefined) continue;
             bar.meter.set(v);
-            bar.value.textContent = (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + (bar.unit ? " " + bar.unit : "");
+            bar.value.textContent = bar.short ? shortValue(v) : (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + (bar.unit ? " " + bar.unit : "");
         }
         if (this.fCanvas && this.fAnalyser) {
             this.applySize();

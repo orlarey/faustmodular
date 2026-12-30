@@ -7,7 +7,8 @@ import type { FaustDspFactory } from "@grame/faustwasm";
 import { sliderRange, valueAt } from "../model/SliderScale";
 import { ModuleDisplays } from "./Displays";
 import { InterfaceLayout, LayoutItem } from "../view/InterfaceLayout";
-import { LayoutNode, uiLayout } from "../model/UILayout";
+import { LayoutNode, UIItem, uiLayout } from "../model/UILayout";
+import { isCompact, shortValue } from "../model/CompactBars";
 import { ElementCodeFaustParser, FaustInterfaceControler, FaustInterfaceView, setControlerValue } from "./FaustInterface";
 import { declaredSignals } from "../model/Signals";
 import { Message } from "../Messages";
@@ -34,9 +35,12 @@ function longestValue(controler: FaustInterfaceControler): string {
     return texts[0].length > texts[1].length ? texts[0] : texts[1];
 }
 
-// That of a bargraph (Displays.ts): two decimals under 100.
-function longestLevel(item: { min?: number; max?: number; meta?: Array<Record<string, string>> }): string {
+// That of a bargraph (Displays.ts): two decimals under 100, three digits for a compact vertical one.
+function longestLevel(item: UIItem & { min?: number; max?: number }): string {
     var min = Number(item.min ?? 0), max = Number(item.max ?? 1);
+    if (item.type == "vbargraph" && isCompact(item)) {
+        return [min, max, Math.min(Math.max(min, -9.99), max)].map(shortValue).reduce((a, b) => b.length > a.length ? b : a);
+    }
     var unit = (item.meta ?? []).find((m) => m.unit)?.unit;
     var bounds = [Math.min(Math.max(min, -99.99), max), Math.max(Math.min(max, 99.99), min), min, max];
     var texts = bounds.map((v) => Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2));
@@ -438,7 +442,7 @@ export class ModuleClass {
         var container = this.moduleView.getInterfaceContainer();
         var bars = new Map<string, HTMLElement>();
         var layout: LayoutItem[] = [];
-        var later = new Map<string, { items: LayoutItem[]; at: number; vertical: boolean; longest: string }>();
+        var later = new Map<string, { items: LayoutItem[]; at: number; vertical: boolean; longest: string; compact?: UIItem }>();
         // an hgroup: a row of its children (wrapped); a tgroup: a tab per child, the one chosen remembered
         // items: the same tree, for the placement (view/InterfaceLayout.ts)
         var build = (nodes: LayoutNode[], parent: HTMLElement, path: string, items: LayoutItem[]) => {
@@ -476,7 +480,7 @@ export class ModuleClass {
                     place.className = "display-place";
                     bars.set(node.item.address!, place);
                     parent.appendChild(place);
-                    if (!node.hidden) later.set(node.item.address!, { items, at: items.length, vertical: node.item.type == "vbargraph", longest: longestLevel(node.item as any) });
+                    if (!node.hidden) later.set(node.item.address!, { items, at: items.length, vertical: node.item.type == "vbargraph", longest: longestLevel(node.item), compact: isCompact(node.item) ? node.item : undefined });
                     if (!node.hidden) items.push(null as any);          // the bar is made by the displays, below
                 } else {
                     var widget = elements.get(node.item.address!);
@@ -528,7 +532,7 @@ export class ModuleClass {
             shown: (state) => this.interfaceLayout?.check(state),
         });
         later.forEach((bar, address) => {
-            bar.items[bar.at] = { kind: "control", element: bars.get(address)!.querySelector<HTMLElement>(".display-bar")!, vertical: bar.vertical, longest: bar.longest };
+            bar.items[bar.at] = { kind: "control", element: bars.get(address)!.querySelector<HTMLElement>(".display-bar")!, vertical: bar.vertical, longest: bar.longest, compact: bar.compact };
         });
         var frame = container.querySelector<HTMLElement>(":scope > .display-frame");
         if (frame) layout.push({ kind: "control", element: frame, vertical: false, longest: "" });

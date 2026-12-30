@@ -43,4 +43,40 @@ describe("the bargraphs of the same name", () => {
         expect(errors).toEqual([]);
         await page.close();
     }, 120_000);
+
+    it("are on a line each with [format:compact], over one scale", async () => {
+        const page = await browser.newPage({ viewport: { width: 1400, height: 850 } });
+        const errors: string[] = [];
+        page.on("pageerror", (e) => errors.push(e.message));
+        await page.goto(url + "?starter=0");
+        await page.waitForFunction(() => (globalThis as any).faustPlayground?.documents?.current, null, { timeout: 60_000 });
+        const measured = (type: string, group: string) => page.evaluate(async ([type, group]) => {
+            const m = await (globalThis as any).faustPlayground.scene.addModuleFromCode("Meters",
+                `process = ${group}("Meters", (0.25, 0.75, 0.5) : par(i, 3, _ <: attach(_, abs : ${type}("b%i[format:compact]", 0, ba.if(i < 2, 1, 2))))); ba = library("basics.lib");`, { x: 300, y: 250 });
+            await new Promise((f) => setTimeout(f, 300));
+            return [...m.moduleView.getInterfaceContainer().querySelectorAll(".display-bar")].map((b: any) => {
+                const rect = (s: string) => { const r = b.querySelector(s).getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, middle: (r.left + r.right) / 2 }; };
+                return { name: rect(".label"), bar: rect(".bar-track"), value: rect(".value"), scale: b.querySelectorAll(".bar-scale text").length, text: b.querySelector(".value").textContent };
+            });
+        }, [type, group]);
+        const lines = await measured("hbargraph", "vgroup");
+        expect(lines.map((b) => b.scale > 0)).toEqual([false, true, true]);         // the bounds of the third one differ
+        expect(lines.map((b) => b.text)).toEqual(["0.25", "0.75", "0.50"]);
+        for (const b of lines) {
+            expect(b.name.right).toBeLessThan(b.bar.left);
+            expect(b.bar.right).toBeLessThan(b.value.left);
+            expect(b.bar.left).toBeCloseTo(lines[0].bar.left, 1);
+            expect(b.value.right).toBeCloseTo(lines[0].value.right, 1);
+        }
+        const cells = await measured("vbargraph", "hgroup");
+        expect(cells.map((b) => b.scale > 0)).toEqual([false, true, true]);
+        for (const b of cells) {
+            expect(b.name.bottom).toBeLessThanOrEqual(b.bar.top);
+            expect(b.value.top).toBeGreaterThanOrEqual(b.bar.bottom);
+            expect(b.name.middle).toBeCloseTo(b.bar.middle, 0);
+            expect(b.bar.top).toBeCloseTo(cells[0].bar.top, 1);
+        }
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 120_000);
 });

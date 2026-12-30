@@ -14,6 +14,6 @@ import("stdfaust.lib");
 
 */
 
-process = an.zcr(tau) <: attach(_, hbargraph("[8]Rate", 0, 1));
+process = an.zcr(tau) <: attach(_, hbargraph("[8]Rate[format:compact]", 0, 1));
 
 tau = hslider("[0]Response[unit:ms][scale:log]", 50, 1, 1000, 0.1) / 1000;

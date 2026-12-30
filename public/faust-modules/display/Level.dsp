@@ -12,5 +12,5 @@ import("stdfaust.lib");
 
 process = vgroup("Level", \(x).(attach(attach(x, x : rms), x : peak)));
 
-rms = an.rms_envelope_rect(0.05) : ba.linear2db : max(-70) : hbargraph("RMS[unit:dB]", -70, 0);
-peak = an.peak_envelope(0.5) : ba.linear2db : max(-70) : hbargraph("Peak[unit:dB]", -70, 0);
+rms = an.rms_envelope_rect(0.05) : ba.linear2db : max(-70) : hbargraph("RMS[unit:dB][format:compact]", -70, 0);
+peak = an.peak_envelope(0.5) : ba.linear2db : max(-70) : hbargraph("Peak[unit:dB][format:compact]", -70, 0);

@@ -14,7 +14,7 @@ import("stdfaust.lib");
 
 */
 
-process = an.rms_envelope_tau(tau) : ba.linear2db <: attach(_ - bottom : /(-bottom) : max(0) : min(1), hbargraph("[8]Level[unit:dB]", -96, 0));
+process = an.rms_envelope_tau(tau) : ba.linear2db <: attach(_ - bottom : /(-bottom) : max(0) : min(1), hbargraph("[8]Level[unit:dB][format:compact]", -96, 0));
 
 tau = hslider("[0]Response[unit:ms][scale:log]", 50, 1, 1000, 0.1) / 1000;
 bottom = hslider("[1]Floor[unit:dB]", -60, -96, -12, 0.1);

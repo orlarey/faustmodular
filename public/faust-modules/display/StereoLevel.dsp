@@ -11,4 +11,4 @@ import("stdfaust.lib");
 
 process = vgroup("StereoLevel", (_ <: attach(_, meter(0))), (_ <: attach(_, meter(1))));
 
-meter(c) = an.rms_envelope_rect(0.05) : ba.linear2db : max(-70) : hbargraph("Channel %c[unit:dB]", -70, 0);
+meter(c) = an.rms_envelope_rect(0.05) : ba.linear2db : max(-70) : hbargraph("Channel %c[unit:dB][format:compact]", -70, 0);

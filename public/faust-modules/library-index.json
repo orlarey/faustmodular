@@ -28,10 +28,10 @@
   "faust-modules/combined/TunedBars.dsp": "cca56133358ed201c110929b852e693554179c46",
   "faust-modules/combined/Whistles.dsp": "d44ee896fad9760827f7a3f5936403afce274546",
   "faust-modules/combined/WoodenKeyboard.dsp": "9cceb5e17f1b863876eb53ff3a518c707dbcd84e",
-  "faust-modules/display/Level.dsp": "4c209c3251737eaca0f23a054d05a7fcca7e03b8",
+  "faust-modules/display/Level.dsp": "0836ae77c6d22aa1828e82dbb7fd7462c75b4ecf",
   "faust-modules/display/Scope.dsp": "7ba7d9250347900f42b4649871101d2aa4aa370e",
-  "faust-modules/display/StereoLevel.dsp": "b21e230d1f95b62eac3e53acecb40147175e5e5b",
-  "faust-modules/display/Value.dsp": "2461c36fc153c457592fc2b96da9b9d25cf27487",
+  "faust-modules/display/StereoLevel.dsp": "468030fbd130c4e5391fc978dd0d4cec096333fb",
+  "faust-modules/display/Value.dsp": "069043fdc1e7589a88519ba31dd6167b33ff6afb",
   "faust-modules/effects/ASREnvelope.dsp": "8e82e97834378abceabf3c43c0e124b1a588e532",
   "faust-modules/effects/BandPassFilter.dsp": "a15dbde6d980a20b610d129e2a43ec6c734bd99f",
   "faust-modules/effects/CombFilter.dsp": "f3e5e96c1a9c918414dd38d8be7a23a6af4412e6",
@@ -125,12 +125,12 @@
   "faust-modules/faustlib/ResonatorOscillator.dsp": "0d0d4847458e6d5b5afa4156189c56c14f25d895",
   "faust-modules/faustlib/ResonatorOscillatorRS.dsp": "7b10a9ae25d5ccffe1bfc18a5106b87e93238b9d",
   "faust-modules/faustlib/ReverbTank.dsp": "fe65c4812af5b7acb42d12a0f98cec0f22c9f464",
-  "faust-modules/faustlib/RMSLevel.dsp": "5bb80f8eeae3baec8a60304794804fbb28bbc98c",
+  "faust-modules/faustlib/RMSLevel.dsp": "c24e72f7beb7f32f4059af94d6a5adb66072d861",
   "faust-modules/faustlib/RussianBell.dsp": "1c619d1d084376b9b6554ece651ed80ae30f7259",
   "faust-modules/faustlib/SallenKeyFilter.dsp": "2c0f850c78915ecfcfab61792a59d54c8b944dfe",
   "faust-modules/faustlib/SawtoothOscillator.dsp": "0f2b914ed5574c5d577e5e46113f4c2d2aedb8cf",
   "faust-modules/faustlib/SawTrombone.dsp": "657f4acfdb063a7f8ca32c95e201a9f0df123da9",
-  "faust-modules/faustlib/SpectralCentroid.dsp": "9a759f90c3a25b8f77b84f38f915f993b72184b6",
+  "faust-modules/faustlib/SpectralCentroid.dsp": "f3c67f6e3df8a95347d724a6c0abbf884c674327",
   "faust-modules/faustlib/SpectralLevel.dsp": "edd6f1a406db6dbc6c9859cbb953a4d8297c38fc",
   "faust-modules/faustlib/SpectralTilt.dsp": "c7006ba3a24b5230cd3b9db5353fbde41000f3c8",
   "faust-modules/faustlib/SpringReverb.dsp": "3004da10a2d9ff0c2b0a59a8e5b336566db95bb4",
@@ -149,7 +149,7 @@
   "faust-modules/faustlib/Wah4.dsp": "88c74200fc1cf5f0ed3e103ad7a989cf09913b72",
   "faust-modules/faustlib/Wavefolder.dsp": "716180bbb68abb33c5b1497f06ad9bf6374094f8",
   "faust-modules/faustlib/Waveshaper.dsp": "ceb4334ba70dbeac5b1e3cd782e0f45764f19858",
-  "faust-modules/faustlib/ZeroCrossings.dsp": "8f8deb888466a70abce2bf122c8350d153f8e235",
+  "faust-modules/faustlib/ZeroCrossings.dsp": "0236f10847b11630ef2cd960d7d03b4e5ae7d7e6",
   "faust-modules/faustlib/ZitaLight.dsp": "5071b7269ac8d2ae75c85cbfae510ce46fcc3f04",
   "faust-modules/generators/Kisana.dsp": "4ddbdc5804a85bd6e14a27205ed42dbb9090dcee",
   "faust-modules/generators/SAtonalSoftHarp.dsp": "af846fb449b138d4f622d2d9dd891848eb3a6511",
@@ -281,6 +281,10 @@
    "path": "faust-modules/modular/SampleHold.dsp",
    "until": "3.8.0"
   },
+  "2461c36fc153c457592fc2b96da9b9d25cf27487": {
+   "path": "faust-modules/display/Value.dsp",
+   "until": "3.77.3"
+  },
   "25181d7046d60b741232f3b8de137ff15b0d3c5f": {
    "path": "faust-modules/modular/Sequencer.dsp",
    "until": "3.7.0"
@@ -317,6 +321,10 @@
    "path": "faust-modules/combined/TibetanBowlMulti.dsp",
    "until": "3.6.0"
   },
+  "4c209c3251737eaca0f23a054d05a7fcca7e03b8": {
+   "path": "faust-modules/display/Level.dsp",
+   "until": "3.77.3"
+  },
   "53d931590fc471582c563be46235c37944d70d7a": {
    "path": "faust-modules/generators/SNoiseS.dsp",
    "until": "3.6.0"
@@ -328,6 +336,10 @@
   "57f5436a5ced9774c67a91639dc1674b41e84938": {
    "path": "faust-modules/faustlib/FormantVoice.dsp",
    "until": "3.21.0"
+  },
+  "5bb80f8eeae3baec8a60304794804fbb28bbc98c": {
+   "path": "faust-modules/faustlib/RMSLevel.dsp",
+   "until": "3.77.3"
   },
   "5e58eaeb0ad3de8d61574f3d508ecc4641d0146f": {
    "path": "faust-modules/modular/Offset.dsp",
@@ -425,6 +437,10 @@
    "path": "faust-modules/modular/VCO.dsp",
    "until": "3.7.0"
   },
+  "8f8deb888466a70abce2bf122c8350d153f8e235": {
+   "path": "faust-modules/faustlib/ZeroCrossings.dsp",
+   "until": "3.77.3"
+  },
   "932e9d33820d84b44f55425e40b7d461ce4421f0": {
    "path": "faust-modules/display/Spectrum.dsp",
    "until": "3.16.0"
@@ -432,6 +448,10 @@
   "974c6ff653427547328e5ecbec0b3fea2c6ae0c2": {
    "path": "faust-modules/modular/LFO.dsp",
    "until": "3.8.0"
+  },
+  "9a759f90c3a25b8f77b84f38f915f993b72184b6": {
+   "path": "faust-modules/faustlib/SpectralCentroid.dsp",
+   "until": "3.77.3"
   },
   "9c7db9827978fb811423c368fe26a931e6b9da85": {
    "path": "faust-modules/modular/LFO.dsp",
@@ -448,6 +468,10 @@
   "b10fecd7c9a756558e1741e91d7e1cfee0ae3d31": {
    "path": "faust-modules/modular/Sequencer.dsp",
    "until": "3.8.0"
+  },
+  "b21e230d1f95b62eac3e53acecb40147175e5e5b": {
+   "path": "faust-modules/display/StereoLevel.dsp",
+   "until": "3.77.3"
   },
   "b35102cf52a2eb77ea42c577945fdd6cad845a98": {
    "path": "faust-modules/modular/LFO.dsp",

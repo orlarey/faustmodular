@@ -47,6 +47,7 @@ export class Meter {
     private fLeds = 0;
     private fCount = -1;
     private fValue = NaN;
+    scaled = true;                      // without it, only the glass is drawn (model/CompactBars.ts)
 
     constructor(private readonly min: number, private readonly max: number, private readonly dB: boolean, private readonly vertical: boolean) {
         this.element.className = "bar-track";
@@ -55,10 +56,15 @@ export class Meter {
     // The body of the meter: a vertical one is as wide on both sides of its glass, which is on its axis.
     size(): { width: number; height: number; axis: number } {
         if (!this.vertical) return { width: 220, height: GLASS + 18, axis: GLASS / 2 };
+        const scale = this.numbers();
+        return { width: GLASS + 2 * scale, height: 170, axis: 85 };
+    }
+
+    // The width of the scale of a vertical one, beside its glass.
+    numbers(): number {
         const shown = [this.min, this.max, ...(this.dB ? (this.min < -10 ? [-10] : []) : [(this.min + this.max) / 2])];
         const signs = shown.some((v) => this.signed(v)) ? SIGN + 2 : 0;
-        const scale = Math.ceil(MARK + signs + Math.max(...shown.map((v) => textWidth(number(v)))) + 1);
-        return { width: GLASS + 2 * scale, height: 170, axis: 85 };
+        return Math.ceil(MARK + signs + Math.max(...shown.map((v) => textWidth(number(v)))) + 1);
     }
 
     private signed(v: number): boolean {
@@ -110,7 +116,7 @@ export class Meter {
         const glass = this.vertical ? `x="${left}" y="0" width="${GLASS}" height="${total}"` : `x="0" y="0" width="${total}" height="${GLASS}"`;
         const inner = this.vertical ? `x="${left + 1}" y="1" width="${GLASS - 2}" height="${total - 2}"` : `x="1" y="1" width="${total - 2}" height="${GLASS - 2}"`;
         const svg = (name: string, body: string) => `<svg class="${name}" width="${width}" height="${height}">${body}</svg>`;
-        this.element.innerHTML = svg("bar-glass", `<rect ${glass} rx="3" fill="#4a4b50"/><rect ${inner} rx="2.5" fill="#09090a"/>${off}${this.scale(inside, left, total, width)}`) + svg("bar-fill", on);
+        this.element.innerHTML = svg("bar-glass", `<rect ${glass} rx="3" fill="#4a4b50"/><rect ${inner} rx="2.5" fill="#09090a"/>${off}${this.scaled ? this.scale(inside, left, total, width) : ""}`) + svg("bar-fill", on);
         this.fLit = this.element.querySelector(".bar-fill");
         this.fCount = -1;
         this.set(this.fValue);
