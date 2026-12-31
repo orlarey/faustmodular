@@ -57,7 +57,7 @@ Il découle de N3 que deux canaux qui reçoivent le même son donnent le même s
 
 Un module peut avoir plusieurs canaux si son programme a **une entrée et une sortie**, sans compter les prises des modulations. Il ne doit déclarer ni `sync`, ni `microphone`, ni `speakers`, ni `display`.
 
-Dans la bibliothèque, 76 modules sur 238 ont une entrée et une sortie. Scope, qui dessine un seul signal (`declare display`), est écarté. Il en reste **75** : échos, filtres, réverbérations, distorsions, mais aussi VCA, VCF, Slew, Quantizer et ADSR.
+Dans la bibliothèque, 76 modules sur 238 ont une entrée et une sortie. Scope, qui dessine un seul signal (`graph`), est écarté. Il en reste **75** : échos, filtres, réverbérations, distorsions, mais aussi VCA, VCF, Slew, Quantizer et ADSR.
 
 # Les boutons
 

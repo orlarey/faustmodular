@@ -69,7 +69,7 @@ Le panneau d'un module moins haut que H est **étendu vers le bas**. Ses réglag
 
 Le module mᵢ est placé à la distance w₁ + … + wᵢ₋₁ du bord gauche de la partie utile, où wⱼ est la largeur du module mⱼ.
 
-**La hauteur naturelle change** quand le code du module est modifié, quand le Scope change de vue ou de taille, quand le module passe en Orbit, ou quand on le minimise. Le rack recalcule alors sa hauteur et les places de ses modules. Son coin supérieur gauche ne bouge pas.
+**La hauteur naturelle change** quand le code du module est modifié, quand l'écran d'un Scope change de taille, quand le module passe en Orbit, ou quand on le minimise. Le rack recalcule alors sa hauteur et les places de ses modules. Son coin supérieur gauche ne bouge pas.
 
 **Ce que donne le minimum de 480.** Sur les 236 modules livrés avec faustmodular 3.71.0, mesurés dans Chromium, 179 (76 %) tiennent dans 480 pixels. Un rack fait de ces modules a la hauteur minimale, et ces racks s'empilent. Dans les familles les plus utiles en rack, six modules dépassent :
 
@@ -262,7 +262,7 @@ Le document et le fichier exporté (`.jfaust`) reçoivent une table `racks` :
 - [ ] Un module de 219 pixels (VCA) et un de 865 (Sequencer) ont la même hauteur à l'écran dans un rack.
 - [ ] Les prises de deux modules étendus, à une prise chacun, sont à la même hauteur au pixel près.
 - [ ] Ajouter Sequencer à un rack de hauteur 480 porte sa hauteur à celle de Sequencer ; l'enlever la ramène à 480.
-- [ ] Changer la vue d'un Scope dans un rack recalcule la hauteur, et ses voisins se déplacent sans se recouvrir.
+- [ ] Changer la taille de l'écran d'un Scope dans un rack recalcule la hauteur, et ses voisins se déplacent sans se recouvrir.
 - [ ] Glisser un module entre deux autres, le changer de place, le sortir : l'ordre, les places et les câbles sont justes à chaque fois.
 - [ ] Un module sorti du rack retrouve exactement sa hauteur et sa largeur naturelles.
 - [ ] Défaire un rack : aucun module ne recouvre son voisin.

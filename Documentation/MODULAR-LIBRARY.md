@@ -159,7 +159,7 @@ S&H ASR	échantillonneur et registre à décalage	Shift Register (3.67.0)
 Quantizer	quantificateur de hauteur	Quantizer
 Split, Merge, Sum, Viz	câbles polyphoniques	sans objet : faustmodular n'a pas de câbles polyphoniques
 Mid/Side	codage milieu et côtés	Mid Side (3.67.0) ; StereoWidth (multicanal)
-Scope	oscilloscope, mode X-Y	Scope (forme d'onde ou spectre) ; le mode X-Y serait un affichage de plus (declare display "xy")
+Scope	oscilloscope, mode X-Y	Scope (forme d'onde ou spectre) ; le mode X-Y demanderait un affichage de deux signaux, que graph n'a pas
 ```
 
 **La série de 3.64.0** ajoute onze modules à `public/faust-modules/modular/` :

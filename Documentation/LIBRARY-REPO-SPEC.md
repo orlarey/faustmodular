@@ -67,7 +67,7 @@ Il n'y a donc aujourd'hui que **deux modules natifs**, et ils sont propres à ch
 
 ```tsv
 Module	Ce qui est en Faust	Ce que fait l'application
-Scope (display/Scope.dsp), et tout module qui déclare declare display	le passage du signal (process = _), et les réglages : vue, durée, seuil, échelle	elle dessine l'oscilloscope ou le spectre de la sortie, avec un AnalyserNode (src/Modules/Displays.ts)
+Scope (display/Scope.dsp), et tout module qui contient graph("label", N, min, max)	le passage du signal, les réglages, et la capture des N valeurs : déclenchement, durée, enveloppe	elle lit les valeurs et les dessine, en oscilloscope ou en spectre (src/Modules/GraphDisplay.ts)
 Level, StereoLevel, Value (display/)	la mesure, par des bargraphs	elle affiche les bargraphs, comme pour tout module
 MIDI to CV (modular/MidiCV.dsp)	la tension de hauteur, la porte, la vélocité, à partir de widgets cachés	elle écoute Web MIDI et règle ces widgets, reconnus par leurs métadonnées [midicv:…] (src/midi/MidiModules.ts)
 MIDI Clock (modular/MidiClock.dsp)	les pas et la remise à zéro, à partir de widgets cachés	elle suit l'horloge MIDI et règle ces widgets ([midiclock:…], src/midi/ClockFollower.ts)
@@ -85,7 +85,8 @@ Un **service** est ce qu'un module Faust demande à l'application, par une méta
 
 ```tsv
 Service	Métadonnée	Ce que fait l'application	Si elle ne le connaît pas
-display	declare display "scope" ou "spectrum"	elle dessine un oscilloscope ou un spectre de la sortie	le module passe le signal, sans affichage
+graph	graph("label", N, min, max), avec [style:wave] ou [style:spectrum], et [span:…], [level:…] qui nomment un réglage à suivre	elle dessine les valeurs captées par le programme, ou le spectre du signal	un compilateur sans graph refuse le module
+display	declare display "scope" ou "spectrum" (Scope jusqu'à 3.79.1)	elle dessine un oscilloscope ou un spectre de la sortie	le module passe le signal, sans affichage
 bargraph	hbargraph, vbargraph	elle affiche la barre et la valeur	—
 midicv	[midicv:note], [midicv:gate]… sur des widgets cachés	elle règle les widgets à partir des notes MIDI	le module reste silencieux
 midiclock	[midiclock:step], [midiclock:reset]…	elle règle les widgets à partir de l'horloge MIDI	le module ne reçoit pas d'horloge

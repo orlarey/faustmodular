@@ -1,13 +1,20 @@
 # Changelog
 
-## Unreleased
+## 3.80.0 (2026-12-31)
 
 - **The light of a modulated setting stays in place** (`Documentation/MODULATION-FEEDBACK-SPEC.md`): it goes from the last trough of the
   value to its last peak, for a slow signal as for a fast one, so that the smallest and the largest value can be read. The point is at the
   current value. It starts again when the setting, the depth or a cable is changed, and closes after 12 s without a movement.
 - **One hidden bargraph per modulation**, instead of three: the interface finds the extremes (`src/model/ModulationLight.ts`). What the light
   of 20 settings adds to the computation goes from 2.1 to 0.4 ms per second of sound.
-- faustwasm 0.25.1-exp.5: the bargraphs are computed once per block, and reported with the range of their values.
+- **Scope is made by its program**, with the new primitive `graph("label", N, min, max)`: a tab for the waveform, a tab for the spectrum,
+  in place of the View menu. An image starts exactly on the crossing of the threshold; a long one shows the extent of the signal, and
+  stands still. The interface draws any `graph` of a module (`src/Modules/GraphDisplay.ts`): `[style:wave]` or `[style:spectrum]`, with
+  the settings named by `[span:…]` (a duration in ms) and `[level:…]`. The scenes made with the former Scope work as before.
+- **The audio starts with the first click, touch or key in the page** (`src/audio/StartOnGesture.ts`): with a mouse, it stayed silent in a
+  browser that did not know the site yet.
+- The Faust circuits of the modulations are documented one by one, with their bargraphs.
+- faustwasm 0.25.1-exp.6: `graph`; the bargraphs are computed once per block, and reported with the range of their values.
 - **A setting that acts neither on an output nor on a bargraph disappears** from the interface of a module (new rule of the compiler). A
   hidden bargraph observes those that the application reads itself (Scope, MIDI to CV), and the buttons and checkboxes driven by a cable.
   The documents are not changed: the past versions of Scope and MIDI to CV that they keep are completed when they are compiled
