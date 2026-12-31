@@ -1459,6 +1459,23 @@ li.libraryFamily.selected {
 	background:
 		linear-gradient(135deg, transparent 0 55%, var(--fp-accent-border) 55% 62%, transparent 62% 72%, var(--fp-accent-border) 72% 79%, transparent 79%);
 }
+/* the axis of the frequencies of a spectrum (log, lin), under the strongest peak */
+.display-scale {
+	position: absolute;
+	right: 4px;
+	top: 26px;
+	padding: 1px 4px;
+	border: none;
+	border-radius: 3px;
+	background: transparent;
+	color: rgba(255, 255, 255, 0.45);
+	font: 10px system-ui, sans-serif;
+	cursor: pointer;
+}
+.display-scale:hover {
+	background: rgba(255, 255, 255, 0.12);
+	color: #fff;
+}
 .display-grip:hover {
 	background:
 		linear-gradient(135deg, transparent 0 55%, var(--fp-accent) 55% 62%, transparent 62% 72%, var(--fp-accent) 72% 79%, transparent 79%);

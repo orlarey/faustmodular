@@ -14,12 +14,13 @@ const now = (file: string) => fs.readFileSync(path.join(root, "public/faust-modu
 const past = (commit: string, file: string) => execFileSync("git", ["-C", root, "show", `${commit}:public/faust-modules/${file}`], { encoding: "utf8" });
 const labels = async (code: string) => listWidgets((await compileJson("m", code)).ui).map((w) => w.label);
 
+const WAVEFORM = ["Time", "Trigger", "Slope", "Threshold"];
 const SCOPE = ["View", "Time", "Trigger", "Slope", "Threshold", "Scale", "Width", "Height"];
 const MIDI = ["Channel", "Priority", "Legato"];
 
 describe("settings read by the application", () => {
     it("are in the interface of the current modules, whose code is compiled as it is", async () => {
-        for (const [file, settings] of [["display/Scope.dsp", SCOPE], ["modular/MidiCV.dsp", MIDI]] as const) {
+        for (const [file, settings] of [["display/Scope.dsp", WAVEFORM], ["modular/MidiCV.dsp", MIDI]] as const) {
             const code = wrapModuleCode("M", now(file));
             expect(withObservedSettings(code)).toBe(code);
             expect(await labels(code)).toEqual(expect.arrayContaining([...settings]));

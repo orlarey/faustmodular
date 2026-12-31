@@ -256,18 +256,32 @@ function parseChannels(m: Json, where: string): number {
     return m.channels as number;
 }
 
-// How a module is shown: { orbit: { width, height, state? } }.
+// How a module is shown: { orbit: { width, height, state? }, graphs: { address: { width?, height?, scale? } }, tabs: { address: index } }.
 export function parseView(value: unknown, where: string): ModuleViewSettings {
     const view = expectObject(value, where);
-    if (view.orbit === undefined) return {};
-    const orbit = expectObject(view.orbit, `${where}.orbit`);
-    return {
-        orbit: {
+    const settings: ModuleViewSettings = {};
+    if (view.orbit !== undefined) {
+        const orbit = expectObject(view.orbit, `${where}.orbit`);
+        settings.orbit = {
             width: expectNumber(orbit.width, `${where}.orbit.width`),
             height: expectNumber(orbit.height, `${where}.orbit.height`),
             ...(orbit.state === undefined ? {} : { state: orbit.state }),
-        },
-    };
+        };
+    }
+    if (view.graphs !== undefined) {
+        settings.graphs = Object.fromEntries(Object.entries(expectObject(view.graphs, `${where}.graphs`)).map(([address, v]) => {
+            const at = `${where}.graphs[${address}]`, look = expectObject(v, at);
+            return [address, {
+                ...(look.width === undefined ? {} : { width: expectNumber(look.width, `${at}.width`) }),
+                ...(look.height === undefined ? {} : { height: expectNumber(look.height, `${at}.height`) }),
+                ...(look.scale === "linear" ? { scale: "linear" as const } : {}),
+            }];
+        }));
+    }
+    if (view.tabs !== undefined) {
+        settings.tabs = Object.fromEntries(Object.entries(expectObject(view.tabs, `${where}.tabs`)).map(([key, v]) => [key, expectNumber(v, `${where}.tabs[${key}]`)]));
+    }
+    return settings;
 }
 
 /******************** VALIDATION HELPERS ********************/

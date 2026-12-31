@@ -95,7 +95,7 @@ describe("the height of a rack", () => {
         expect(frame).toEqual({ x: 100, y: 100, width: x - 100 + FREE + POST, height: BAR + H + RAIL });
     }, 60_000);
 
-    it("follows the tallest module, and the view of a Scope; a module out of it is as before", async () => {
+    it("follows the tallest module, and the size of the display of a Scope; a module out of it is as before", async () => {
         const natural = await box(ids.VCA);
         const rack = await make([ids.VCA, ids.VCF]);
         const [scope, tall] = await page.evaluate(async () => {
@@ -115,20 +115,18 @@ describe("the height of a rack", () => {
         await page.evaluate((id) => (globalThis as any).faustPlayground.scene.getModuleById(id).deleteModule(), tall);
         await settled();
         expect((await box(ids.VCA)).height).toBe(H);
-        // the Scope: taller than 480 with the settings of the waveform, not with those of the spectrum
+        // the Scope: taller than 480, whatever its tab; its display, 60 pixels taller
         await insert(scope);
         expect(wave).toBeGreaterThan(H);
         expect((await box(ids.VCA)).height).toBe(wave);
         await page.evaluate((id) => {
             const m = (globalThis as any).faustPlayground.scene.getModuleById(id);
-            const select = m.moduleView.fModuleContainer.querySelector("select") as HTMLSelectElement;
-            select.selectedIndex = 1;
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-            select.dispatchEvent(new Event("input", { bubbles: true }));
+            m.moduleView.fModuleContainer.querySelectorAll(".ui-tab")[1].click();
+            m.setGraphLooks({ "/View/Waveform/Waveform": { height: 200 } });
         }, scope);
         await page.waitForTimeout(300);
-        expect((await box(ids.VCA)).height).toBe(H);
-        expect((await box(scope)).height).toBe(H);
+        expect((await box(ids.VCA)).height).toBe(wave + 60);
+        expect((await box(scope)).height).toBe(wave + 60);
         await page.evaluate((id) => (globalThis as any).faustPlayground.scene.racks.remove([id]), ids.VCA);
         const free = await box(ids.VCA);
         expect([free.width, free.height]).toEqual([natural.width, natural.height]);

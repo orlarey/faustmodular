@@ -430,11 +430,11 @@ export class Scene {
                 var depth = parseFloat(remembered[address]);
                 if (!(address in params) && isDepthAddress(address) && !isNaN(depth) && depth != defaultDepthAt(address)) params[address] = depth;
             }
-            var orbit = module?.orbitSettings();
+            var view = module?.viewSettings(false);
             snapshot.modules.push({
                 id: state.id, name: state.name, code: state.code, ...this.storedPlace(state), numInputs: state.numInputs, ...(state.channels > 1 ? { channels: state.channels } : {}), params,
                 modulations: state.modulations.map((m) => ({ widget: m.widget, spec: m.spec })),
-                ...(orbit ? { view: { orbit: { width: orbit.width, height: orbit.height } } } : {}),
+                ...(view ? { view } : {}),
             });
         }
         // in the order of the ids: a module created again (undo of a removal) is not at the same place in the patch
@@ -523,7 +523,8 @@ export class Scene {
     private restoreView(module: ModuleClass, view: ModuleViewSettings | undefined): void {
         var orbit = view?.orbit;
         module.setOrbit(orbit ? { width: orbit.width, height: orbit.height } : null);
-        this.patch.updateModule(module.moduleId, { view: orbit ? { orbit: { width: orbit.width, height: orbit.height } } : undefined });
+        module.setGraphLooks(view?.graphs);
+        this.patch.updateModule(module.moduleId, { view: module.viewSettings(false) });
     }
 
     /*********************** ORBIT INTERFACE ***************************/
@@ -536,17 +537,16 @@ export class Scene {
         var classic = modules.every((m) => m.orbit);
         for (var module of modules) {
             module.setOrbit(classic ? null : { width: ORBIT_SIZE.width, height: ORBIT_SIZE.height });
-            this.orbitChanged(module);
+            this.viewChanged(module);
         }
     }
 
-    // The Orbit of a module shown, hidden or resized (the patch, so the history), or the layout of its
-    // points changed (saved with the document, not recorded by the history).
-    orbitChanged(module: ModuleClass): void {
+    // The Orbit of a module shown, hidden or resized, or the look of one of its graphs (the patch, so the history), or the
+    // layout of the points of its Orbit (saved with the document, not recorded by the history).
+    viewChanged(module: ModuleClass): void {
         var state = this.patch.getModule(module.moduleId);
         if (!state) return;
-        var settings = module.orbitSettings();
-        var view: ModuleViewSettings | undefined = settings ? { orbit: { width: settings.width, height: settings.height } } : undefined;
+        var view = module.viewSettings(false);
         if (JSON.stringify(state.view ?? null) != JSON.stringify(view ?? null)) {
             this.patch.updateModule(module.moduleId, { view });
         } else {
@@ -822,7 +822,7 @@ export class Scene {
                 params,
                 acc,
                 factory: isPrecompiled ? this.exportFactory(module.moduleFaust.factory) : undefined,
-                view: module.orbit ? { orbit: module.orbitSettings()! } : undefined,
+                view: module.viewSettings(true),
             });
         }
     }
@@ -870,8 +870,8 @@ export class Scene {
             });
             var file: ModuleFileV2 = { ...base, name: module.moduleFaust.getName(), code: module.moduleFaust.getSource(), ...this.storedPlace(state), params, acc };
             if (state.modulations.length > 0) file.modulations = state.modulations.map((m) => ({ widget: m.widget, ...m.spec }));
-            var orbitSettings = module.orbitSettings();
-            if (orbitSettings) file.view = { orbit: orbitSettings };
+            var view = module.viewSettings(true);
+            if (view) file.view = view;
             modules.push(file);
         }
         var racks = this.racks.list();
@@ -2319,14 +2319,15 @@ export class Scene {
         }
         module.recallInterfaceParams();
         module.setFaustInterfaceControles();
+        module.setGraphLooks(description.view?.graphs);
+        module.setSavedTabs(description.view?.tabs);
         module.createFaustInterface();
         this.addModule(module, modulations.map((m) => ({ widget: m.widget, spec: m.spec })), keepId ? description.id : undefined, description.stopped, description.channels);
         this.recallAccValues(description.acc, module);
         var orbit = description.view?.orbit;
-        if (orbit && module.setOrbit(orbit)) {
-            this.patch.updateModule(module.moduleId, { view: { orbit: { width: orbit.width, height: orbit.height } } });
-            this.patchView.refreshModule(module.moduleId);
-        }
+        var shown = orbit !== undefined && module.setOrbit(orbit);
+        if (module.viewSettings(false)) this.patch.updateModule(module.moduleId, { view: module.viewSettings(false) });
+        if (shown) this.patchView.refreshModule(module.moduleId);
         await this.retargetModulations(module);
         return module;
     }

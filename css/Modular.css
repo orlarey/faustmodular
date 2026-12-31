@@ -321,7 +321,7 @@
 .placed .control-group .label, .placed .control-group .value, .placed .control-group svg.knob, .placed .fader,
 .placed .control-group input[type="range"], .placed .control-group.control-button input[type="button"],
 .placed .control-group .led, .placed .control-group .entry-box, .placed .control-group select.choice-menu,
-.placed .control-group .choice-radios, .placed .control-group .bar-track, .placed > .display-frame,
+.placed .control-group .choice-radios, .placed .control-group .bar-track, .placed .display-frame,
 .placed .ui-group-label, .placed .ui-tabs, .placed .ui-plate {
 	position: absolute;
 	box-sizing: border-box;
@@ -341,7 +341,7 @@
 	display: contents;
 }
 .placed.measuring .control-group .label, .placed.measuring .control-group .value, .placed.measuring .entry-box,
-.placed.measuring select.choice-menu, .placed.measuring .choice-radios, .placed.measuring > .display-frame,
+.placed.measuring select.choice-menu, .placed.measuring .choice-radios, .placed.measuring .display-frame,
 .placed.measuring .ui-group-label, .placed.measuring .ui-tabs {
 	width: max-content !important;
 	height: auto !important;

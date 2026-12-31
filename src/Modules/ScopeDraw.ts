@@ -132,7 +132,8 @@ export function drawScopeGrid(g: CanvasRenderingContext2D, width: number, height
 // y of a sample value in [-1, 1]: 0.45 of the height on each side (faustcode).
 export const yOfSample = (v: number, height: number) => (0.5 - Math.max(-1, Math.min(1, v)) * 0.45) * height;
 
-export function drawWave(g: CanvasRenderingContext2D, width: number, height: number, data: ArrayLike<number>, colors: Colors, threshold: number | null): void {
+// `total`: the number of values the width stands for, when `data` has only the first ones.
+export function drawWave(g: CanvasRenderingContext2D, width: number, height: number, data: ArrayLike<number>, colors: Colors, threshold: number | null, total: number = data.length): void {
     drawScopeGrid(g, width, height, colors);
     if (threshold !== null) {
         g.strokeStyle = "rgba(255, 255, 255, 0.2)";
@@ -147,7 +148,7 @@ export function drawWave(g: CanvasRenderingContext2D, width: number, height: num
     g.lineWidth = 1.5;
     g.beginPath();
     for (let i = 0; i < data.length; i++) {
-        const x = (i / Math.max(1, data.length - 1)) * width, y = yOfSample(data[i], height);
+        const x = (i / Math.max(1, total - 1)) * width, y = yOfSample(data[i], height);
         if (i == 0) g.moveTo(x, y); else g.lineTo(x, y);
     }
     g.stroke();

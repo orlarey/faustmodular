@@ -14,9 +14,13 @@ export const MAX_MODULE_CHANNELS = 8;
 
 const DISPLAY = /(?:^|[{;])[ \t]*declare\s+display\s/m;
 
+// two graphs of the same name cannot be in a program, and which channel to look at is not decided
+const GRAPH = /\bgraph\s*\(/;
+const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "");
+
 // Whether a program of this code, with these audio ports for one channel, may have several.
 export function canHaveChannels(code: string, inputs: number, outputs: number): boolean {
-    return inputs == 1 && outputs == 1 && syncInputs(code).length == 0 && microphoneInputs(code) == 0 && speakerOutputs(code) == 0 && !DISPLAY.test(code);
+    return inputs == 1 && outputs == 1 && syncInputs(code).length == 0 && microphoneInputs(code) == 0 && speakerOutputs(code) == 0 && !DISPLAY.test(code) && !GRAPH.test(withoutComments(code));
 }
 
 // The same of a module of a patch, whatever its channels.

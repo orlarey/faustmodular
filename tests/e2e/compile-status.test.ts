@@ -70,10 +70,7 @@ describe("the Scope", () => {
         const code = fs.readFileSync(path.resolve(__dirname, "../../public/faust-modules/display/Scope.dsp"), "utf8");
         const shown = async (view: number) => {
             await page.evaluate((view) => {
-                const m = (globalThis as any).scope;
-                const c = m.moduleControles.find((c: any) => c.itemParam.label == "View");
-                m.moduleFaust.getDSP().setParamValue(c.itemParam.address, view);
-                c.value = String(view);
+                ((globalThis as any).scope.moduleView.fModuleContainer.querySelectorAll(".ui-tab")[view] as HTMLElement).click();
             }, view);
             await page.waitForTimeout(300);
             return page.evaluate(() => [...(globalThis as any).scope.moduleView.fModuleContainer.querySelectorAll(".control-group")]
@@ -81,7 +78,7 @@ describe("the Scope", () => {
                 .map((e: any) => e.querySelector(".label").textContent));
         };
         await page.evaluate(async (code) => { (globalThis as any).scope = await (globalThis as any).faustPlayground.scene.addModuleFromCode("Scope", code, { x: 500, y: 150 }) }, code);
-        expect(await shown(0)).toEqual(["View", "Time", "Trigger", "Slope", "Threshold"]);
-        expect(await shown(1)).toEqual(["View", "Scale"]);
+        expect(await shown(0)).toEqual(["Time", "Trigger", "Slope", "Threshold"]);
+        expect(await shown(1)).toEqual([]);
     }, 60_000);
 });

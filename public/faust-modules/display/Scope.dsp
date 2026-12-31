@@ -1,31 +1,70 @@
 declare name "Scope";
 declare author "GRAME";
-declare display "scope";
 
 /* =============== DESCRIPTION ================
 
 - Oscilloscope and spectrum analyser, inserted anywhere: the signal goes through unchanged
-- View: the waveform, or the spectrum
-- Waveform: Time is the duration shown (1 ms to 5 s, in [-1, 1]), triggered on a crossing of the
-  Threshold (Slope: rising or falling; Trigger auto: the signal is shown even without a crossing,
-  normal: the last image stays); long durations are swept as on an oscilloscope, from the crossing
-  (a tenth before it), and the image stays until the next one: an envelope at 60 bpm, seen over
-  900 ms, stands still
+- Waveform: Time is the duration shown (1 ms to 5 s, in [-1, 1]). An image starts on a crossing of the
+  Threshold (Slope: rising or falling; Trigger auto: also without a crossing, normal: the last image
+  stays); beyond 1024 samples it starts a tenth before the crossing and shows the extent of the signal,
+  and it stays until the next one: an envelope at 60 bpm, seen over 900 ms, stands still
 - Spectrum: in dB of a sine (0 dB: a sine at full scale), on a logarithmic axis with a line per
-  semitone (Scale: log) or a linear one; the strongest peak is written (frequency, note, level)
+  semitone, or a linear one (log, lin); the strongest peak is written (frequency, note, level)
 - The corner at the bottom right resizes the display
 
 */
 
-// the widgets are read by the display: a hidden bargraph observes them, so that they stay in the interface
-process = attach(_, view + time + trigger + slope + threshold + scale + width + height : hbargraph("[8]Settings[hidden:1]", 0, 10000));
+import("stdfaust.lib");
 
-view = hslider("[0]View[style:menu{'waveform':0;'spectrum':1}]", 0, 0, 1, 1);
-time = hslider("[1]Time[unit:ms][scale:log]", 20, 1, 5000, 1);
-trigger = hslider("[2]Trigger[style:menu{'auto':0;'normal':1}]", 0, 0, 1, 1);
-slope = hslider("[3]Slope[style:menu{'rising':0;'falling':1}]", 0, 0, 1, 1);
-threshold = hslider("[4]Threshold", 0, -1, 1, 0.01);
-scale = hslider("[5]Scale[style:menu{'log':0;'linear':1}]", 0, 0, 1, 1);
-// the size of the display, set by its corner
-width = hslider("[6]Width[hidden:1]", 320, 160, 1600, 1);
-height = hslider("[7]Height[hidden:1]", 140, 80, 1000, 1);
+process = _ <: attach(_, tgroup("View", (wave, spectrum) :> _));
+
+spectrum = vgroup("[1]Spectrum", (1, _) : graph("[9]Spectrum[style:spectrum]", 1024, -1, 1));
+
+wave = vgroup("[0]Waveform", capture)
+with {
+    N = 1024;               // the values of an image
+    BEFORE = 102;           // those before the crossing, in a long image
+    samples = max(1, time * ma.SR / 1000);
+    long = samples > N;
+
+    // An image is made of consecutive samples or, when it is long, of two values for each of N/2 groups of
+    // samples: the smallest and the largest, in the order they came.
+    capture(x) = (tick, value, crossed, BEFORE * long, trigger == 0) : ondemand(image)
+    with {
+        rate = min(1, N / samples);
+        phase = (+(rate) : ma.frac) ~ _;
+        tick = phase < rate;
+        odd = (+(tick) : %(2)) ~ _;
+        end = tick & (odd | (long == 0));       // the last sample of a group
+        begin = 1 - (1 - end)';                 // the first one
+
+        group = groups(x, begin);
+        first = group : \(lo, hi, up).(select2(up, hi, lo));
+        last = group : \(lo, hi, up).(select2(up, lo, hi));
+        value = select2(end, last : hold(end), first);
+        crossed = end & (crossing : since(begin));
+        crossing = (above >= 0) & (above' < 0);
+        above = (x - threshold) * (1 - 2 * slope);
+    };
+    // the extent of the samples since the beginning of the group; up: the largest came after the smallest
+    groups(x, begin) = lo, hi, up
+    letrec {
+        'lo = select2(begin, min(lo, x), x);
+        'hi = select2(begin, max(hi, x), x);
+        'up = select2((begin == 0) & (x > hi), up & ((begin == 0) & (x < lo) == 0), 1);
+    };
+    hold(h, x) = select2(h, _, x) ~ _;
+    since(begin, c) = (*(1 - begin) : max(c)) ~ _;
+
+    image(x, crossed, before, auto) = (start, x@(before)) : graph("[9]Waveform[style:wave][span:Time][level:Threshold]", N, -1, 1)
+    with {
+        // auto: an image after the last crossing, and the time of another one without a crossing
+        start = crossed | (auto & (waited > 2 * N));
+        waited = (+(1) : *(1 - crossed)) ~ _;
+    };
+
+    time = hslider("[1]Time[unit:ms][scale:log]", 20, 1, 5000, 1);
+    trigger = hslider("[2]Trigger[style:menu{'auto':0;'normal':1}]", 0, 0, 1, 1);
+    slope = hslider("[3]Slope[style:menu{'rising':0;'falling':1}]", 0, 0, 1, 1);
+    threshold = hslider("[4]Threshold", 0, -1, 1, 0.01);
+};

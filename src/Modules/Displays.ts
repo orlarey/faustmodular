@@ -5,7 +5,10 @@
       the DSP reports (setOutputParamHandler of faustwasm). Any Faust module can measure what it wants:
       attach(_, an.rms_envelope_rect(0.05) : ba.linear2db : hbargraph("RMS[unit:dB]", -70, 0));
       They are alive at the end of a chain too, the output of the module free (tapOutput);
-    - an oscilloscope or a spectrum of its output, for a module that declares it:
+    - its graphs (graph("label", N, min, max)): an oscilloscope or a spectrum of a signal inside it, made by the
+      program (GraphDisplay.ts); that is how the Scope of the library is made;
+    - an oscilloscope or a spectrum of its output, for a module that declares it (before graph, the Scope of the
+      documents made up to 3.79.1):
       declare display "scope";   or   declare display "spectrum";
       Drawn as faustcode draws them (ScopeDraw.ts). The display reads the widgets of the module by their
       label: View (waveform 0, spectrum 1; without it, the declared display), Time (ms, 20 without
@@ -14,16 +17,19 @@
       its samples), Trigger (auto, normal), Slope
       (rising, falling), Threshold, Scale (log, linear), and Width and Height (the size of the display,
       set by the grip at its bottom right corner, so saved and undone with the module). The widgets
-      of the other view are hidden. The Scope module of the library (display/Scope.dsp) has them all;
-      a pass-through module (process = _;) can be put anywhere in a patch.
+      of the other view are hidden. A pass-through module (process = _;) can be
+      put anywhere in a patch.
 
     The displays are rebuilt with the interface of the module (recompilation), and stop when it is
     removed.
 */
 
 import { isCompact, shortValue } from "../model/CompactBars";
+import { isHidden } from "../model/UILayout";
 import { Meter, meters } from "../view/Meter";
-import { Colors, drawScopeGrid, drawSpectrum, drawWave, peakText, triggerIndex, yOfSample } from "./ScopeDraw";
+import { drawScopeGrid, drawSpectrum, drawWave, peakText, triggerIndex, yOfSample } from "./ScopeDraw";
+import { GraphDisplay, GraphHost, GraphItem, GraphNode, isGraph } from "./GraphDisplay";
+import { Drawing, Screen, SCREEN_SIZE } from "./Screen";
 
 interface UIItem {
     type: string;
@@ -90,6 +96,11 @@ function allBargraphs(ui: UIItem[]): UIItem[] {
     return found;
 }
 
+// The graphs shown: not those marked [hidden:1].
+export function graphsOf(ui: UIItem[]): GraphItem[] {
+    return ui.flatMap((i) => i.items ? graphsOf(i.items) : isGraph(i as any) && !isHidden(i) ? [i as unknown as GraphItem] : []);
+}
+
 // The part of the bar filled for a value: (value − min)/(max − min), in [0, 1].
 export function barFraction(value: number, min: number, max: number): number {
     if (!(max > min) || !Number.isFinite(value)) return 0;
@@ -106,6 +117,8 @@ export interface DisplayHost {
     setParam?(address: string, value: number): void;
     // what is shown (the view, the size of the canvas), at each frame: the interface is laid out again when it changes
     shown?(state: string): void;
+    // how the graphs are looked at, and the settings their drawing follows
+    graphs?: GraphHost;
 }
 
 // The widgets of the Scope module read by the display (by label, case ignored).
@@ -115,7 +128,6 @@ type ScopeWidget = typeof SCOPE_WIDGETS[number];
 const WAVE_ONLY: ScopeWidget[] = ["time", "trigger", "slope", "threshold"];
 const SPECTRUM_ONLY: ScopeWidget[] = ["scale"];
 
-const SIZE = { width: 320, height: 140, minWidth: 160, minHeight: 80, maxWidth: 1600, maxHeight: 1000 };
 const HOLD_MS = 20;            // a new triggered image at most every HOLD_MS (faustcode: holdoff)
 const FFT = 8192;              // the analyser: the spectrum, and the triggered waveform up to half of it
 const TAP_FFT = 32;             // the least size: the samples of this analyser are not read
@@ -213,8 +225,8 @@ export class Sweep {
 export class ModuleDisplays {
     private fBars: Bar[] = [];
     private fValues = new Map<string, number>();
-    private fCanvas: HTMLCanvasElement | null = null;
-    private fFrameBox: HTMLElement | null = null;
+    private fGraphs: GraphDisplay[] = [];
+    private fScreen: Screen | null = null;
     private fAnalyser: AnalyserNode | null = null;
 
     // The module shows a signal, by a canvas or by its bars (an analyser on its output): Web Audio computes
@@ -234,7 +246,6 @@ export class ModuleDisplays {
     private fLastWindow: Float32Array | null = null;    // the last triggered image (normal mode)
     private fLastTrigger = 0;
     private fView: "wave" | "spectrum" | null = null;
-    private fResizing = false;
 
     constructor(private fContainer: HTMLElement, private fNode: OutputNode, context: BaseAudioContext, private fHost: DisplayHost = {}) {
         const json = JSON.parse(fNode.getJSON());
@@ -244,8 +255,15 @@ export class ModuleDisplays {
             const address = findSlider(json.ui ?? [], name)?.address;
             if (address) this.fAddress.set(name, address);
         }
+        if (fHost.graphs) {
+            for (const item of graphsOf(json.ui ?? [])) {
+                const graph = new GraphDisplay(item, fNode as unknown as GraphNode, context.sampleRate, fHost.graphs);
+                (fHost.place?.(item.address!) ?? fContainer).appendChild(graph.screen.frame);
+                this.fGraphs.push(graph);
+            }
+        }
         if (this.fKind) this.addCanvas(context);
-        else if (this.fBars.length > 0) this.tapOutput(context, TAP_FFT);
+        else if (!this.empty) this.tapOutput(context, TAP_FFT);
         const hidden = allBargraphs(json.ui ?? []).length > this.fBars.length;
         if (this.fBars.length > 0 || (hidden && fHost.output)) {
             fNode.setOutputParamHandler?.((path, value, range) => {
@@ -253,11 +271,11 @@ export class ModuleDisplays {
                 fHost.output?.(path, value, range);
             });
         }
-        if (this.fBars.length > 0 || this.fKind) this.fFrame = requestAnimationFrame(() => this.draw());
+        if (!this.empty) this.fFrame = requestAnimationFrame(() => this.draw());
     }
 
     get empty(): boolean {
-        return this.fBars.length == 0 && !this.fKind;
+        return this.fBars.length == 0 && this.fGraphs.length == 0 && !this.fKind;
     }
 
     private addBar(item: UIItem): void {
@@ -293,21 +311,14 @@ export class ModuleDisplays {
     // The canvas in a frame with a grip at its bottom right corner: dragging it resizes the display
     // (and the module), the size is kept in the Width and Height widgets of the module (hidden).
     private addCanvas(context: BaseAudioContext): void {
-        const frame = document.createElement("div");
-        frame.className = "display-frame";
-        const canvas = document.createElement("canvas");
-        canvas.className = "display-canvas display-" + this.fKind;
-        frame.appendChild(canvas);
-        if (this.fAddress.has("width") && this.fAddress.has("height")) {
-            const grip = document.createElement("div");
-            grip.className = "display-grip";
-            frame.appendChild(grip);
-            this.attachGrip(grip, frame);
-        }
-        this.fContainer.appendChild(frame);
-        this.fElements.push(frame);
-        this.fCanvas = canvas;
-        this.fFrameBox = frame;
+        const sized = this.fAddress.has("width") && this.fAddress.has("height");
+        const screen = new Screen(this.fKind!, sized ? (width, height) => {
+            this.fHost.setParam?.(this.fAddress.get("width")!, width);
+            this.fHost.setParam?.(this.fAddress.get("height")!, height);
+        } : null);
+        this.fContainer.appendChild(screen.frame);
+        this.fElements.push(screen.frame);
+        this.fScreen = screen;
         this.applySize();
         const analyser = this.tapOutput(context, FFT);
         analyser.smoothingTimeConstant = 0.5;
@@ -329,46 +340,9 @@ export class ModuleDisplays {
         return analyser;
     }
 
-    private size(): { width: number; height: number } {
-        return { width: this.param("width", SIZE.width), height: this.param("height", SIZE.height) };
-    }
-
-    // The size of the widgets on the canvas (unless it is being resized).
+    // The size of the widgets on the canvas.
     private applySize(): void {
-        if (!this.fCanvas || this.fResizing) return;
-        const { width, height } = this.size();
-        const w = width + "px", h = height + "px";
-        if (this.fCanvas.style.width != w) this.fCanvas.style.width = w;
-        if (this.fCanvas.style.height != h) this.fCanvas.style.height = h;
-    }
-
-    private attachGrip(grip: HTMLElement, frame: HTMLElement): void {
-        grip.addEventListener("pointerdown", (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            grip.setPointerCapture(e.pointerId);
-            const canvas = this.fCanvas!;
-            // the stage is zoomed: screen pixels per CSS pixel
-            const scale = frame.getBoundingClientRect().width / Math.max(1, frame.offsetWidth);
-            const start = { x: e.clientX, y: e.clientY, width: canvas.offsetWidth, height: canvas.offsetHeight };
-            this.fResizing = true;
-            const clamp = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)));
-            const move = (m: PointerEvent) => {
-                canvas.style.width = clamp(start.width + (m.clientX - start.x) / scale, SIZE.minWidth, SIZE.maxWidth) + "px";
-                canvas.style.height = clamp(start.height + (m.clientY - start.y) / scale, SIZE.minHeight, SIZE.maxHeight) + "px";
-            };
-            const end = () => {
-                grip.removeEventListener("pointermove", move);
-                grip.removeEventListener("pointerup", end);
-                grip.removeEventListener("pointercancel", end);
-                this.fResizing = false;
-                this.fHost.setParam?.(this.fAddress.get("width")!, canvas.offsetWidth);
-                this.fHost.setParam?.(this.fAddress.get("height")!, canvas.offsetHeight);
-            };
-            grip.addEventListener("pointermove", move);
-            grip.addEventListener("pointerup", end);
-            grip.addEventListener("pointercancel", end);
-        });
+        this.fScreen?.setSize(this.param("width", SCREEN_SIZE.width), this.param("height", SCREEN_SIZE.height));
     }
 
     // The view: the View widget (waveform 0, spectrum 1) if any, else the declared display. The widgets
@@ -383,7 +357,7 @@ export class ModuleDisplays {
                 if (!address) continue;
                 this.fContainer.querySelector(`[data-widget="${CSS.escape(address)}"]`)?.classList.toggle("display-off", hide.has(name));
             }
-            this.fCanvas?.classList.toggle("display-spectrum", view == "spectrum");
+            this.fScreen?.canvas.classList.toggle("display-spectrum", view == "spectrum");
             this.fSweep = null;
             this.fLastWindow = null;
         }
@@ -407,41 +381,20 @@ export class ModuleDisplays {
             bar.meter.set(v);
             bar.value.textContent = bar.short ? shortValue(v) : (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + (bar.unit ? " " + bar.unit : "");
         }
-        if (this.fCanvas && this.fAnalyser) {
+        this.fGraphs.forEach((graph) => graph.draw());
+        if (this.fGraphs.length > 0) this.fHost.shown?.(this.fGraphs.map((graph) => graph.screen.size).join(" "));
+        if (this.fScreen && this.fAnalyser) {
             this.applySize();
-            const g = this.prepare();
+            const g = this.fScreen.prepare();
             if (g) {
                 if (this.view() == "spectrum") this.drawSpectrumView(g); else this.drawScope(g);
             }
-            this.fHost.shown?.(`${this.fView} ${this.fCanvas.style.width} ${this.fCanvas.style.height}`);
+            this.fHost.shown?.(`${this.fView} ${this.fScreen.size}`);
         }
         this.fFrame = requestAnimationFrame(() => this.draw());
     }
 
-    // The canvas at the pixels of the screen (zoom and device pixel ratio), the context in CSS pixels.
-    private prepare(): { g: CanvasRenderingContext2D; width: number; height: number } | null {
-        const canvas = this.fCanvas!;
-        // the drawing inside the border
-        const width = canvas.clientWidth, height = canvas.clientHeight;
-        if (width == 0 || height == 0) return null;
-        const scale = (canvas.getBoundingClientRect().width / Math.max(1, canvas.offsetWidth)) * (window.devicePixelRatio || 1);
-        const w = Math.round(width * scale), h = Math.round(height * scale);
-        if (canvas.width != w || canvas.height != h) {
-            canvas.width = w;
-            canvas.height = h;
-        }
-        const g = canvas.getContext("2d")!;
-        g.setTransform(w / width, 0, 0, h / height, 0, 0);
-        g.clearRect(0, 0, width, height);
-        return { g, width, height };
-    }
-
-    private colors(): Colors {
-        const style = getComputedStyle(this.fCanvas!);
-        return { line: style.getPropertyValue("--fp-accent").trim() || "#7af0c0", grid: "rgba(255, 255, 255, 0.08)", text: "rgba(255, 255, 255, 0.45)" };
-    }
-
-    private drawScope(c: { g: CanvasRenderingContext2D; width: number; height: number }): void {
+    private drawScope(c: Drawing): void {
         const analyser = this.fAnalyser!;
         const samples = Math.max(16, Math.round((this.param("time", 20) / 1000) * analyser.context.sampleRate));
         if (samples <= FFT / 2) this.drawTriggered(c, samples); else this.drawSweep(c, samples);
@@ -458,7 +411,7 @@ export class ModuleDisplays {
 
     // A window of the signal starting on a crossing of the threshold (Trigger auto: the last samples
     // when there is none; normal: the last image stays).
-    private drawTriggered(c: { g: CanvasRenderingContext2D; width: number; height: number }, shown: number): void {
+    private drawTriggered(c: Drawing, shown: number): void {
         this.analyserSize(FFT);
         const data = this.fTime!;
         this.fAnalyser!.getFloatTimeDomainData(data);
@@ -479,7 +432,7 @@ export class ModuleDisplays {
             }
             this.fLastWindow = window;
         }
-        drawWave(c.g, c.width, c.height, window!, this.colors(), threshold);
+        drawWave(c.g, c.width, c.height, window!, this.fScreen!.colors(), threshold);
     }
 
     // A long duration is triggered as the sweep of an oscilloscope (Sweep): the samples that arrived since the last frame
@@ -487,7 +440,7 @@ export class ModuleDisplays {
     // with a pre-trigger of a tenth of it, which fills from left to right and stays until the next crossing (auto: an
     // image starts anyway after a whole image without one). Samples older than the buffer of the analyser (frames
     // further apart than 0.68 s) are lost: a gap of their duration, so that the time stays right.
-    private drawSweep(c: { g: CanvasRenderingContext2D; width: number; height: number }, duration: number): void {
+    private drawSweep(c: Drawing, duration: number): void {
         const { g, width, height } = c;
         this.analyserSize(ROLL_FFT);
         const data = this.fTime!;
@@ -505,7 +458,7 @@ export class ModuleDisplays {
         const normal = this.param("trigger", 0) >= 0.5;
         const slope = this.param("slope", 0) >= 0.5 ? "falling" : "rising";
         sweep.push(Math.min(fresh - available, duration), data, data.length - available, threshold, slope, !normal);
-        const colors = this.colors();
+        const colors = this.fScreen!.colors();
         drawScopeGrid(g, width, height, colors);
         // the threshold, and the instant of the crossing (after the pre-trigger)
         g.strokeStyle = "rgba(255, 255, 255, 0.2)";
@@ -534,16 +487,16 @@ export class ModuleDisplays {
         g.stroke();
     }
 
-    private drawSpectrumView(c: { g: CanvasRenderingContext2D; width: number; height: number }): void {
+    private drawSpectrumView(c: Drawing): void {
         this.analyserSize(FFT);
         const analyser = this.fAnalyser!;
         analyser.getFloatFrequencyData(this.fFreq!);
-        const peak = drawSpectrum(c.g, c.width, c.height, this.fFreq!, analyser.context.sampleRate, this.param("scale", 0) < 0.5, this.colors());
+        const peak = drawSpectrum(c.g, c.width, c.height, this.fFreq!, analyser.context.sampleRate, this.param("scale", 0) < 0.5, this.fScreen!.colors());
         // the strongest peak, also as the tooltip of the display
         const text = peak ? peakText(peak) : "";
-        if (this.fCanvas!.title != text) {
-            this.fCanvas!.title = text;
-            this.fCanvas!.dataset.peak = peak ? `${peak.freq} ${peak.db}` : "";
+        if (this.fScreen!.canvas.title != text) {
+            this.fScreen!.canvas.title = text;
+            this.fScreen!.canvas.dataset.peak = peak ? `${peak.freq} ${peak.db}` : "";
         }
     }
 
@@ -554,6 +507,8 @@ export class ModuleDisplays {
             try { this.fNode.disconnect(this.fAnalyser); } catch { /* destroyed */ }
             this.fAnalyser = null;
         }
+        this.fGraphs.forEach((graph) => graph.dispose());
+        this.fGraphs = [];
         this.fElements.forEach((e) => e.remove());
         this.fElements = [];
     }

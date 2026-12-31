@@ -29,7 +29,7 @@
   "faust-modules/combined/Whistles.dsp": "d44ee896fad9760827f7a3f5936403afce274546",
   "faust-modules/combined/WoodenKeyboard.dsp": "9cceb5e17f1b863876eb53ff3a518c707dbcd84e",
   "faust-modules/display/Level.dsp": "0836ae77c6d22aa1828e82dbb7fd7462c75b4ecf",
-  "faust-modules/display/Scope.dsp": "8cd5fd8283559de6fe3cfd18b86cc8ebe530da9c",
+  "faust-modules/display/Scope.dsp": "1556195a0434076254d7e17fb1292015eeb5b57b",
   "faust-modules/display/StereoLevel.dsp": "468030fbd130c4e5391fc978dd0d4cec096333fb",
   "faust-modules/display/Value.dsp": "069043fdc1e7589a88519ba31dd6167b33ff6afb",
   "faust-modules/effects/ASREnvelope.dsp": "8e82e97834378abceabf3c43c0e124b1a588e532",
@@ -436,6 +436,10 @@
   "8c0bd73ab0a575a3dbcbe4f9598a89ffae7afd1e": {
    "path": "faust-modules/modular/RandomValues.dsp",
    "until": "3.73.0"
+  },
+  "8cd5fd8283559de6fe3cfd18b86cc8ebe530da9c": {
+   "path": "faust-modules/display/Scope.dsp",
+   "until": "3.79.1"
   },
   "8ce0ae4b65832280db90cd079c1d1745f08b7b2c": {
    "path": "faust-modules/modular/SyncClock.dsp",

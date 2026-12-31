@@ -78,6 +78,10 @@ export interface ModuleState {
 // the layout of its points (OrbitUI.getOrbitState: saved with the document, not recorded by the history).
 export interface ModuleViewSettings {
     orbit?: { width: number; height: number; state?: unknown };
+    // how its graphs are looked at (Modules/GraphDisplay.ts), by their address in the module
+    graphs?: Record<string, { width?: number; height?: number; scale?: "linear" }>;
+    // the tab chosen in its tgroups, by their address in the module (not recorded by the history); absent: the first one
+    tabs?: Record<string, number>;
 }
 
 // Number of input ports: audio inputs, then modulation inputs.

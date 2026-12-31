@@ -1,8 +1,10 @@
-// The Scope over a long duration (src/Modules/Displays.ts, Sweep): an envelope fired every second, seen over 900 ms,
+// The Scope over a long duration, that of the library (its images are made by its program) and that of the documents up
+// to 3.79.1 (src/Modules/Displays.ts, Sweep): an envelope fired every second, seen over 900 ms,
 // stands still: every image starts on its attack, after the pre-trigger, instead of scrolling.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, Browser } from "playwright";
 import { createServer, ViteDevServer } from "vite";
+import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
@@ -22,10 +24,12 @@ afterAll(async () => {
     await server?.close();
 });
 
-const SCOPE = fs.readFileSync(path.resolve(__dirname, "../../public/faust-modules/display/Scope.dsp"), "utf8");
+const root = path.resolve(__dirname, "../..");
+const SCOPE = fs.readFileSync(path.join(root, "public/faust-modules/display/Scope.dsp"), "utf8");
+const SCOPE_3_79 = execFileSync("git", ["-C", root, "show", "18ef8af:public/faust-modules/display/Scope.dsp"], { encoding: "utf8" });
 
 describe("the Scope over a long duration", () => {
-    it("triggers an envelope at 60 bpm: the attack always at the same place, the image does not scroll", async () => {
+    it.each([["of the library", SCOPE], ["of version 3.79.1", SCOPE_3_79]])("triggers an envelope at 60 bpm, Scope %s: the attack always at the same place, the image does not scroll", async (_, code) => {
         const page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
         const errors: string[] = [];
         page.on("pageerror", (e) => errors.push(e.message));
@@ -47,14 +51,19 @@ describe("the Scope over a long duration", () => {
             set("Time", 900);
             set("Threshold", 0.5);
             return [env, scope];
-        }, SCOPE);
+        }, code);
         expect(env).toBeTruthy();
         // the attack of each complete image: the first column above the threshold
         const attacks: number[] = [];
         for (let k = 0; k < 60 && attacks.length < 5; k++) {
             await page.waitForTimeout(250);
             const image = await page.evaluate((id) => {
-                const sweep = (globalThis as any).faustPlayground.scene.getModuleById(id).displays.fSweep;
+                const { fSweep: sweep, fGraphs: [graph] } = (globalThis as any).faustPlayground.scene.getModuleById(id).displays;
+                if (graph) {
+                    // whole: its last value is there
+                    const image = graph.fImage as Float32Array | null;
+                    return image?.length == 1024 ? { image: Array.from(image, (v) => [v, v]), pre: 103 } : null;
+                }
                 return sweep && !sweep.sweeping && sweep.image.length >= sweep.width ? { image: sweep.image, pre: sweep.pre } : null;
             }, scope);
             if (!image) continue;

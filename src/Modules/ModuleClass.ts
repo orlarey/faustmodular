@@ -7,6 +7,8 @@ import type { FaustDspFactory } from "@grame/faustwasm";
 import { reachOf } from "../model/ModulationLight";
 import { sliderRange, valueAt } from "../model/SliderScale";
 import { ModuleDisplays, ValueRange } from "./Displays";
+import type { GraphLook } from "./GraphDisplay";
+import type { ModuleViewSettings } from "../model/Patch";
 import { InterfaceLayout, LayoutItem } from "../view/InterfaceLayout";
 import { LayoutNode, UIItem, uiLayout } from "../model/UILayout";
 import { isCompact, shortValue } from "../model/CompactBars";
@@ -35,6 +37,9 @@ function longestValue(controler: FaustInterfaceControler): string {
     var texts = [controler.itemParam.min, controler.itemParam.max].map((v) => parseFloat(v).toFixed(isNaN(digits) ? 0 : digits) + " " + (controler.unit ?? ""));
     return texts[0].length > texts[1].length ? texts[0] : texts[1];
 }
+
+// An address without the group named after the module, which a new name changes.
+const withinModule = (address: string) => address.replace(/^\/[^/]*/, "");
 
 // That of a bargraph (Displays.ts): two decimals under 100, three digits for a compact vertical one.
 function longestLevel(item: UIItem & { min?: number; max?: number }): string {
@@ -328,7 +333,7 @@ export class ModuleClass {
                 if (controler.itemParam.type != "button") Utilitary.currentScene?.markModified();
             },
             gesture: () => { },
-            changed: () => Utilitary.currentScene?.orbitChanged(this),
+            changed: () => Utilitary.currentScene?.viewChanged(this),
         }, settings, (frame) => {
             var container = this.moduleView.fModuleContainer;
             container.classList.add("orbit-mode");
@@ -359,7 +364,7 @@ export class ModuleClass {
         }
         var { width, height } = this.orbit.settings();
         this.setOrbit(null);
-        if (!this.setOrbit({ width, height })) Utilitary.currentScene?.orbitChanged(this);
+        if (!this.setOrbit({ width, height })) Utilitary.currentScene?.viewChanged(this);
     }
 
     private orbitValues(): Record<string, number> {
@@ -456,7 +461,8 @@ export class ModuleClass {
                     var section = document.createElement("div");
                     section.className = "ui-group ui-" + node.type + (node.label ? " ui-section ui-level-" + Math.min(node.level, 3) : "");
                     var title: HTMLElement | null = null;
-                    if (node.label) {
+                    // the tabs have their own titles: that of their group has no place
+                    if (node.label && node.type != "tgroup") {
                         var heading = document.createElement("div");
                         heading.className = "ui-group-label";
                         heading.textContent = node.label;
@@ -480,7 +486,7 @@ export class ModuleClass {
                         build(node.children, section, key, elements);
                     }
                     parent.appendChild(section);
-                } else if (node.item.type == "hbargraph" || node.item.type == "vbargraph") {
+                } else if (["hbargraph", "vbargraph", "graph"].includes(node.item.type)) {
                     var place = document.createElement("div");
                     place.className = "display-place";
                     bars.set(node.item.address!, place);
@@ -543,11 +549,25 @@ export class ModuleClass {
                 setControlerValue(controler, value, (a, v) => this.moduleFaust.getDSP().setParamValue(a, v));
                 Utilitary.currentScene.markModified();
             },
+            graphs: {
+                setting: (label, near) => {
+                    const common = (a: string) => { let i = 0; while (i < a.length && a[i] == near[i]) i++; return i; };
+                    const found = this.moduleControles.filter((c) => c.itemParam.label.trim() == label.trim())
+                        .sort((a, b) => common(b.itemParam.address) - common(a.itemParam.address))[0];
+                    const value = found ? parseFloat(found.value) : NaN;
+                    return isNaN(value) ? undefined : value;
+                },
+                look: (address) => this.fGraphLooks[withinModule(address)] ?? {},
+                setLook: (address, look) => {
+                    this.fGraphLooks = { ...this.fGraphLooks, [withinModule(address)]: look };
+                    Utilitary.currentScene?.viewChanged(this);
+                },
+            },
             // the size of the display, or the widgets shown, may have changed
             shown: (state) => this.interfaceLayout?.check(state),
         });
         later.forEach((bar, address) => {
-            bar.items[bar.at] = { kind: "control", element: bars.get(address)!.querySelector<HTMLElement>(".display-bar")!, vertical: bar.vertical, longest: bar.longest, compact: bar.compact };
+            bar.items[bar.at] = { kind: "control", element: bars.get(address)!.querySelector<HTMLElement>(".display-bar, .display-frame")!, vertical: bar.vertical, longest: bar.longest, compact: bar.compact };
         });
         var frame = container.querySelector<HTMLElement>(":scope > .display-frame");
         if (frame) layout.push({ kind: "control", element: frame, vertical: false, longest: "" });
@@ -579,8 +599,34 @@ export class ModuleClass {
     }
 
     // The tab chosen in each tgroup of the module (by the path of its labels): kept when the interface is
-    // rebuilt (recompilation), not saved.
+    // rebuilt (recompilation), saved with the document, not recorded by the history.
     private fTabs = new Map<string, number>();
+
+    // How the graphs of the module are looked at (GraphDisplay.ts), by their address in the module.
+    private fGraphLooks: Record<string, GraphLook> = {};
+
+    // How the module is shown, when it is not as at first; `all`: with what the history does not record.
+    viewSettings(all: boolean): ModuleViewSettings | undefined {
+        const view: ModuleViewSettings = {};
+        const orbit = this.orbitSettings();
+        if (orbit) view.orbit = all ? orbit : { width: orbit.width, height: orbit.height };
+        const looks = Object.entries(this.fGraphLooks).filter(([, look]) => Object.values(look).some((v) => v !== undefined)).sort(([a], [b]) => a < b ? -1 : 1);
+        if (looks.length > 0) view.graphs = Object.fromEntries(looks);
+        const tabs = [...this.fTabs].filter(([, i]) => i > 0).map(([key, i]) => [withinModule(key), i]);
+        if (all && tabs.length > 0) view.tabs = Object.fromEntries(tabs);
+        return Object.keys(view).length > 0 ? view : undefined;
+    }
+
+    // The looks of the graphs, seen at the next frame.
+    setGraphLooks(looks: Record<string, GraphLook> | undefined): void {
+        this.fGraphLooks = looks ?? {};
+    }
+
+    // The tabs chosen in a document, before the interface is made.
+    private fSavedTabs: Record<string, number> = {};
+    setSavedTabs(tabs: Record<string, number> | undefined): void {
+        this.fSavedTabs = tabs ?? {};
+    }
 
     // The children of a tgroup as tabs: a bar of their titles, one page shown.
     private buildTabs(children: LayoutNode[], section: HTMLElement, key: string, build: (nodes: LayoutNode[], parent: HTMLElement, path: string, items: LayoutItem[]) => void): LayoutItem {
@@ -596,6 +642,7 @@ export class ModuleClass {
             buttons.forEach((b, j) => b.classList.toggle("selected", j == i));
             contents.forEach((p, j) => p.classList.toggle("selected", j == i));
             this.fTabs.set(key, i);
+            if (redraw) Utilitary.currentScene?.markModified();
             if (redraw) this.redrawCables();          // the modulation ports of the widgets shown or hidden
         };
         shown.forEach((child, i) => {
@@ -614,7 +661,7 @@ export class ModuleClass {
             pages.appendChild(page);
             contents.push(page);
         });
-        select(Math.min(this.fTabs.get(key) ?? 0, Math.max(0, shown.length - 1)), false);
+        select(Math.min(this.fTabs.get(key) ?? this.fSavedTabs[withinModule(key)] ?? 0, Math.max(0, shown.length - 1)), false);
         return { kind: "tabs", section, bar, pages: items };
     }
 
