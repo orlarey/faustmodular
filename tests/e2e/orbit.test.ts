@@ -195,11 +195,14 @@ describe("the Orbit interface of a module", () => {
         const modulation = await page.evaluate((m) => (globalThis as any).faustPlayground.scene.patch.getModule(m).modulations[0], vcf);
         expect(modulation.widget).toBe(target.path);
         expect(modulation.spec.mode).toBe("modulate");
-        // still in the Orbit after the recompilation, its port on the axis of the audio jacks, under the title
-        await page.waitForSelector(sel + ".orbit-mode .orbit-frame");
-        const box = (await page.locator(sel).boundingBox())!;
-        const title = (await page.locator(sel + " h6").boundingBox())!;
-        const p = (await page.locator(sel + " .modulation-port").boundingBox())!;
+        // still in the Orbit after the recompilation, its port on the axis of the audio jacks, under the title; the three
+        // are measured at one instant: the ports are made again at each update, an element found before it is gone after
+        await page.waitForSelector(sel + ".orbit-mode:not(.compiling) .orbit-frame");
+        await page.waitForSelector(sel + " .modulation-port");
+        const [box, title, p] = await page.evaluate((s) => ["", " h6", " .modulation-port"].map((part) => {
+            const r = document.querySelector(s + part)!.getBoundingClientRect();
+            return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }), sel);
         expect(p.x + p.width / 2).toBeCloseTo(box.x + 18, 0);
         expect(p.y).toBeGreaterThan(title.y + title.height);
         expect(errors).toEqual([]);
