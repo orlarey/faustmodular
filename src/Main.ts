@@ -25,6 +25,7 @@ import { APP_TITLE, APP_VERSION } from "./Version";
 import { Documents } from "./documents/Documents";
 import { ResourceLink } from "./documents/ResourceLink";
 import { shippedEnvironment } from "./documents/Environment";
+import { startOnGesture } from "./audio/StartOnGesture";
 import { DspMeter } from "./audio/DspMeter";
 import { AssistantPanel } from "./remote/AssistantPanel";
 import { Bridge } from "./remote/Bridge";
@@ -87,6 +88,7 @@ export function resumeInit(app: App) {
         Utilitary.audioContext = new AudioContext({ latencyHint: 0.00001 });
         Utilitary.audioContext.destination.channelInterpretation = "discrete";
         Utilitary.audioContext.destination.channelCount = Utilitary.audioContext.destination.maxChannelCount;
+        startOnGesture(Utilitary.audioContext);
         // the load meter wraps the processors registered after it: loaded first (audio/DspMeter.ts)
         dspMeterReady = DspMeter.install(Utilitary.audioContext);
     } catch (e) {
