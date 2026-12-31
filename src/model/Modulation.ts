@@ -41,6 +41,8 @@
     how far the value goes (model/ModulationLight.ts), so that the circuit computes nothing more at each sample.
 */
 
+import type { Hue } from "./ModulationLight";
+
 export type ModulationMode = "modulate" | "add" | "linear" | "multiply" | "scale" | "drive";
 
 // A widget of a compiled module, from the JSON description of its factory.
@@ -63,6 +65,11 @@ export interface ModulationSpec {
     exponential: boolean;
 }
 
+// A modulation in an exported program, whose cables do not move any more: with the hue of its light.
+export interface ExportedModulation extends ModulationSpec {
+    signal?: Hue;
+}
+
 export class ModulationError extends Error { }
 
 // Metadata key marking the depth sliders added by the modulations (to be shown apart in the interface).
@@ -70,6 +77,8 @@ export const DEPTH_METADATA = "modulation";
 // Metadata key of the hidden bargraph a modulation adds: the value the signal gives the widget, shown by the widget
 // (a button lit while the signal holds it at 1, the light of a slider).
 export const DRIVEN_METADATA = "driven";
+// Metadata key, beside it in an exported program, of the nature of the signal: the hue of the light in its interface.
+export const SIGNAL_METADATA = "signal";
 // Depth of a new ± modulation (and of a double click on its port): half the way to the bounds.
 export const DEFAULT_DEPTH = 0.5;
 // Amount of a new + modulation: the pitch is followed exactly.
@@ -252,11 +261,11 @@ export function depthWidget(widgets: WidgetDescription[], spec: ModulationSpec):
 
 // The hidden bargraph reporting the value of the modulation to the interface. It does not have the name of the widget: the
 // compiler refuses two of them at the same address.
-function reported(spec: ModulationSpec): string {
-    const key = depthKey(spec);
+function reported(spec: ExportedModulation): string {
+    const key = depthKey(spec), signal = spec.signal ? `[${SIGNAL_METADATA}:${spec.signal}]` : "";
     // a linear modulation goes through zero
     const [min, max] = spec.mode == "linear" ? [-bound(spec), bound(spec)] : [spec.min, spec.max];
-    return `hbargraph("[${DRIVEN_METADATA}:${key}][hidden:1]driven ${key}", ${float(min)}, ${float(max)})`;
+    return `hbargraph("[${DRIVEN_METADATA}:${key}]${signal}[hidden:1]driven ${key}", ${float(min)}, ${float(max)})`;
 }
 
 // The hidden bargraph that observes the setting of a widget replaced by its modulation: Faust removes a setting that
@@ -268,7 +277,7 @@ function observed(spec: ModulationSpec): string {
 const bound = (spec: ModulationSpec) => Math.max(Math.abs(spec.min), Math.abs(spec.max));
 
 // Faust circuit replacing the widget w by f(w, m), its value reported to the interface.
-export function circuit(spec: ModulationSpec): string {
+export function circuit(spec: ExportedModulation): string {
     return `(${bareCircuit(spec)} <: attach(_, ${reported(spec)}))`;
 }
 
@@ -310,7 +319,7 @@ export function bareCircuit(spec: ModulationSpec): string {
 // Effective code of a module with n audio inputs and the given modulations (base code if none). `reserved`: the
 // inputs of the process after its audio inputs that are not ports (src/sync/SyncInputs.ts); they come last, after
 // the modulations, so that the ports keep their numbers.
-export function modulatedCode(code: string, numInputs: number, modulations: ModulationSpec[], reserved: number = 0): string {
+export function modulatedCode(code: string, numInputs: number, modulations: ExportedModulation[], reserved: number = 0): string {
     const k = modulations.length;
     if (k == 0) {
         return code;

@@ -64,6 +64,33 @@ describe("Faust export", () => {
         expect(out[1][0]).toBeCloseTo(2 * out[0][0], 4);
     });
 
+    it("tells the nature of the signals of the modulations, for the lights of the interface of the program", async () => {
+        const patch = makePatch({ inputs: 0, outputs: 2 });
+        add(patch, "A", "1, 2", 0, 2);
+        const spec = (target: string) => ({ target, mode: "modulate" as const, min: 0, max: 1, exponential: false });
+        for (const id of ["one", "two"]) {
+            patch.addModule({ id, name: "fx", code: 'process = hslider("X", 0.5, 0, 1, 0.1) + hslider("Y", 0.5, 0, 1, 0.1);', numInputs: 0, numOutputs: 1 });
+            patch.addModulation(id, "/fx/X", spec("X"));
+            patch.addModulation(id, "/fx/Y", spec("Y"));
+            patch.connect(port(id, 0), port("output", 0));
+            patch.connect(port("A", 0), port(id, 0));
+        }
+        patch.connect(port("A", 1), port("one", 1));
+        patch.connect(port("A", 0), port("one", 1));
+        const signals = async (options: object) => {
+            const found: string[] = [];
+            const walk = (items: any[]) => items.forEach((item) => {
+                const meta = Object.assign({}, ...(item.meta ?? []));
+                if (meta.driven) found.push(`${meta.driven} ${meta.signal}`);
+                walk(item.items ?? []);
+            });
+            walk((await compileJson("export", exportFaust(patch, { name: "Test", ...options }).code)).ui as any);
+            return found.sort();
+        };
+        expect(await signals({ signalOf: (from: { port: number }) => from.port == 0 ? "control" : "gate" })).toEqual(["X control", "X control", "Y mixed", "Y undefined"]);
+        expect(await signals({})).toEqual(["X undefined", "X undefined", "Y undefined", "Y undefined"]);
+    });
+
     it("leaves out the modules of a stopped rack, and those that lead only to them: what they feed gets 0", async () => {
         const patch = makePatch({ inputs: 0, outputs: 2 });
         add(patch, "far", "1", 0, 1);

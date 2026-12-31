@@ -7,7 +7,7 @@
 */
 
 import { microphoneInputs, reservedInputs, speakerOutputs } from "./AudioModules";
-import { ModulationSpec, modulatedCode } from "./Modulation";
+import { ExportedModulation, modulatedCode } from "./Modulation";
 import { syncInputs } from "../sync/SyncInputs";
 
 export const MAX_MODULE_CHANNELS = 8;
@@ -35,7 +35,7 @@ export function channelCode(code: string, channels: number): string {
 
 // What is compiled for a module: its code, its channels, then its modulations, that act on all of them.
 // `numInputs`: the audio inputs of all the channels.
-export function effectiveCode(code: string, channels: number, numInputs: number, modulations: ModulationSpec[]): string {
+export function effectiveCode(code: string, channels: number, numInputs: number, modulations: ExportedModulation[]): string {
     return modulatedCode(channelCode(code, channels), numInputs, modulations, reservedInputs(code));
 }
 

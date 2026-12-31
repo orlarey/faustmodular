@@ -130,7 +130,7 @@ Le bargraphe est écrit une fois par bloc de 128 échantillons, avec la dernièr
 - Un module à plusieurs canaux n'a pas plus de bargraphes qu'un autre, puisque ses canaux partagent la modulation.
 - Aucun module de la bibliothèque n'est modifié. Un module sans modulation a le même programme qu'avant.
 - Les bargraphes ne portent pas le nom du réglage : le compilateur refuse un réglage et un bargraphe qui ont la même adresse.
-- Dans un programme exporté, les bargraphes sont présents et cachés. Une application Qt pourra donc y lire la même lumière, avec les règles A1 à A4 ; seule la teinte du câble devra être ajoutée au programme.
+- Dans un programme exporté, les bargraphes sont présents et cachés. Une métadonnée de plus, `[signal:…]`, y donne la nature du signal (`audio`, `control`, `gate`, `clock`, `pitch`, ou `mixed` pour des câbles de natures différentes). Une application Qt montre donc la même lumière, avec les mêmes règles et la même teinte.
 
 Rien n'est ajouté aux fichiers : la lumière ne dépend que des modulations et des câbles. Un module enregistré déjà compilé par une version antérieure n'a pas ces bargraphes ; il fonctionne, sans lumière, jusqu'à sa prochaine compilation.
 

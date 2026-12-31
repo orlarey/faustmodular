@@ -30,7 +30,9 @@
 import { microphoneInputs, reservedInputs, speakerOutputs } from "../model/AudioModules";
 import { syncInputs } from "../sync/SyncInputs";
 import { effectiveCode } from "../model/Channels";
-import { busPairs, ConnectionId, ModuleId, ModuleState, Patch, totalInputs } from "../model/Patch";
+import { hueOf } from "../model/ModulationLight";
+import { busPairs, ConnectionId, ModuleId, ModuleState, Patch, PortRef, totalInputs } from "../model/Patch";
+import type { Signal } from "../model/Signals";
 import { APP_TITLE } from "../Version";
 
 export interface ExportOptions {
@@ -43,6 +45,8 @@ export interface ExportOptions {
     // Stereo application: the inputs are fed from 2 inputs and the outputs are mixed down to 2 outputs, with the bus
     // connection rule (busPairs).
     forceStereo?: boolean;
+    // The signal of an output: the modulations of the program tell the nature of theirs, for the lights of its interface.
+    signalOf?: (output: PortRef) => Signal;
 }
 
 export interface ExportResult {
@@ -99,6 +103,10 @@ export function exportFaust(patch: Patch, options: ExportOptions): ExportResult 
     const sourcePosition = (c: { id: ConnectionId; from: { module: ModuleId; port: number } }) =>
         position.get((feedback.has(c.id) ? "fb " : "") + key(c.from.module, c.from.port))!;
 
+    // The nature of the signals that come in a port, undefined if it is not known.
+    const signalAt = (module: ModuleId, port: number) =>
+        options.signalOf ? hueOf(used.filter((c) => c.to.module == module && c.to.port == port).map((c) => options.signalOf!(c.from))) ?? undefined : undefined;
+
     // Module definitions, with distinct group labels for modules of the same name.
     const names = new Map<string, number>();
     modules.forEach((m) => names.set(m.name, (names.get(m.name) ?? 0) + 1));
@@ -112,7 +120,7 @@ export function exportFaust(patch: Patch, options: ExportOptions): ExportResult 
         // its reserved inputs (model/AudioModules.ts): the shared timeline is fed by 0, the exported program has none; the
         // microphone by the inputs of the program
         const reserved = reservedInputs(m.code), timeline = syncInputs(m.code).length;
-        let body = `environment{\n${effectiveCode(m.code, m.channels, m.numInputs, m.modulations.map((x) => x.spec))}\n}.process`;
+        let body = `environment{\n${effectiveCode(m.code, m.channels, m.numInputs, m.modulations.map((x, i) => ({ ...x.spec, signal: signalAt(m.id, m.numInputs + i) })))}\n}.process`;
         const wires = totalInputs(m), microphone = reserved - timeline;
         if (timeline > 0) body = `(${wires > 0 ? `si.bus(${wires}), ` : ""}par(i, ${timeline}, 0)${microphone > 0 ? `, si.bus(${microphone})` : ""}) : ${body}`;
         if ((names.get(m.name) ?? 0) > 1) {

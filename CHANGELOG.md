@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **An exported program tells the nature of the signals of its modulations** (`[signal:control]`, beside `[driven:Cutoff]`): a Qt application
+  made from it shows the light of its modulated settings with the hue of the cable.
+- Tests: the past versions of Scope and of MIDI to CV are in `tests/fixtures/past`, no longer read in the git history, that the CI does
+  not have.
+
 ## 3.80.0 (2026-12-31)
 
 - **The light of a modulated setting stays in place** (`Documentation/MODULATION-FEEDBACK-SPEC.md`): it goes from the last trough of the
