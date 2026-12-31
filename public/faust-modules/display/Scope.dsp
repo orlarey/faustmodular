@@ -18,7 +18,8 @@ import("stdfaust.lib");
 
 process = _ <: attach(_, tgroup("View", (wave, spectrum) :> _));
 
-spectrum = vgroup("[1]Spectrum", (1, _) : graph("[9]Spectrum[style:spectrum]", 1024, -1, 1));
+// 4096: a host that reads the values after each audio block misses none of them, up to blocks of 4096 samples
+spectrum = vgroup("[1]Spectrum", (1, _) : graph("[9]Spectrum[style:spectrum]", 4096, -1, 1));
 
 wave = vgroup("[0]Waveform", capture)
 with {
