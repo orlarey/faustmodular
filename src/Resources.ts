@@ -250,6 +250,9 @@ export class Resources {
     rackExport: string;
     cableMove: string;
     cableMoveTitle: string;
+    cableHintAdd: string;
+    cableHintTake: string;
+    cableHintKey: string;
     unplugInput: string;
     rackNew: string;
     rackMake: string;

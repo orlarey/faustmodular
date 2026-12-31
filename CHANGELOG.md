@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 3.81.0 (2026-12-31)
 
 - **The modules have colours**: `declare panel "blue";` for the panel, `declare knobs "red";` for the knobs and the caps of the sliders,
   `[color:green]` for those of a group or of one setting, in a palette of eight names. The user chooses the two colours of a module in its
   menu (*Colours*). A module without any looks as before. The exported program keeps the colours of the caps
   (`src/model/ModuleColors.ts`).
+- **The tooltip of a port that has cables tells how to unplug them**: from an output, a drag adds a cable, and Cmd (Ctrl) and a drag
+  unplugs the last one; from an input, the reverse.
 
 ## 3.80.1 (2026-12-31)
 

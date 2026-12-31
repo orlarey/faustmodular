@@ -129,6 +129,20 @@ describe("a cable plugged elsewhere", () => {
         expect(await thick()).toEqual([]);
     }, 60_000);
 
+    it("tells the two drags in the tooltip of a port that has cables, once", async () => {
+        const title = async (m: string, dir: "in" | "out", port = 0) => {
+            const p = await at(m, dir, port);
+            for (let k = 0; k < 3; k++) await page.mouse.move(p.x + k, p.y);
+            return (await page.evaluate(([m, dir, port]) => (globalThis as any).faustPlayground.scene.getModuleById(m).moduleView.getPort(dir, port).title as string, [ids[m], dir, port] as const)).replace(/Cmd|Ctrl/, "Key").split("\n");
+        };
+        const add = "drag: add a cable", take = "drag: unplug the last cable plugged";
+        expect(await title("A", "out")).toEqual(["output 1", add, "Key + " + take]);
+        expect(await title("C", "in")).toEqual(["input 1 : left", take, "Key + " + add]);
+        expect(await title("C", "out")).toEqual(["output 1"]);
+        await page.evaluate(() => { const s = (globalThis as any).faustPlayground.scene; s.patch.getConnections().forEach((c: any) => s.patch.disconnect(c.id)); });
+        expect(await title("A", "out")).toEqual(["output 1"]);
+    }, 60_000);
+
     it("the menu of a port lists its cables: one taken in the hand, plugged by a click, put back by Escape", async () => {
         const c = await at("C", "in", 0), free = await at("C", "in", 1);
         await page.mouse.click(c.x, c.y, { button: "right" });

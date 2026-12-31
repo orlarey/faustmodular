@@ -36,7 +36,8 @@ outside of the modules.
   the speakers (the bus rule) or none. The module menu has these two commands too. The microphone is not sent to
   the speakers (it would ring). Each command is one step of the history.
 - To move a cable, drag it from its input: it leaves it, and goes where it is dropped, or is unplugged on the empty stage.
-  From an output, a drag adds a cable; Cmd (Ctrl) takes the last one plugged instead (on an input, it adds one). A right
+  From an output, a drag adds a cable; Cmd (Ctrl) takes the last one plugged instead (on an input, it adds one); the
+  tooltip of a port that has cables says it. A right
   click on a port lists its cables, to take one in hand; Escape puts it back.
 - Click on a cable to delete it. Dashed cables close a cycle and are delayed by 128 samples.
 - Release on a widget to modulate it by the signal: the mode (± modulate, + add, ~ linear FM, ⇐ drive)

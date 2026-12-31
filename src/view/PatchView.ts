@@ -1024,9 +1024,27 @@ export class PatchView {
     // The cable that would come is thicker, while the pointer is on its port.
     private showReached(port: HTMLElement | null, mod: boolean): void {
         this.fHovered = port;
+        if (port) this.showHint(port);
         const cable = port && this.fCableDrags.size == 0 ? this.reached(port, mod) : null;
         document.querySelectorAll<HTMLElement>(".front-cable.reach").forEach((c) => { if (c.dataset.cable != cable?.id) c.classList.remove("reach"); });
         if (cable) this.layer("svgFront").querySelector(`[data-cable="${CSS.escape(cable.id)}"]`)?.classList.add("reach");
+    }
+
+    // The tooltip of a port that has cables tells the two drags, under its name. On the port of a modulation with a depth,
+    // the plain drag sets the depth, and its tooltip says so already.
+    private showHint(port: HTMLElement): void {
+        const t = Utilitary.messageResource, dir = port.dataset.dir as Dir;
+        const withKey = (gesture: string) => t.cableHintKey.replace("{key}", MAC ? "Cmd" : "Ctrl").replace("{gesture}", gesture);
+        let hint = "";
+        if (this.cablesOf(port.dataset.module!, dir, Number(port.dataset.port)).length > 0) {
+            if (port.classList.contains("has-depth")) hint = "\n" + withKey(t.cableHintTake);
+            else if (dir == "out") hint = `\n${t.cableHintAdd}\n${withKey(t.cableHintTake)}`;
+            else hint = `\n${t.cableHintTake}\n${withKey(t.cableHintAdd)}`;
+        }
+        const shown = port.dataset.hint ?? "";
+        const name = shown && port.title.endsWith(shown) ? port.title.slice(0, -shown.length) : port.title;
+        if (port.title != name + hint) port.title = name + hint;
+        port.dataset.hint = hint;
     }
 
     // Takes the plug of a cable that is at `end`; the other one stays. `grabbed`: the port the drag starts from.
