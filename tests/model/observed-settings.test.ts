@@ -1,6 +1,5 @@
 // The settings read by the application itself stay in the interface, in the current modules and in the past versions
-// that the documents keep (their code, taken from the git history).
-import { execFileSync } from "node:child_process";
+// that the documents keep (tests/fixtures/past).
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,7 +10,8 @@ import { compileJson } from "../helpers/faust";
 
 const root = path.resolve(__dirname, "../..");
 const now = (file: string) => fs.readFileSync(path.join(root, "public/faust-modules", file), "utf8");
-const past = (commit: string, file: string) => execFileSync("git", ["-C", root, "show", `${commit}:public/faust-modules/${file}`], { encoding: "utf8" });
+// the versions published by these commits: the history is not there where the tests run on a server
+const past = (commit: string, file: string) => fs.readFileSync(path.join(root, "tests/fixtures/past", `${path.basename(file, ".dsp")}-${commit}.dsp`), "utf8");
 const labels = async (code: string) => listWidgets((await compileJson("m", code)).ui).map((w) => w.label);
 
 const WAVEFORM = ["Time", "Trigger", "Slope", "Threshold"];

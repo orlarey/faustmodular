@@ -4,7 +4,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, Browser } from "playwright";
 import { createServer, ViteDevServer } from "vite";
-import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
@@ -26,7 +25,7 @@ afterAll(async () => {
 
 const root = path.resolve(__dirname, "../..");
 const SCOPE = fs.readFileSync(path.join(root, "public/faust-modules/display/Scope.dsp"), "utf8");
-const SCOPE_3_79 = execFileSync("git", ["-C", root, "show", "18ef8af:public/faust-modules/display/Scope.dsp"], { encoding: "utf8" });
+const SCOPE_3_79 = fs.readFileSync(path.join(root, "tests/fixtures/past/Scope-18ef8af.dsp"), "utf8");
 
 describe("the Scope over a long duration", () => {
     it.each([["of the library", SCOPE], ["of version 3.79.1", SCOPE_3_79]])("triggers an envelope at 60 bpm, Scope %s: the attack always at the same place, the image does not scroll", async (_, code) => {
