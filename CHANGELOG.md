@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.80.1 (2026-12-31)
 
 - **An exported program tells the nature of the signals of its modulations** (`[signal:control]`, beside `[driven:Cutoff]`): a Qt application
   made from it shows the light of its modulated settings with the hue of the cable.
