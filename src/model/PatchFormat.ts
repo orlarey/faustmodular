@@ -14,6 +14,7 @@
 
 import { channelsError } from "./Channels";
 import { ModulationMode, ModulationSpec } from "./Modulation";
+import { knobsColor, panelColor } from "./ModuleColors";
 import { AccMapping, ModuleViewSettings, Patch, PatchError, PortRef, PrecompiledFactory } from "./Patch";
 import type { RackPreset, RackState } from "./Racks";
 import type { Provenance } from "./Resources";
@@ -256,7 +257,8 @@ function parseChannels(m: Json, where: string): number {
     return m.channels as number;
 }
 
-// How a module is shown: { orbit: { width, height, state? }, graphs: { address: { width?, height?, scale? } }, tabs: { address: index } }.
+// How a module is shown: { orbit: { width, height, state? }, graphs: { address: { width?, height?, scale? } }, tabs: { address: index },
+// colors: { panel?, knobs? } }.
 export function parseView(value: unknown, where: string): ModuleViewSettings {
     const view = expectObject(value, where);
     const settings: ModuleViewSettings = {};
@@ -280,6 +282,11 @@ export function parseView(value: unknown, where: string): ModuleViewSettings {
     }
     if (view.tabs !== undefined) {
         settings.tabs = Object.fromEntries(Object.entries(expectObject(view.tabs, `${where}.tabs`)).map(([key, v]) => [key, expectNumber(v, `${where}.tabs[${key}]`)]));
+    }
+    if (view.colors !== undefined) {
+        // a name that is not in the palette is without effect
+        const colors = expectObject(view.colors, `${where}.colors`), panel = panelColor(colors.panel), knobs = knobsColor(colors.knobs);
+        if (panel || knobs) settings.colors = { ...(panel ? { panel } : {}), ...(knobs ? { knobs } : {}) };
     }
     return settings;
 }

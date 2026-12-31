@@ -24,13 +24,16 @@
     what the modules send to each channel of the speakers.
 
     Only the modules that reach the speakers are exported (the others are silent live).
-    Every module keeps its own controls: modules with the same name get distinct group labels.
+    Every module keeps its own controls: modules with the same name get distinct group labels. The colour of its caps
+    (model/ModuleColors.ts) is on its group.
 */
 
 import { microphoneInputs, reservedInputs, speakerOutputs } from "../model/AudioModules";
 import { syncInputs } from "../sync/SyncInputs";
 import { effectiveCode } from "../model/Channels";
 import { hueOf } from "../model/ModulationLight";
+import { declaredInCode, withoutColors } from "../model/ModuleColors";
+import { unwrapModuleCode, wrapModuleCode } from "../model/ModuleCode";
 import { busPairs, ConnectionId, ModuleId, ModuleState, Patch, PortRef, totalInputs } from "../model/Patch";
 import type { Signal } from "../model/Signals";
 import { APP_TITLE } from "../Version";
@@ -120,13 +123,20 @@ export function exportFaust(patch: Patch, options: ExportOptions): ExportResult 
         // its reserved inputs (model/AudioModules.ts): the shared timeline is fed by 0, the exported program has none; the
         // microphone by the inputs of the program
         const reserved = reservedInputs(m.code), timeline = syncInputs(m.code).length;
-        let body = `environment{\n${effectiveCode(m.code, m.channels, m.numInputs, m.modulations.map((x, i) => ({ ...x.spec, signal: signalAt(m.id, m.numInputs + i) })))}\n}.process`;
+        // the colour of its caps is that of its group; its panel has none, the program has only one
+        const { knobs = "black" } = { ...declaredInCode(m.code), ...m.view?.colors }, color = knobs == "black" ? "" : `[color:${knobs}]`;
+        const several = (names.get(m.name) ?? 0) > 1, wrapped = unwrapModuleCode(m.code);
+        let code = withoutColors(m.code);
+        if (color && !several && wrapped) code = wrapModuleCode(wrapped.name + color, withoutColors(wrapped.code));
+        let body = `environment{\n${effectiveCode(code, m.channels, m.numInputs, m.modulations.map((x, i) => ({ ...x.spec, signal: signalAt(m.id, m.numInputs + i) })))}\n}.process`;
         const wires = totalInputs(m), microphone = reserved - timeline;
         if (timeline > 0) body = `(${wires > 0 ? `si.bus(${wires}), ` : ""}par(i, ${timeline}, 0)${microphone > 0 ? `, si.bus(${microphone})` : ""}) : ${body}`;
-        if ((names.get(m.name) ?? 0) > 1) {
+        if (several) {
             const n = (seen.get(m.name) ?? 0) + 1;
             seen.set(m.name, n);
-            body = `vgroup(${quote(`${m.name} ${n}`)}, ${body})`;
+            body = `vgroup(${quote(`${m.name} ${n}${color}`)}, ${body})`;
+        } else if (color && !wrapped) {
+            body = `vgroup(${quote(m.name + color)}, ${body})`;
         }
         definitions.push(`// module ${m.id}: ${m.name} (${m.channels > 1 ? `${m.channels} channels, ` : ""}${m.numInputs} in, ${m.modulations.length} modulation(s), ${m.numOutputs} out)\n${id} = ${body};`);
     });

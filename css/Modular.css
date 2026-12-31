@@ -10,16 +10,23 @@
 	--mod-screen-edge: #3a3a3e;
 	--mod-light: #ffcd28;
 	--mod-focus: #0076be;
-	/* the panel and the groups printed on it, 5 % darker at each level */
+	/* the panel and the groups printed on it, 5 % darker at each level. A module with a colour has other values for these
+	   shades and for the drawings of its caps (model/ModuleColors.ts) */
 	--mod-0: #e9e9e7;
 	--mod-1: #dddddb;
 	--mod-2: #d2d2d0;
 	--mod-3: #c8c8c6;
 	--mod-4: #bebebc;
+	--mod-edge: #969696;
+	--mod-side-1: #bdbdbb;
+	--mod-side-2: #a6a6a4;
+	--mod-side-3: #8f8f8d;
+	--mod-side-4: #787876;
+	--mod-side-5: #5e5e5c;
 	/* the thickness of the panel, lit from above as its controls: its lower side, darker downwards, the line where it
 	   touches the rack, then its shadow on it */
 	--mod-relief:
-		0 1px 0 #bdbdbb, 0 2px 0 #a6a6a4, 0 3px 0 #8f8f8d, 0 4px 0 #787876, 0 5px 0 #5e5e5c,
+		0 1px 0 var(--mod-side-1), 0 2px 0 var(--mod-side-2), 0 3px 0 var(--mod-side-3), 0 4px 0 var(--mod-side-4), 0 5px 0 var(--mod-side-5),
 		0 6px 2px rgba(0, 0, 0, 0.75), 0 12px 14px rgba(0, 0, 0, 0.45), 0 22px 34px rgba(0, 0, 0, 0.4);
 	box-shadow: var(--mod-relief);
 	color: var(--mod-ink);
@@ -39,8 +46,8 @@
 		url(modular/screw-4.svg) right 12px bottom 1px no-repeat,
 		linear-gradient(#fff, #fff) 0 0 / 100% 1px no-repeat,
 		linear-gradient(#fff, #fff) 0 0 / 1px 100% no-repeat,
-		linear-gradient(#969696, #969696) 100% 0 / 1px 100% no-repeat,
-		linear-gradient(#969696, #969696) 0 100% / 100% 1px no-repeat,
+		linear-gradient(var(--mod-edge), var(--mod-edge)) 100% 0 / 1px 100% no-repeat,
+		linear-gradient(var(--mod-edge), var(--mod-edge)) 0 100% / 100% 1px no-repeat,
 		var(--mod-0);
 }
 .moduleFaust h6 {
@@ -433,12 +440,12 @@
  *	:: The controls
  *	-------------------------------------------------------------------------*/
 .placed .control-knob svg.knob {
-	background: url(modular/knob.svg) center / 100% 100% no-repeat;
+	background: var(--knob, url(modular/knob.svg)) center / 100% 100% no-repeat;
 	cursor: ns-resize;
 	touch-action: none;
 }
 .placed .control-knob .knob-pointer {
-	stroke: #fff;
+	stroke: var(--pointer, #fff);
 	stroke-width: 2.85;
 	stroke-linecap: butt;
 	fill: none;
@@ -488,7 +495,7 @@
 .fader-cap {
 	left: calc(17px + (100% - 34px) * var(--at) - 15px); top: calc(50% - 12px);
 	width: 30px; height: 30px;
-	background: url(modular/cap-h.svg) no-repeat;
+	background: var(--cap-h, url(modular/cap-h.svg)) no-repeat;
 }
 .control-vertical .fader-rail { top: 0; bottom: 1px; left: calc(50% - 6px); right: auto; width: 12px; height: auto; }
 .control-vertical .fader-rail::after { top: 14px; bottom: 13px; left: 4.5px; right: auto; width: 3px; height: auto; }
@@ -506,12 +513,12 @@
 .control-vertical .fader-cap {
 	left: calc(50% - 13px); top: calc(17px + (100% - 34px) * (1 - var(--at)) - 14px);
 	width: 26px; height: 34px;
-	background-image: url(modular/cap-v.svg);
+	background-image: var(--cap-v, url(modular/cap-v.svg));
 }
 
 /* the light of a modulation (view/ModulationLight.ts): from the setting to the value the signal gives it, in the slot of a
    slider or in a ring around a knob. --from, --to, --now: places on the course, 0 to 1 */
-.placed .has-light svg.knob { background-image: url(modular/knob-lit.svg); }
+.placed .has-light svg.knob { background-image: var(--knob-lit, url(modular/knob-lit.svg)); }
 .light-reach, .light-band, .light-point, .light-cap b { opacity: 0; }
 .lighting .light-band, .lighting .light-point, .lighting .light-cap b { opacity: 1; }
 .reaching .light-reach { opacity: 0.38; }
@@ -548,7 +555,7 @@ svg.knob .light-point { stroke: color-mix(in srgb, var(--hue), white 70%); strok
 	width: 1.8px; height: 15px;
 	border-radius: 0.9px;
 	background: var(--hue);
-	box-shadow: 0 0 2px var(--hue);
+	box-shadow: 0 0 0 1px var(--mark-rim, transparent), 0 0 2px var(--hue);		/* a rim on a coloured cap, that may have its hue */
 }
 .light-cap b.at { --mark: var(--now); }
 .light-cap b.low { --mark: var(--low); }
@@ -668,3 +675,12 @@ svg.knob .light-point { stroke: color-mix(in srgb, var(--hue), white 70%); strok
 .context-menu-signal { display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--signal); }
 .context-menu-check .context-menu-signal { margin-right: 0; }
 .port.port-input.plugged:not(.has-depth) { cursor: grab; }
+
+/* the colours of a module, in its menu: a row of swatches for its panel, a row for its caps */
+.context-menu-swatches { padding: 6px 10px 8px; color: var(--fp-pill-text); }
+.context-menu-swatches > div { display: flex; gap: 7px; margin-top: 7px; }
+.swatch { box-sizing: border-box; width: 22px; height: 22px; padding: 0; border: 3px solid var(--rim, #1c1c1f); border-radius: 50%; background: var(--fill); cursor: pointer; }
+.swatch.square { border-radius: 5px; }
+.swatch.auto { border-style: dashed; border-color: var(--fp-text-quiet); }
+.swatch[aria-checked="true"] { outline: 2px solid var(--fp-accent); outline-offset: 2px; }
+.swatch:focus-visible { box-shadow: 0 0 0 2px #fff; }

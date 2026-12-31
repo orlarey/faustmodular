@@ -177,6 +177,15 @@ click sets it back to its initial value. A double click on the value of a slider
 elsewhere) sets it, kept in the range of the widget and on the grid of its step, exactly (on a logarithmic scale
 too); Escape gives up. A button is lit while it is held down, a checkbox is a key, lit when it is on.
 
+**Colours.** A module has a colour for its panel and one for its caps (its knobs, and the caps of its sliders). Its program
+proposes them: `declare panel "blue";` (`gray` without it), `declare knobs "red";` (`black` without it). The names are `red`,
+`orange`, `yellow`, `green`, `turquoise`, `blue`, `violet` and `pink`; another one is without effect. `[color:green]` on a group or
+on a slider gives the colour of its caps: the nearest indication wins, and `[color:black]` gives a black cap in a coloured group. The
+user changes the two colours of a module in its context menu (*Colours*; the first swatch, dashed, gives back that of the program): saved,
+copied and undone with the module. The slots, the displays, the lights, the jacks and the cables keep their colours. An exported program
+has the colours of the caps, on the group of each module; its panel is grey. The palette and the shades are in
+`src/model/ModuleColors.ts`.
+
 The groups are read by `src/model/UILayout.ts`. The places are computed by `src/model/Placement.ts`, a function
 without any access to the page, from the sizes measured by `src/view/InterfaceLayout.ts`; `tests/model/placement.test.ts`
 compares it with the places read in a Qt application, for programs drawn at random. The rules are those of « Le

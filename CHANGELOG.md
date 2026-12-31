@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The modules have colours**: `declare panel "blue";` for the panel, `declare knobs "red";` for the knobs and the caps of the sliders,
+  `[color:green]` for those of a group or of one setting, in a palette of eight names. The user chooses the two colours of a module in its
+  menu (*Colours*). A module without any looks as before. The exported program keeps the colours of the caps
+  (`src/model/ModuleColors.ts`).
+
 ## 3.80.1 (2026-12-31)
 
 - **An exported program tells the nature of the signals of its modulations** (`[signal:control]`, beside `[driven:Cutoff]`): a Qt application

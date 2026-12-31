@@ -1,6 +1,8 @@
 // Faust export: compiled with libfaust and compared with the expected semantics.
 import { describe, expect, it } from "vitest";
 import { exportFaust, unexportedModules } from "../../src/export/FaustExporter";
+import { capColors } from "../../src/model/ModuleColors";
+import { wrapModuleCode } from "../../src/model/ModuleCode";
 import { Patch } from "../../src/model/Patch";
 import { compileJson, renderConstant, widgetAddresses } from "../helpers/faust";
 
@@ -257,4 +259,32 @@ describe("Faust export", () => {
                 expect(x, `trial ${trial}, output ${c}, sample ${t}\n${result.code}`).toBeCloseTo(expected[c][t], 4)));
         }
     }, 120_000);
+
+    it("puts the colour of the caps of a module on its group, and leaves the panel grey", async () => {
+        const patch = makePatch({ inputs: 0, outputs: 1 });
+        const code = (name: string, head = "") => wrapModuleCode(name, `${head} process = hslider("g[color:pink]", 0.5, 0, 1, 0.1) + hslider("h", 0.5, 0, 1, 0.1);`);
+        const put = (id: string, name: string, c: string, view?: any) => {
+            patch.addModule({ id, name, code: c, numInputs: 0, numOutputs: 1, view });
+            patch.connect(port(id, 0), port("output", 0));
+        };
+        put("a", "Declared", code("Declared", 'declare panel "blue"; declare knobs "red";'));
+        put("b", "Chosen", code("Chosen", 'declare knobs "red";'), { colors: { knobs: "green", panel: "pink" } });
+        put("c", "Plain", code("Plain"));
+        put("d", "Twin", code("Twin"), { colors: { knobs: "violet" } });
+        put("e", "Twin", code("Twin"));
+        put("f", "Bare", 'process = hslider("h", 0.5, 0, 1, 0.1);', { colors: { knobs: "blue" } });
+        patch.addModulation("a", "/Declared/h", { target: "h", mode: "add", min: 0, max: 1, exponential: false });
+        patch.connect(port("c", 0), port("a", 0));
+        const json: any = await compileJson("export", exportFaust(patch, { name: "Test" }).code);
+        const seen: Record<string, string> = {};
+        const colors = capColors(json.ui);
+        const walk = (items: any[]) => items.forEach((w) => w.items ? walk(w.items) : /\/[gh]$/.test(w.address) && (seen[w.address.replace("/Test/", "")] = colors.get(w.address) ?? "black"));
+        walk(json.ui);
+        // the twins are numbered in the order of the computation: the first one is e
+        expect(seen).toEqual({
+            "Declared/g": "pink", "Declared/h": "red", "Chosen/g": "pink", "Chosen/h": "green", "Plain/g": "pink", "Plain/h": "black",
+            "Twin_1/Twin/g": "pink", "Twin_1/Twin/h": "black", "Twin_2/Twin/g": "pink", "Twin_2/Twin/h": "violet", "Bare/h": "blue",
+        });
+        expect(json.meta.filter((m: any) => m.panel || m.knobs)).toEqual([]);
+    });
 });

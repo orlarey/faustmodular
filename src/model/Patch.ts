@@ -16,6 +16,7 @@
 */
 
 import type { ModulationSpec } from "./Modulation";
+import type { KnobsColor, PanelColor } from "./ModuleColors";
 
 export const MAX_CHANNELS = 32;
 
@@ -82,6 +83,14 @@ export interface ModuleViewSettings {
     graphs?: Record<string, { width?: number; height?: number; scale?: "linear" }>;
     // the tab chosen in its tgroups, by their address in the module (not recorded by the history); absent: the first one
     tabs?: Record<string, number>;
+    // the colours the user gave it, in place of those of its program
+    colors?: ModuleColorSettings;
+}
+
+// The colours of a panel and of its caps, by their name in the palette (model/ModuleColors.ts); absent: that of the program.
+export interface ModuleColorSettings {
+    panel?: PanelColor;
+    knobs?: KnobsColor;
 }
 
 // Number of input ports: audio inputs, then modulation inputs.

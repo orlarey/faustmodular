@@ -281,6 +281,11 @@ export class Resources {
     newModuleName: string;
     faustcodeImportFailed: string;
     moduleOrbit: string;
+    menuColors: string;
+    colorPanel: string;
+    colorKnobs: string;
+    colorOfProgram: string;
+    colorNames: Record<string, string>;
     menuOrbitInterface: string;
     menuClassicInterface: string;
     valueEditHint: string;

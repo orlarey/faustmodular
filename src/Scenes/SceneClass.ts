@@ -22,7 +22,8 @@ import { faustWasmEnv } from "../Main";
 import { Confirm, Message } from "../Messages";
 import { canHaveChannels, effectiveCode, MAX_MODULE_CHANNELS, mayHaveChannels } from "../model/Channels";
 import { allowedModes, defaultDepthAt, depthWidget, designatesGroup, hasDepth, isDepthAddress, isModulable, listWidgets, ModulationError, ModulationMode, ModulationSpec, modulationSpec, WidgetDescription } from "../model/Modulation";
-import { AccMapping, Connection, MAX_CHANNELS, ModuleId, ModuleViewSettings, Patch, PortRef, PrecompiledFactory, totalInputs } from "../model/Patch";
+import { KNOBS_COLORS, KnobsColor, PALETTE, PANEL_COLORS, PANEL_GREYS, PanelColor, panelVariables } from "../model/ModuleColors";
+import { AccMapping, Connection, MAX_CHANNELS, ModuleColorSettings, ModuleId, ModuleViewSettings, Patch, PortRef, PrecompiledFactory, totalInputs } from "../model/Patch";
 import { ORBIT_SIZE } from "../Modules/OrbitPanel";
 import { encodeFactoryCode, isPatchFileV2, isRackFile, ModuleFileV2, PATCH_FORMAT, PatchFileV2, ResourceFile, parsePatchV2, parseRacks, patchVersion, serializePatch } from "../model/PatchFormat";
 import { connectV1Links, isPatchFileV1, matchParamPath, readV1 } from "../model/PatchFormatV1";
@@ -524,6 +525,7 @@ export class Scene {
         var orbit = view?.orbit;
         module.setOrbit(orbit ? { width: orbit.width, height: orbit.height } : null);
         module.setGraphLooks(view?.graphs);
+        module.setColors(view?.colors);
         this.patch.updateModule(module.moduleId, { view: module.viewSettings(false) });
     }
 
@@ -541,7 +543,36 @@ export class Scene {
         }
     }
 
-    // The Orbit of a module shown, hidden or resized, or the look of one of its graphs (the patch, so the history), or the
+    // The colours of the modules: that of their panel or of their caps; undefined, that of their program.
+    setModuleColors(ids: ModuleId[], colors: ModuleColorSettings): void {
+        for (var id of ids) {
+            var module = this.getModuleById(id);
+            if (!module) continue;
+            module.setColors({ ...module.colors, ...colors });
+            this.viewChanged(module);
+        }
+    }
+
+    // The two rows of swatches of the menu of the modules. The first swatch, dashed, is the colour of the program.
+    private colorItems(ids: ModuleId[]): MenuItem[] {
+        var t = Utilitary.messageResource;
+        var modules = ids.map((id) => this.getModuleById(id)).filter((m): m is ModuleClass => !!m);
+        var row = <C extends PanelColor | KnobsColor>(key: "panel" | "knobs", label: string, names: C[], look: (name: C) => { fill: string; rim?: string }): MenuItem => {
+            var declared = (modules[0]?.declaredColors[key] ?? names[0]) as C;
+            var swatch = (name: C | undefined) => ({
+                title: name === undefined ? t.colorOfProgram : t.colorNames[name], auto: name === undefined, ...look(name ?? declared),
+                checked: () => modules.every((m) => m.colors[key] === name),
+                action: () => this.setModuleColors(ids, { [key]: name }),
+            });
+            return { label, square: key == "panel", swatches: [swatch(undefined), ...names.map(swatch)] };
+        };
+        return [
+            row("panel", t.colorPanel, PANEL_COLORS, (name) => ({ fill: panelVariables(name)["--mod-0"] ?? PANEL_GREYS.material["--mod-0"], rim: name == "gray" ? PANEL_GREYS.material["--mod-edge"] : PALETTE[name] })),
+            row("knobs", t.colorKnobs, KNOBS_COLORS, (name) => ({ fill: name == "black" ? "#3e3f43" : PALETTE[name] })),
+        ];
+    }
+
+    // The Orbit of a module shown, hidden or resized, its colours, or the look of one of its graphs (the patch, so the history), or the
     // layout of the points of its Orbit (saved with the document, not recorded by the history).
     viewChanged(module: ModuleClass): void {
         var state = this.patch.getModule(module.moduleId);
@@ -1475,6 +1506,7 @@ export class Scene {
                 { label: minimized ? t().menuExpand : t().menuMinimize, enabled: faust, action: () => this.toggleMinimized(selection) },
                 { label: t().channelAdd, enabled: !!several && several.channels < MAX_MODULE_CHANNELS, action: () => { this.stepChannels(selection[0], 1) } },
                 { label: t().channelRemove, enabled: !!several && several.channels > 1, action: () => { this.stepChannels(selection[0], -1) } },
+                { label: t().menuColors, enabled: faust, items: this.colorItems(selection) },
                 { label: orbitShown ? t().menuClassicInterface : t().menuOrbitInterface, enabled: orbitable.length > 0, action: () => this.toggleOrbit(selection) },
                 "separator",
                 // its code to a store in read and write (Documentation/STORE-SPEC.md, "Publier"): Main.ts
@@ -2320,6 +2352,7 @@ export class Scene {
         module.recallInterfaceParams();
         module.setFaustInterfaceControles();
         module.setGraphLooks(description.view?.graphs);
+        module.setColors(description.view?.colors);
         module.setSavedTabs(description.view?.tabs);
         module.createFaustInterface();
         this.addModule(module, modulations.map((m) => ({ widget: m.widget, spec: m.spec })), keepId ? description.id : undefined, description.stopped, description.channels);

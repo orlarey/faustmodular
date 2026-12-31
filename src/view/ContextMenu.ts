@@ -15,7 +15,14 @@ export interface MenuCommand {
     checked?: boolean;          // a state (a check mark in a column on the left of the menu)
 }
 
-export type MenuItem = MenuCommand | "separator";
+// A row of colours, one of them chosen; the menu stays open, so that several can be tried.
+export interface MenuSwatches {
+    label: string;
+    square?: boolean;           // square swatches, round ones by default
+    swatches: Array<{ title: string; fill: string; rim?: string; auto?: boolean; checked: () => boolean; action: () => void }>;
+}
+
+export type MenuItem = MenuCommand | MenuSwatches | "separator";
 
 // The shortcut as written on this platform, from "mod+X", "shift+mod+X", "Delete": ⌘X, ⇧⌘X, ⌫ on a
 // Mac; Ctrl+X, Ctrl+Shift+X, Del elsewhere.
@@ -43,13 +50,17 @@ export function showContextMenu(clientX: number, clientY: number, items: MenuIte
         const menu = document.createElement("div");
         menu.className = "context-menu" + (level > 0 ? " context-submenu" : "");
         // a column of check marks when an item has a state
-        const checks = list.some((item) => item != "separator" && item.checked !== undefined);
+        const checks = list.some((item) => item != "separator" && !("swatches" in item) && item.checked !== undefined);
         menu.setAttribute("role", "menu");
         for (const item of list) {
             if (item == "separator") {
                 const line = document.createElement("div");
                 line.className = "context-menu-separator";
                 menu.appendChild(line);
+                continue;
+            }
+            if ("swatches" in item) {
+                menu.appendChild(swatchRow(item));
                 continue;
             }
             const button = document.createElement("button");
@@ -135,6 +146,31 @@ export function showContextMenu(clientX: number, clientY: number, items: MenuIte
     window.addEventListener("blur", close);
     current = { element: menu, close };
     return menu;
+}
+
+function swatchRow(item: MenuSwatches): HTMLElement {
+    const block = document.createElement("div");
+    block.className = "context-menu-swatches";
+    block.textContent = item.label;
+    const row = document.createElement("div");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", item.label);
+    const mark = () => item.swatches.forEach((s, i) => row.children[i].setAttribute("aria-checked", String(s.checked())));
+    for (const swatch of item.swatches) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "swatch" + (item.square ? " square" : "") + (swatch.auto ? " auto" : "");
+        button.setAttribute("role", "menuitemradio");
+        button.title = swatch.title;
+        button.setAttribute("aria-label", swatch.title);
+        button.style.setProperty("--fill", swatch.fill);
+        if (swatch.rim) button.style.setProperty("--rim", swatch.rim);
+        button.addEventListener("click", (e) => { e.stopPropagation(); swatch.action(); mark(); });
+        row.appendChild(button);
+    }
+    mark();
+    block.appendChild(row);
+    return block;
 }
 
 // The menu under an element (the dropdown of a button of the toolbar).

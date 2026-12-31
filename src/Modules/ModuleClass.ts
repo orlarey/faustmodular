@@ -8,7 +8,8 @@ import { reachOf } from "../model/ModulationLight";
 import { sliderRange, valueAt } from "../model/SliderScale";
 import { ModuleDisplays, ValueRange } from "./Displays";
 import type { GraphLook } from "./GraphDisplay";
-import type { ModuleViewSettings } from "../model/Patch";
+import { capColors, capVariables, COLOR_VARIABLES, declaredColors, moduleVariables } from "../model/ModuleColors";
+import type { ModuleColorSettings, ModuleViewSettings } from "../model/Patch";
 import { InterfaceLayout, LayoutItem } from "../view/InterfaceLayout";
 import { LayoutNode, UIItem, uiLayout } from "../model/UILayout";
 import { isCompact, shortValue } from "../model/CompactBars";
@@ -194,6 +195,7 @@ export class ModuleClass {
                     var meta: Array<Record<string, string>> = JSON.parse(factory.json).meta ?? [];
                     var names = (key: string) => (meta.find((m) => m[key] !== undefined)?.[key] ?? "").split(";").map((n) => n.trim()).filter(Boolean);
                     this.moduleView.setPortNames(names("inlets"), names("outlets"));
+                    this.fDeclaredColors = declaredColors(meta);
                     this.moduleView.signals = declaredSignals(meta.find((m) => m.signals !== undefined)?.signals);
                     callback();
                 } else {
@@ -571,6 +573,7 @@ export class ModuleClass {
         });
         var frame = container.querySelector<HTMLElement>(":scope > .display-frame");
         if (frame) layout.push({ kind: "control", element: frame, vertical: false, longest: "" });
+        this.showColors();
         this.interfaceLayout = new InterfaceLayout(container, this.moduleView.fTitle, layout);
         this.layoutInterface();
         document.fonts?.ready.then(() => this.layoutInterface());
@@ -613,6 +616,7 @@ export class ModuleClass {
         const looks = Object.entries(this.fGraphLooks).filter(([, look]) => Object.values(look).some((v) => v !== undefined)).sort(([a], [b]) => a < b ? -1 : 1);
         if (looks.length > 0) view.graphs = Object.fromEntries(looks);
         const tabs = [...this.fTabs].filter(([, i]) => i > 0).map(([key, i]) => [withinModule(key), i]);
+        if (Object.keys(this.fColors).length > 0) view.colors = this.fColors;
         if (all && tabs.length > 0) view.tabs = Object.fromEntries(tabs);
         return Object.keys(view).length > 0 ? view : undefined;
     }
@@ -620,6 +624,34 @@ export class ModuleClass {
     // The looks of the graphs, seen at the next frame.
     setGraphLooks(looks: Record<string, GraphLook> | undefined): void {
         this.fGraphLooks = looks ?? {};
+    }
+
+    // The colours of its panel and of its caps (model/ModuleColors.ts): those its program declares, and those the user gave it,
+    // that take their place.
+    private fDeclaredColors: ModuleColorSettings = {};
+    private fColors: ModuleColorSettings = {};
+    get colors(): ModuleColorSettings { return this.fColors; }
+    get declaredColors(): ModuleColorSettings { return this.fDeclaredColors; }
+
+    setColors(colors: ModuleColorSettings | undefined): void {
+        const { panel, knobs } = colors ?? {};
+        this.fColors = { ...(panel ? { panel } : {}), ...(knobs ? { knobs } : {}) };
+        this.showColors();
+    }
+
+    // The colours, as CSS variables: on the module, and on each widget whose caps have their own.
+    private showColors(): void {
+        const { panel = "gray", knobs = "black" } = { ...this.fDeclaredColors, ...this.fColors };
+        const paint = (element: HTMLElement, variables: Record<string, string>) => {
+            COLOR_VARIABLES.forEach((name) => { if (!(name in variables)) element.style.removeProperty(name); });
+            Object.entries(variables).forEach(([name, value]) => element.style.setProperty(name, value));
+        };
+        paint(this.moduleView.fModuleContainer, moduleVariables(panel, knobs));
+        const own = capColors(this.uiDescriptor());
+        for (const c of this.moduleControles) {
+            const widget = c.faustInterfaceView?.group, color = own.get(c.itemParam.address);
+            if (widget) paint(widget, color && color != knobs ? capVariables(color, panel) : {});
+        }
     }
 
     // The tabs chosen in a document, before the interface is made.
