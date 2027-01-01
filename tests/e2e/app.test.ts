@@ -1647,7 +1647,7 @@ describe("Scope", () => {
         expect(Math.abs(freq - 1000)).toBeLessThan(1);
         expect(Math.abs(db - 20 * Math.log10(0.5))).toBeLessThan(0.3);
         // 1000 Hz: B5 (987.77 Hz) + 1200·log2(1000/987.77) = +21 cents
-        expect(await page.getAttribute(`${container} canvas.display-spectrum`, "title")).toMatch(/^(999\.\d|1000\.\d) Hz · B5 \+21¢ · -6\.\d dB$/);
+        expect(await page.getAttribute(`${container} canvas.display-spectrum`, "title")).toMatch(/^(999\.\d|1000|1000\.0) Hz · B5 \+21¢ · -6\.\d dB$/);
         // the corner: 100 px wider, 50 px taller, kept with the view of the module, undone
         await page.evaluate(() => (globalThis as any).faustPlayground.scene.history.flush());
         const grip = (await page.locator(`${container} .ui-page.selected .display-grip`).boundingBox())!;

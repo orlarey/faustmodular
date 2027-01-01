@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.81.1 (2027-01-01)
+
+- faustwasm 0.25.1-exp.7 (compiler `87b9145cb`): the modules whose loops go through clock regions (`ondemand`, `upsampling`...) or tables
+  are compiled, and have their exact values; a loop that an operation bounds (`%`, `&`, `min`, `max`) is no longer refused.
+
 ## 3.81.0 (2026-12-31)
 
 - **The modules have colours**: `declare panel "blue";` for the panel, `declare knobs "red";` for the knobs and the caps of the sliders,
