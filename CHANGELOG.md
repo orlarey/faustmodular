@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.81.2 (2027-01-02)
+
+- faustwasm 0.25.1-exp.8 (compiler `fe21d8250`): three conditions that the compiler took for constant keep their two branches: a comparison
+  with zero of a value that may be the negative zero (`0 - abs(x) >= 0` on a silent input), a comparison in a clock region with a signal
+  from outside, and a comparison that becomes true after hours only.
+
 ## 3.81.1 (2027-01-01)
 
 - faustwasm 0.25.1-exp.7 (compiler `87b9145cb`): the modules whose loops go through clock regions (`ondemand`, `upsampling`...) or tables
